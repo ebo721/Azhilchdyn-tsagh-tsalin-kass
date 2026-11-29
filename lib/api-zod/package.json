@@ -12,17 +12,17 @@
     "./staff-menu-policy": {
       "workspace": "./src/staff-menu-policy.ts",
       "types": "./src/staff-menu-policy.ts",
-      "default": "./src/staff-menu-policy.ts"
+      "default": "./dist/staff-menu-policy.js"
     },
     "./employee-identity": {
       "workspace": "./src/employee-identity.ts",
       "types": "./src/employee-identity.ts",
-      "default": "./src/employee-identity.ts"
+      "default": "./dist/employee-identity.js"
     },
     "./bank-payable-fifo": {
       "workspace": "./src/bank-payable-fifo.ts",
       "types": "./src/bank-payable-fifo.ts",
-      "default": "./src/bank-payable-fifo.ts"
+      "default": "./dist/bank-payable-fifo.js"
     }
   },
   "dependencies": {
