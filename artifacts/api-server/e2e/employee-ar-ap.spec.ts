@@ -77,6 +77,40 @@ test("real ar-ap-only accountant creates both employee balances and reloads the 
   }
 });
 
+test("payables show newest transaction dates first, with latest-created first on the same date", async ({ page }) => {
+  expect((await page.request.post("/api/auth/login", { data: { username: prefix, password } })).status()).toBe(200);
+  const created: { id: number }[] = [];
+  // Insert the backdated payable last: creation time must not override transaction date.
+  for (const date of ["2026-11-20", "2026-11-20", "2026-11-01"]) {
+    const response = await page.request.post("/api/journal/payables", {
+      data: { employeeId, date, amount: 15, description: `${prefix} ordering`, counterAccountId: counterId },
+    });
+    expect(response.status()).toBe(201);
+    created.push(await response.json());
+  }
+  const ids = created.map(row => row.id);
+  const expected = [ids[1], ids[0], ids[2]];
+  // Also exercise the deterministic ID tiebreaker when timestamps match.
+  await db.update(payablesTable).set({ createdAt: new Date("2026-11-21T00:00:00Z") })
+    .where(inArray(payablesTable.id, ids));
+  for (const status of ["all", "open"]) {
+    const response = await page.request.get(`/api/journal/payables?status=${status}`);
+    expect(response.status()).toBe(200);
+    const rows: { id: number }[] = await response.json();
+    expect(rows.filter(row => ids.includes(row.id)).map(row => row.id)).toEqual(expected);
+  }
+  const selector = ids.map(id => `[data-testid="row-ar-ap-${id}"]`).join(", ");
+  await page.goto("/ar-ap");
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await page.getByRole("tab", { name: "Өглөг", exact: true }).click();
+    await page.locator("#ar-ap-party").selectOption(`employee:${employeeId}`);
+    await expect.poll(() => page.locator(selector).evaluateAll(elements =>
+      elements.map(element => Number(element.getAttribute("data-testid")!.replace("row-ar-ap-", ""))),
+    )).toEqual(expected);
+  }
+});
+
 test("phone form validates fields, retains employee selection after a failed save, and retries", async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   let fail = true;

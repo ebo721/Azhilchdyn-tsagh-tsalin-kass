@@ -217,7 +217,7 @@ router.get("/journal/payables", async (req, res, next) => {
       .leftJoin(employeesTable, and(eq(payablesTable.partyType, "employee"), eq(employeesTable.id, payablesTable.partyId)))
       .leftJoin(inventorySuppliersTable, and(eq(payablesTable.partyType, "supplier"), eq(inventorySuppliersTable.id, payablesTable.partyId)))
       .where(status === "all" ? undefined : eq(payablesTable.status, status))
-      .orderBy(desc(payablesTable.createdAt), desc(payablesTable.id));
+      .orderBy(desc(journalEntriesTable.date), desc(payablesTable.createdAt), desc(payablesTable.id));
     return res.json(ListJournalPayablesResponse.parse(rows.map((row) => ({
       id: row.id,
       journalEntryId: row.journalEntryId,
