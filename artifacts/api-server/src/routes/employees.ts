@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { needsShiftWorkDays } from "../lib/shift-insurance.js";
+import { employeeIdentityWrite, EmployeeIdentityError } from "../lib/employee-write-identity.js";
 import { createServer } from "node:http";
 import {
   GetEmployeeSalaryBankAccountParams,
@@ -186,6 +187,7 @@ router.get("/employees", async (_req, res, next) => {
 router.post("/employees", async (req, res, next) => {
   try {
     const input = CreateEmployeeBody.parse(req.body);
+    const identity = employeeIdentityWrite(input);
     const session = await getStaffSession(req);
     if (input.fullSalaryRegardlessAttendance === true && session?.role !== "admin") {
       res.status(403).json({ error: "Цалинг бүтэн бодох тусгай тохиргоог зөвхөн админ өөрчилнө" });
@@ -202,8 +204,13 @@ router.post("/employees", async (req, res, next) => {
       return;
     }
     const employee = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(20260919)`);
+      const [duplicate] = await tx.select({ id: employeesTable.id }).from(employeesTable)
+        .where(sql`upper(regexp_replace(${employeesTable.socialInsuranceProfile}->>'registrationNumber', '[[:space:]]', '', 'g')) = ${identity.socialInsuranceProfile.registrationNumber}`).limit(1);
+      if (duplicate) throw new EmployeeIdentityError({ "socialInsuranceProfile.registrationNumber": "Энэ регистрийн дугаартай ажилтан аль хэдийн бүртгэлтэй байна." });
       const [created] = await tx.insert(employeesTable).values({
         ...input,
+        ...identity,
         joinedAt,
          salaryType,
       }).returning();
@@ -228,6 +235,7 @@ router.post("/employees", async (req, res, next) => {
       socialInsuranceSalary: Number(employee.socialInsuranceSalary),
     });
   } catch (error) {
+    if (error instanceof EmployeeIdentityError) { res.status(422).json({ error: error.message, fields: error.fields }); return; }
     next(error);
   }
 });
@@ -246,6 +254,7 @@ router.patch("/employees/:id", async (req, res, next) => {
       res.status(404).json({ error: "Employee not found" });
       return;
     }
+    const identity = employeeIdentityWrite(input, current);
     const joinedAt = input.joinedAt ? calendarDateText(input.joinedAt) : undefined;
     const salaryEffectiveDate = input.salaryEffectiveDate ? calendarDateText(input.salaryEffectiveDate) : undefined;
     if (joinedAt && !isValidCalendarDate(joinedAt)) {
@@ -311,7 +320,7 @@ router.patch("/employees/:id", async (req, res, next) => {
         return;
       }
     }
-    const { salaryEffectiveDate: _salaryEffectiveDate, joinedAt: _joinedAt, ...employeeInput } = input;
+    const { salaryEffectiveDate: _salaryEffectiveDate, joinedAt: _joinedAt, identityReviewed: _identityReviewed, ...employeeInput } = input;
     const normalizedSalaryType = (employeeInput.employeeType ?? current.employeeType) === "office"
       ? "monthly"
       : (employeeInput.salaryType ?? (current.salaryType === "hourly" ? "daily" : current.salaryType));
@@ -321,9 +330,19 @@ router.patch("/employees/:id", async (req, res, next) => {
       return;
     }
     const employee = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(20260919)`);
+      const [fresh] = await tx.select().from(employeesTable).where(eq(employeesTable.id, id)).for("update");
+      if (!fresh || JSON.stringify([fresh.name, fresh.phone, fresh.socialInsuranceProfile]) !==
+        JSON.stringify([current.name, current.phone, current.socialInsuranceProfile])) {
+        throw new EmployeeIdentityError({ identityReviewed: "Ажилтны мэдээлэл өөрчлөгдсөн байна. Цонхыг дахин нээж нягтална уу." });
+      }
+      const [duplicate] = await tx.select({ id: employeesTable.id }).from(employeesTable)
+        .where(sql`${employeesTable.id} <> ${id} AND upper(regexp_replace(${employeesTable.socialInsuranceProfile}->>'registrationNumber', '[[:space:]]', '', 'g')) = ${identity.socialInsuranceProfile.registrationNumber}`).limit(1);
+      if (duplicate) throw new EmployeeIdentityError({ "socialInsuranceProfile.registrationNumber": "Энэ регистрийн дугаартай өөр ажилтан бүртгэлтэй байна." });
       const [updated] = await tx.update(employeesTable)
         .set({
           ...employeeInput,
+          ...identity,
           ...(joinedAt ? { joinedAt } : {}),
           ...(employeeInput.status === "active" ? { inactiveAt: null } : {}),
            salaryType: normalizedSalaryType,
@@ -371,6 +390,7 @@ router.patch("/employees/:id", async (req, res, next) => {
       joinedAt: String(employee.joinedAt),
     });
   } catch (error) {
+    if (error instanceof EmployeeIdentityError) { res.status(422).json({ error: error.message, fields: error.fields }); return; }
     next(error);
   }
 });

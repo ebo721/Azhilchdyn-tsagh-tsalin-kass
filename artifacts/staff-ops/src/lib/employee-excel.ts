@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import type { Employee } from '@workspace/api-client-react';
+import { employeeIdentityDefaults } from '@workspace/api-zod/employee-identity';
 
 type Shift = { id: number; name: string };
 type Plan = { employeeId: number; shiftId: number };
@@ -22,6 +23,10 @@ export function buildEmployeeWorkbook(employees: Employee[], shifts: Shift[], pl
     { header: 'Ажилд орсон огноо', key: 'joinedAt', width: 22 },
     { header: 'Ажлаас гарсан огноо', key: 'inactiveAt', width: 24 },
     { header: 'Утас', key: 'phone', width: 18 },
+    { header: 'Ургийн овог', key: 'clanName', width: 24 },
+    { header: 'Эцэг/эхийн нэр', key: 'parentName', width: 24 },
+    { header: 'Нэр', key: 'givenName', width: 24 },
+    { header: 'Регистрийн дугаар', key: 'registrationNumber', width: 22 },
   ];
   const shiftNames = new Map(shifts.map(shift => [shift.id, shift.name]));
   const assignments = new Map<number, Set<number>>();
@@ -31,6 +36,7 @@ export function buildEmployeeWorkbook(employees: Employee[], shifts: Shift[], pl
     assignments.set(plan.employeeId, assigned);
   }
   employees.forEach((employee, index) => {
+    const profile = employeeIdentityDefaults(employee);
     if (!Number.isFinite(employee.baseSalary) || !Number.isFinite(employee.socialInsuranceSalary)) {
       throw new Error('Ажилтны цалингийн мэдээлэл бүрэн биш байна. Жагсаалтыг дахин ачаална уу.');
     }
@@ -46,9 +52,11 @@ export function buildEmployeeWorkbook(employees: Employee[], shifts: Shift[], pl
       baseSalary: employee.baseSalary, socialInsuranceSalary: employee.socialInsuranceSalary,
       payFrequency: employee.payFrequency === 'twice' ? 'Сард 2 удаа' : 'Сард 1 удаа',
       joinedAt: employee.joinedAt ?? '', inactiveAt: employee.inactiveAt ?? '', phone: employee.phone ?? '',
+      clanName: profile.clanName, parentName: profile.parentName,
+      givenName: profile.givenName ?? '', registrationNumber: profile.registrationNumber,
     });
   });
-  sheet.autoFilter = { from: 'A1', to: `M${Math.max(1, sheet.rowCount)}` };
+  sheet.autoFilter = { from: 'A1', to: `Q${Math.max(1, sheet.rowCount)}` };
   for (const column of ['baseSalary', 'socialInsuranceSalary']) sheet.getColumn(column).numFmt = '#,##0.00';
   sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF285F54' } };

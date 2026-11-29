@@ -10,7 +10,7 @@ const employee: typeof employeesTable.$inferSelect = {
   socialInsuranceSalary: 1_200_000, payrollTaxExempt: false,
   fullSalaryRegardlessAttendance: false, payFrequency: "twice", monthlyExpectedWorkDays: 15,
   status: "active", joinedAt: "2026-01-01", inactiveAt: null,
-  socialInsuranceProfile: { registrationNumber: "ТТ00000000", clanName: "Fixture", parentName: "Example",
+  socialInsuranceProfile: { givenName: "Official", registrationNumber: "ТТ00000000", clanName: "Fixture", parentName: "Example",
     insuranceTypeCode: "01001", occupationCode: "0000-00", citizenship: "Монгол", email: "" },
 };
 const line = { employeeId: 1, daysWorked: 1, socialInsuranceSalary: 800_000 };
@@ -25,6 +25,7 @@ describe("social insurance upload workbook", () => {
     assert.equal(sheet.rowCount, 2);
     assert.deepEqual((sheet.getRow(1).values as unknown[]).slice(1), [...insuranceUploadHeaders]);
     assert.equal(sheet.getCell("A2").value, "ТТ00000000");
+    assert.equal(sheet.getCell("D2").value, "Official");
     assert.equal(sheet.getCell("E2").value, "01001");
     assert.equal(sheet.getCell("F2").value, "0000-00");
     assert.equal(sheet.getCell("G2").result, 800_000);
@@ -66,10 +67,26 @@ describe("social insurance upload workbook", () => {
     await assert.rejects(buildInsuranceWorkbook([line], [{ ...employee, socialInsuranceProfile: { ...employee.socialInsuranceProfile!, insuranceTypeCode: "1001" } }]), /5 оронтой/);
   });
   it("does not interpret employee-entered text as a formula", async () => {
-    const data = await buildInsuranceWorkbook([line], [{ ...employee, name: '=HYPERLINK("https://example.com")' }]);
+    const data = await buildInsuranceWorkbook([line], [{ ...employee, socialInsuranceProfile: {
+      ...employee.socialInsuranceProfile!, givenName: '=HYPERLINK("https://example.com")',
+    } }]);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(data as never);
     assert.equal(workbook.worksheets[0].getCell("D2").type, ExcelJS.ValueType.String);
+    assert.equal(workbook.worksheets[0].getCell("D2").value, '=HYPERLINK("https://example.com")');
+  });
+  it("never exports an abbreviated display label as the official given name", async () => {
+    await assert.rejects(buildInsuranceWorkbook([line], [{ ...employee, name: "Д.Бат",
+      socialInsuranceProfile: { ...employee.socialInsuranceProfile!, givenName: "" } }]), /Нэр/);
+  });
+  it("allows an empty clan name and keeps its report cell blank", async () => {
+    const data = await buildInsuranceWorkbook([line], [{ ...employee, socialInsuranceProfile: {
+      ...employee.socialInsuranceProfile!, clanName: "",
+    } }]);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(data as never);
+    assert.equal(workbook.worksheets[0].getCell("B2").value, "");
+    assert.equal(workbook.worksheets[0].getCell("C2").value, "Example");
   });
   it("reports empty periods and missing employee records clearly", async () => {
     await assert.rejects(buildInsuranceWorkbook([], []), InsuranceReportValidationError);

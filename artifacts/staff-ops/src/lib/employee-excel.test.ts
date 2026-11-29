@@ -8,7 +8,9 @@ test('employee workbook round-trips all statuses, employee types, monthly shifts
   const employees = [
     { id: 1, name: 'Оффис ажилтан', role: 'Нягтлан', status: 'active', employeeType: 'office',
       salaryType: 'monthly', baseSalary: 2200000, socialInsuranceSalary: 1500000,
-      payFrequency: 'twice', joinedAt: '2026-01-01', inactiveAt: null, phone: '00123456' },
+      payFrequency: 'twice', joinedAt: '2026-01-01', inactiveAt: null, phone: '00123456',
+      socialInsuranceProfile: { clanName: 'Боржигон', parentName: 'Дорж', givenName: 'Бат', registrationNumber: 'УБ00123456',
+        insuranceTypeCode: '', occupationCode: '', citizenship: '', email: '' } },
     { id: 2, name: '=HYPERLINK("https://invalid.example")', role: 'Ээлжийн ажилтан', status: 'inactive', employeeType: 'shift',
       salaryType: 'daily', baseSalary: 75000, socialInsuranceSalary: 0,
       payFrequency: 'once', joinedAt: '2025-02-01', inactiveAt: '2026-10-15', phone: '' },
@@ -36,6 +38,10 @@ test('employee workbook round-trips all statuses, employee types, monthly shifts
   assert.equal(sheet.getCell('H3').numFmt, '#,##0.00');
   assert.equal(sheet.getCell('L3').value, '2026-10-15');
   assert.equal(sheet.getCell('M2').value, '00123456');
+  assert.equal(sheet.getCell('N2').value, 'Боржигон');
+  assert.equal(sheet.getCell('O2').value, 'Дорж');
+  assert.equal(sheet.getCell('P2').value, 'Бат');
+  assert.equal(sheet.getCell('Q2').value, 'УБ00123456');
   assert.equal(sheet.getCell('B3').type, ExcelJS.ValueType.String);
   assert.equal(sheet.views[0].state, 'frozen');
   assert.ok(sheet.autoFilter);

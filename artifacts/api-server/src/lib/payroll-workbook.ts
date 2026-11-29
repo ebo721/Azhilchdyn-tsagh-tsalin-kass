@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import type { employeesTable, employeeSalaryHistoryTable } from "@workspace/db";
 import type { PayrollSummary } from "@workspace/api-zod";
+import { employeeIdentityDefaults } from "@workspace/api-zod";
 import { weekdayDatesBetween } from "./route-shared.js";
 import { money } from "./date-utils.js";
 
@@ -71,7 +72,7 @@ export async function buildPayrollWorkbook(summary: PayrollSummary, employees: E
   for (const rows of historyByEmployee.values()) rows.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
   summary.lines.forEach((line, index) => {
     const employee = byEmployee.get(line.employeeId);
-    const profile = employee?.socialInsuranceProfile;
+    const profile = employee ? employeeIdentityDefaults(employee) : undefined;
     const eligibleStart = employee && employee.joinedAt > summary.periodStart ? employee.joinedAt : summary.periodStart;
     const eligibleEnd = employee?.inactiveAt && employee.inactiveAt < summary.periodEnd ? employee.inactiveAt : summary.periodEnd;
     const employeeHistory = historyByEmployee.get(line.employeeId) ?? [];
@@ -79,6 +80,7 @@ export async function buildPayrollWorkbook(summary: PayrollSummary, employees: E
     const notes: string[] = [];
     if (!profile?.parentName?.trim()) notes.push("Эцэг/эхийн нэр дутуу");
     if (!profile?.registrationNumber?.trim()) notes.push("Регистр дутуу");
+    if (!profile?.givenName?.trim()) notes.push("Нэр дутуу");
     if (!salary) notes.push("Хугацаанд хүчинтэй тарифын түүх алга");
     const intervals = employeeHistory.flatMap((row, i) => {
       const start = row.effectiveFrom > eligibleStart ? row.effectiveFrom : eligibleStart;
@@ -94,7 +96,7 @@ export async function buildPayrollWorkbook(summary: PayrollSummary, employees: E
     else notes.push("Ажиллах ёстой ээлжийн хоног тохируулаагүй");
     const row = sheet.addRow([
       index + 1, profile?.clanName?.trim() ?? "", profile?.parentName?.trim() ?? "",
-      line.employeeName, profile?.registrationNumber?.trim().toUpperCase() ?? "", line.role,
+       profile?.givenName?.trim() ?? "", profile?.registrationNumber?.trim().toUpperCase() ?? "", line.role,
       salary ? employeeTypeLabel(salary.employeeType) : "", salary ? salaryTypeLabel(salary.salaryType) : "",
       salary ? Number(salary.baseSalary) : "", line.daysWorked, expected, line.hours, line.gross,
       line.socialInsuranceSalary, line.socialInsurance, line.incomeTax, line.taxRelief, line.advanceAmount,

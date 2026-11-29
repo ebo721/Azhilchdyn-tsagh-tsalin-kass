@@ -29,18 +29,12 @@ import {
 import { currentMonth, dateLabel, money, today } from '@/lib/app-shared';
 import { useQueueDeletion } from '@/hooks/useQueueDeletion';
 import { EmployeeInsuranceImport } from '@/components/EmployeeInsuranceImport';
+import { EmployeeIdentityFields } from '@/components/EmployeeIdentityFields';
+import { employeeIdentityDefaults, employeeIdentityErrors, employeeIdentityNeedsReview, normalizeEmployeeIdentityProfile, normalizeEmployeePhone } from '@workspace/api-zod/employee-identity';
 import type { EmployeeInsuranceImportResult } from '@workspace/api-client-react';
-type EmployeeForm = { name: string; role: string; phone: string; bankAccountNumber: string; employeeType: 'shift' | 'office'; salaryType: 'daily' | 'monthly'; payFrequency: 'once' | 'twice'; baseSalary: string; socialInsuranceSalary: string; payrollTaxExempt: boolean; fullSalaryRegardlessAttendance: boolean; monthlyExpectedWorkDays: string; joinedAt: string; status?: 'active' | 'inactive'; inactiveAt: string; salaryEffectiveDate: string; socialInsuranceProfile: SocialInsuranceProfile };
+type EmployeeForm = { identityReviewed: boolean; role: string; phone: string; bankAccountNumber: string; employeeType: 'shift' | 'office'; salaryType: 'daily' | 'monthly'; payFrequency: 'once' | 'twice'; baseSalary: string; socialInsuranceSalary: string; payrollTaxExempt: boolean; fullSalaryRegardlessAttendance: boolean; monthlyExpectedWorkDays: string; joinedAt: string; status?: 'active' | 'inactive'; inactiveAt: string; salaryEffectiveDate: string; socialInsuranceProfile: SocialInsuranceProfile };
 const normalizeBankAccount = (value: string) => value.replace(/\s/g, '').toUpperCase();
 
-const emptyInsuranceProfile: SocialInsuranceProfile = { givenName: '', registrationNumber: '', clanName: '', parentName: '', insuranceTypeCode: '', occupationCode: '', citizenship: '', email: '' };
-const insuranceProfileFields = [
-  ['givenName', 'Нэр (НДШ)', ''],
-  ['registrationNumber', 'Регистрийн дугаар', ''], ['clanName', 'Ургийн овог', ''],
-  ['parentName', 'Эцэг/эхийн нэр', ''], ['insuranceTypeCode', 'Даатгуулагчийн төрөл (5 оронтой код)', '01001'],
-  ['occupationCode', 'Ажил мэргэжлийн ангиллын код', '0000-00'], ['citizenship', 'Иргэншил', 'Монгол'],
-  ['email', 'Цахим шуудан', ''],
-] as const;
 
 function SalaryHistoryRowEditor({ employee, row, isBaseline, isCurrent, canChange, deletionPending, onDelete, onSaved }: { employee: Employee; row: EmployeeSalaryHistory; isBaseline: boolean; isCurrent: boolean; canChange: boolean; deletionPending: boolean; onDelete: () => void; onSaved: (row: EmployeeSalaryHistory, isCurrent: boolean) => void }) {
   const update = useUpdateEmployeeSalaryHistory();
@@ -114,9 +108,10 @@ function EmployeeModal({ employee, onClose }: { employee?: Employee; onClose: ()
     query: { enabled: isEdit, queryKey: getListEmployeeSalaryHistoryQueryKey(salaryHistoryEmployeeId) },
   });
   const salaryHistoryDeletion = useQueueDeletion();
+  const [serverError, setServerError] = useState<string | null>(null);
   const [bankAccountLoading, setBankAccountLoading] = useState(false);
   const [bankAccountMessage, setBankAccountMessage] = useState<{ text: string; error: boolean } | null>(null);
-  const form = useForm<EmployeeForm>({ defaultValues: { socialInsuranceProfile: { ...emptyInsuranceProfile, ...(employee?.socialInsuranceProfile ?? {}) }, name: employee?.name ?? '', role: employee?.role ?? '', phone: employee?.phone ?? '', bankAccountNumber: employee?.bankAccountNumber ?? '', employeeType: employee?.employeeType ?? 'office', salaryType: employee?.salaryType ?? 'monthly', payFrequency: employee?.payFrequency ?? 'twice', baseSalary: '', socialInsuranceSalary: String(employee?.socialInsuranceSalary ?? ''), payrollTaxExempt: employee?.payrollTaxExempt ?? false, fullSalaryRegardlessAttendance: employee?.fullSalaryRegardlessAttendance ?? false, monthlyExpectedWorkDays: String(employee?.monthlyExpectedWorkDays ?? 0), joinedAt: employee?.joinedAt ?? today(), status: employee?.status ?? 'active', inactiveAt: employee?.inactiveAt ?? '', salaryEffectiveDate: '' } });
+  const form = useForm<EmployeeForm>({ defaultValues: { socialInsuranceProfile: employeeIdentityDefaults(employee), identityReviewed: false, role: employee?.role ?? '', phone: employee?.phone ?? '', bankAccountNumber: employee?.bankAccountNumber ?? '', employeeType: employee?.employeeType ?? 'office', salaryType: employee?.salaryType ?? 'monthly', payFrequency: employee?.payFrequency ?? 'twice', baseSalary: '', socialInsuranceSalary: String(employee?.socialInsuranceSalary ?? ''), payrollTaxExempt: employee?.payrollTaxExempt ?? false, fullSalaryRegardlessAttendance: employee?.fullSalaryRegardlessAttendance ?? false, monthlyExpectedWorkDays: String(employee?.monthlyExpectedWorkDays ?? 0), joinedAt: employee?.joinedAt ?? today(), status: employee?.status ?? 'active', inactiveAt: employee?.inactiveAt ?? '', salaryEffectiveDate: '' } });
   const [salaryBaseline, setSalaryBaseline] = useState({
     baseSalary: Number(employee?.baseSalary ?? 0),
     socialInsuranceSalary: employee?.payrollTaxExempt ? 0 : Number(employee?.socialInsuranceSalary ?? 0),
@@ -128,13 +123,32 @@ function EmployeeModal({ employee, onClose }: { employee?: Employee; onClose: ()
     monthlyExpectedWorkDays: Number(employee?.monthlyExpectedWorkDays ?? 0),
   });
   const submit = (values: EmployeeForm) => {
-    const data = { socialInsuranceProfile: values.socialInsuranceProfile, name: values.name, role: values.role, phone: values.phone, bankAccountNumber: normalizeBankAccount(values.bankAccountNumber), employeeType: values.employeeType, salaryType: values.employeeType === 'shift' ? values.salaryType : 'monthly', payFrequency: values.payFrequency, baseSalary: Number(values.baseSalary.trim() === '' && isEdit ? salaryBaseline.baseSalary : values.baseSalary), socialInsuranceSalary: values.payrollTaxExempt ? 0 : Number(values.socialInsuranceSalary), payrollTaxExempt: values.payrollTaxExempt, ...(isAdmin ? { fullSalaryRegardlessAttendance: values.fullSalaryRegardlessAttendance } : {}), monthlyExpectedWorkDays: values.employeeType === 'shift' ? Number(values.monthlyExpectedWorkDays) : 0, joinedAt: values.joinedAt, ...(isEdit ? { status: values.status, inactiveAt: values.status === 'inactive' ? values.inactiveAt : null, ...(values.salaryEffectiveDate ? { salaryEffectiveDate: values.salaryEffectiveDate } : {}) } : {}) };
+    setServerError(null);
+    const profile = normalizeEmployeeIdentityProfile(values.socialInsuranceProfile);
+    const phone = normalizeEmployeePhone(values.phone);
+    const identityErrors = employeeIdentityErrors(profile, phone);
+    const reviewNeeded = isEdit && !!employee && employeeIdentityNeedsReview(employee.name, profile);
+    if (reviewNeeded && !values.identityReviewed) identityErrors.identityReviewed = 'Нэрийн зөрүүг шалгаж баталгаажуулна уу.';
+    const errorKeys = Object.keys(identityErrors);
+    if (errorKeys.length) {
+      errorKeys.forEach((key, index) => form.setError(key as Parameters<typeof form.setError>[0], { type: 'validate', message: identityErrors[key] }, { shouldFocus: index === 0 }));
+      return;
+    }
+    const socialInsuranceProfile = { ...profile, givenName: profile.givenName ?? '' };
+    const data = { socialInsuranceProfile, role: values.role, phone, bankAccountNumber: normalizeBankAccount(values.bankAccountNumber), employeeType: values.employeeType, salaryType: values.employeeType === 'shift' ? values.salaryType : 'monthly', payFrequency: values.payFrequency, baseSalary: Number(values.baseSalary.trim() === '' && isEdit ? salaryBaseline.baseSalary : values.baseSalary), socialInsuranceSalary: values.payrollTaxExempt ? 0 : Number(values.socialInsuranceSalary), payrollTaxExempt: values.payrollTaxExempt, ...(isAdmin ? { fullSalaryRegardlessAttendance: values.fullSalaryRegardlessAttendance } : {}), monthlyExpectedWorkDays: values.employeeType === 'shift' ? Number(values.monthlyExpectedWorkDays) : 0, joinedAt: values.joinedAt, ...(isEdit ? { status: values.status, inactiveAt: values.status === 'inactive' ? values.inactiveAt : null, ...(values.salaryEffectiveDate ? { salaryEffectiveDate: values.salaryEffectiveDate } : {}) } : {}) };
     if (isEdit && !salaryChanged) delete data.salaryEffectiveDate;
     const done = () => { qc.invalidateQueries({ queryKey: getListEmployeesQueryKey() }); if (employee) qc.invalidateQueries({ queryKey: getListEmployeeSalaryHistoryQueryKey(employee.id) }); qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }); qc.invalidateQueries({ queryKey: getGetPayrollQueryKey() }); qc.invalidateQueries({ queryKey: getGetPayrollAdvanceQueryKey() }); onClose(); };
-    const onError = (error: unknown) => window.alert(error instanceof Error ? error.message : 'Ажилтны мэдээллийг хадгалж чадсангүй.');
+    const onError = (error: unknown) => {
+      const payload = (error as { data?: { error?: string; fields?: Record<string, string> } })?.data;
+      for (const [key, message] of Object.entries(payload?.fields ?? {})) {
+        form.setError(key as Parameters<typeof form.setError>[0], { type: 'server', message }, { shouldFocus: true });
+      }
+      setServerError(payload?.error || (error instanceof Error && error.message ? error.message : 'Ажилтны мэдээллийг хадгалж чадсангүй.'));
+    };
     if (isEdit && employee) {
       const { baseSalary: _baseSalary, ...withoutSalary } = data;
-      update.mutate({ id: employee.id, data: values.baseSalary.trim() === '' ? withoutSalary : data }, { onSuccess: done, onError });
+      const updateData = values.baseSalary.trim() === '' ? withoutSalary : data;
+      update.mutate({ id: employee.id, data: reviewNeeded ? { ...updateData, identityReviewed: true } : updateData }, { onSuccess: done, onError });
     } else {
       create.mutate({ data }, { onSuccess: done, onError });
     }
@@ -180,6 +194,10 @@ function EmployeeModal({ employee, onClose }: { employee?: Employee; onClose: ()
   const fullSalaryRegardlessAttendance = form.watch('fullSalaryRegardlessAttendance');
   const monthlyExpectedWorkDays = form.watch('monthlyExpectedWorkDays');
   const status = form.watch('status');
+  const watchedProfile = form.watch('socialInsuranceProfile');
+  const watchedGivenName = watchedProfile?.givenName?.trim() ?? '';
+  const identityNeedsReview = isEdit && !!employee && employeeIdentityNeedsReview(employee.name, normalizeEmployeeIdentityProfile(watchedProfile));
+  const showLegacyLabel = isEdit && !!employee && (!watchedGivenName || employee.name.trim() !== watchedGivenName);
   const joinedAt = form.watch('joinedAt');
   const joinedAtChanged = isEdit && !!employee && joinedAt !== employee.joinedAt;
   const salaryChanged = isEdit && !!employee && (
@@ -213,11 +231,11 @@ function EmployeeModal({ employee, onClose }: { employee?: Employee; onClose: ()
     });
   };
   return <Modal title={isEdit ? 'Ажилтны мэдээлэл засах' : 'Шинэ ажилтан бүртгэх'} detail="Ажилтны төрлөөс хамаарч өдрийн эсвэл сарын цалинг оруулна." onClose={onClose}>
-    <Form {...form}><form onSubmit={form.handleSubmit(submit)} className="space-y-5" data-testid="form-employee">
+    <Form {...form}><form onSubmit={form.handleSubmit(submit)} noValidate className="space-y-5" data-testid="form-employee">
+      <EmployeeIdentityFields legacyLabel={showLegacyLabel ? employee?.name : undefined} missingGivenName={isEdit && !employee?.socialInsuranceProfile?.givenName?.trim() && !form.formState.defaultValues?.socialInsuranceProfile?.givenName?.trim()} needsReview={identityNeedsReview} />
+      <h3 className="text-sm font-bold">Ажил, цалин</h3>
       <div className="grid gap-5 sm:grid-cols-2">
-        <label className="space-y-2 text-xs font-semibold">Нэр<input className="mt-1 flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/15" {...form.register('name', { required: 'Нэр оруулна уу' })} data-testid="input-employee-name" />{form.formState.errors.name && <span className="text-[11px] text-destructive">{form.formState.errors.name.message}</span>}</label>
-        <label className="space-y-2 text-xs font-semibold">Албан тушаал<input className="mt-1 flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('role', { required: 'Албан тушаал оруулна уу' })} data-testid="input-employee-role" /></label>
-        <label className="space-y-2 text-xs font-semibold">Утас<input className="mt-1 flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('phone')} data-testid="input-employee-phone" /></label>
+        <label className="space-y-2 text-xs font-semibold">Албан тушаал<span className="text-destructive" aria-hidden="true">*</span><input aria-required="true" aria-invalid={form.formState.errors.role ? true : undefined} className="mt-1 flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('role', { required: 'Албан тушаал оруулна уу' })} data-testid="input-employee-role" />{form.formState.errors.role && <span role="alert" className="block text-[11px] text-destructive">{form.formState.errors.role.message}</span>}</label>
         <label className="space-y-2 text-xs font-semibold">Ажилд орсон огноо<input type="date" className="mt-1 flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('joinedAt', { required: true })} data-testid="input-employee-joined-at" /></label>
         <label className="space-y-2 text-xs font-semibold">Ажилтны төрөл<select className="mt-1 flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('employeeType')} data-testid="select-employee-type"><option value="office">Оффис ажилтан</option><option value="shift">Ээлжийн ажилтан</option></select></label>
         <label className="space-y-2 text-xs font-semibold">Цалин авах давтамж<select className="mt-1 flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('payFrequency')} data-testid="select-employee-pay-frequency"><option value="once">Сард 1 удаа · зөвхөн сүүл цалин</option><option value="twice">Сард 2 удаа · урьдчилгаа, сүүл цалин</option></select></label>
@@ -238,18 +256,11 @@ function EmployeeModal({ employee, onClose }: { employee?: Employee; onClose: ()
         {salaryChanged && !joinedAtChanged && <label className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-4 text-xs font-semibold sm:col-span-2">Цалин өөрчлөгдөж буй огноо<input type="date" min={form.getValues('joinedAt')} className="mt-1 flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('salaryEffectiveDate', { required: salaryChanged && !joinedAtChanged ? 'Цалин өөрчлөгдөж буй огноог сонгоно уу' : false })} data-testid="input-employee-salary-effective-date" />{form.formState.errors.salaryEffectiveDate ? <span className="text-[11px] text-destructive">{form.formState.errors.salaryEffectiveDate.message}</span> : <span className="text-[11px] font-normal text-muted-foreground">Шинэ цалинг энэ өдрөөс эхлэн тооцно. Өмнөх өдрүүд хуучин цалингаар бодогдоно.</span>}</label>}
         {salaryChanged && joinedAtChanged && <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-xs text-muted-foreground sm:col-span-2">Ажилд орсон огноо өөрчлөгдөж байгаа тул энэ цалинг анхны цалингийн залруулга болгон хадгална.</div>}
       </div>
-      <fieldset className="rounded-xl border border-border p-4" data-testid="section-employee-insurance-profile">
-        <legend className="px-2 text-sm font-bold">НДШ тайлангийн мэдээлэл</legend>
-        <p className="mb-4 text-xs text-muted-foreground">Excel тайлан татахаас өмнө эдгээр мэдээллийг гүйцээнэ. «Нэр» талбарыг тайланд шууд ашиглана. Кодыг байгууллагын даатгуулагчийн төрөл, ажил мэргэжлийн ангиллаар оруулна.</p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {insuranceProfileFields.map(([key, label, placeholder]) => <label key={key} className="text-xs font-semibold">{label}<input type={key === 'email' ? 'email' : 'text'} maxLength={key === 'email' ? 200 : key === 'registrationNumber' || key === 'occupationCode' ? 30 : key === 'insuranceTypeCode' ? 20 : 100} placeholder={placeholder} className="mt-2 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register(`socialInsuranceProfile.${key}`)} data-testid={`input-employee-insurance-${key}`} /></label>)}
-        </div>
-      </fieldset>
       {isEdit && <section className="overflow-hidden rounded-xl border border-border">
         <div className="flex items-center justify-between border-b border-border bg-secondary/35 px-4 py-3"><div><h3 className="text-sm font-bold">Цалингийн түүх</h3><p className="text-[11px] text-muted-foreground">Анхны болон өмнөх цалинг засах бол тухайн мөрийн харандааг дарна. Дээрх «Шинэ цалин» талбарыг бөглөх шаардлагагүй.</p></div><span className="font-mono text-xs text-muted-foreground">{salaryHistory.data?.length ?? 0} мөр</span></div>
         {salaryHistory.isLoading ? <div className="p-4"><LoadingBlock className="h-20" /></div> : salaryHistory.isError ? <div className="p-4"><ErrorBlock onRetry={() => salaryHistory.refetch()} /></div> : !salaryHistory.data?.length ? <p className="p-4 text-sm text-muted-foreground">Цалингийн түүх олдсонгүй.</p> : <div className="max-h-64 overflow-auto"><table className="w-full min-w-[680px] text-left"><thead className="bg-secondary/20 text-[10px] uppercase text-muted-foreground"><tr><th className="px-4 py-2">Хүчинтэй огноо</th><th className="px-4 py-2">Төрөл</th><th className="px-4 py-2 text-right">Үндсэн цалин</th><th className="px-4 py-2 text-right">НДШ цалин</th><th className="px-4 py-2 text-center">Татвар</th><th className="px-4 py-2 text-right">Үйлдэл</th></tr></thead><tbody className="divide-y divide-border">{salaryHistory.data.map((row, index) => <SalaryHistoryRowEditor key={row.id} employee={employee!} row={row} isBaseline={index === salaryHistory.data.length - 1} isCurrent={index === 0} canChange={session.data?.role !== 'viewer'} deletionPending={salaryHistoryDeletion.isPending} onDelete={() => deleteSalaryHistory(row.id, row.effectiveFrom)} onSaved={syncSavedSalary} />)}</tbody></table></div>}
       </section>}
-      {(create.isError || update.isError) && <p className="text-xs font-semibold text-destructive">Мэдээллийг хадгалж чадсангүй. Огноонууд болон цалин өөрчлөгдөх огноог шалгана уу.</p>}
+      {serverError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs font-semibold text-destructive" data-testid="error-employee-form">{serverError}</p>}
       <div className="flex justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={onClose} data-testid="button-cancel-employee">Болих</Button><Button type="submit" disabled={pending} data-testid="button-save-employee">{pending ? 'Хадгалж байна...' : isEdit ? 'Өөрчлөлт хадгалах' : 'Ажилтан нэмэх'}</Button></div>
     </form></Form>
   </Modal>;
@@ -310,7 +321,7 @@ export function Employees() {
     return result;
   }, [shiftPlans.data]);
   const employees = useMemo(() => (query.data ?? []).filter((employee) => {
-    if (!`${employee.name} ${employee.role} ${employee.phone} ${employee.socialInsuranceProfile?.parentName ?? ''} ${employee.socialInsuranceProfile?.registrationNumber ?? ''}`.toLowerCase().includes(search.toLowerCase())) return false;
+    if (!`${employee.name} ${employee.role} ${employee.phone} ${employee.socialInsuranceProfile?.givenName ?? ''} ${employee.socialInsuranceProfile?.clanName ?? ''} ${employee.socialInsuranceProfile?.parentName ?? ''} ${employee.socialInsuranceProfile?.registrationNumber ?? ''}`.toLowerCase().includes(search.toLowerCase())) return false;
     if (employeeTypeFilter !== 'all' && employee.employeeType !== employeeTypeFilter) return false;
     if (employee.employeeType === EmployeeEmployeeType.shift && shiftFilter !== 'all') {
       const assigned = employeeShiftIds.get(employee.id);
@@ -326,7 +337,7 @@ export function Employees() {
     <div className="overflow-x-auto">
       <table className="w-full min-w-[850px] text-left">
         <thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-5 py-3 font-bold">Ажилтан</th><th className="px-5 py-3 font-bold whitespace-nowrap">Ажилд орсон огноо</th><th className="px-5 py-3 font-bold">Утас</th><th className="px-5 py-3 font-bold">Банкны данс</th><th className="px-5 py-3 font-bold">Төрөл</th><th className="px-5 py-3 font-bold">Цалин</th><th className="px-5 py-3 font-bold">НДШ-ийн цалин</th><th className="px-5 py-3 font-bold">Төлөв</th><th className="px-5 py-3 text-right font-bold">Үйлдэл</th></tr></thead>
-        <tbody className="divide-y divide-border">{rows.map((employee) => <tr className="group transition-colors hover:bg-secondary/35" key={employee.id} data-testid={`row-employee-${employee.id}`}><td className="px-5 py-4"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-accent/30 text-xs font-bold text-foreground">{employee.name.slice(0, 1)}</span><div><p className="text-sm font-semibold">{employee.name}</p><p className="text-xs text-muted-foreground">{employee.role}</p>{(employee.socialInsuranceProfile?.parentName || employee.socialInsuranceProfile?.registrationNumber || employee.socialInsuranceProfile?.clanName) && <p className="text-[10px] text-muted-foreground" data-testid={`text-employee-identity-${employee.id}`}>{[employee.socialInsuranceProfile?.clanName, employee.socialInsuranceProfile?.parentName].filter(Boolean).join(' · ')}{employee.socialInsuranceProfile?.registrationNumber && <span className="ml-1 font-mono">{employee.socialInsuranceProfile.registrationNumber}</span>}</p>}</div></div></td>
+        <tbody className="divide-y divide-border">{rows.map((employee) => <tr className="group transition-colors hover:bg-secondary/35" key={employee.id} data-testid={`row-employee-${employee.id}`}><td className="px-5 py-4"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-accent/30 text-xs font-bold text-foreground">{employee.name.slice(0, 1)}</span><div><p className="text-sm font-semibold">{employee.name}</p><p className="text-xs text-muted-foreground">{employee.role}</p>{(employee.socialInsuranceProfile?.givenName || employee.socialInsuranceProfile?.parentName || employee.socialInsuranceProfile?.registrationNumber || employee.socialInsuranceProfile?.clanName) && <p className="text-[10px] text-muted-foreground" data-testid={`text-employee-identity-${employee.id}`}>{[employee.socialInsuranceProfile?.clanName, employee.socialInsuranceProfile?.parentName, employee.socialInsuranceProfile?.givenName].filter(Boolean).join(' · ')}{employee.socialInsuranceProfile?.registrationNumber && <span className="ml-1 font-mono">{employee.socialInsuranceProfile.registrationNumber}</span>}</p>}</div></div></td>
           <td className="px-5 py-4 whitespace-nowrap text-sm text-muted-foreground" data-testid={`value-employee-joined-at-${employee.id}`}>{employee.joinedAt ? <time dateTime={employee.joinedAt}>{dateLabel(employee.joinedAt)}</time> : '—'}</td>
           <td className="px-5 py-4 text-sm text-muted-foreground">{employee.phone || '—'}</td><td className="px-5 py-4 whitespace-nowrap font-mono text-xs select-all" data-testid={`value-employee-bank-account-${employee.id}`}>{employee.bankAccountNumber || '—'}</td><td className="px-5 py-4 text-sm">{employee.employeeType === EmployeeEmployeeType.office ? 'Оффис' : employee.salaryType === 'monthly' ? 'Ээлж (сарын)' : 'Ээлж (өдрийн)'}</td><td className="px-5 py-4"><p className="font-mono text-sm">{money(employee.baseSalary)}</p><p className="text-[10px] text-muted-foreground">{employee.salaryType === 'monthly' ? 'сарын' : 'өдрийн'}</p></td><td className="px-5 py-4 font-mono text-sm">{money(employee.socialInsuranceSalary)}</td><td className="px-5 py-4"><StatusPill value={employee.status} /></td><td className="px-5 py-4"><div className="flex justify-end gap-1"><button className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground" onClick={() => setModal({ open: true, employee })} aria-label={`${employee.name} засах`} data-testid={`button-edit-employee-${employee.id}`}><Pencil className="size-4" /></button><button className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => del(employee)} aria-label={`${employee.name} устгах хүсэлт`} data-testid={`button-delete-employee-${employee.id}`}><Trash2 className="size-4" /></button></div></td></tr>)}</tbody>
       </table>

@@ -848,12 +848,44 @@ export const EmployeeInputPayFrequency = {
   twice: 'twice',
 } as const;
 
+export interface EmployeeIdentityProfileInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     * @pattern \S
+     */
+  givenName: string;
+  /** @pattern ^[А-ЯӨҮЁ]{2}[0-9]{8}$ */
+  registrationNumber: string;
+  /** @maxLength 100 */
+  clanName?: string;
+  /** @maxLength 100 */
+  parentName: string;
+  /** @maxLength 20 */
+  insuranceTypeCode: string;
+  /** @maxLength 30 */
+  occupationCode: string;
+  /** @maxLength 100 */
+  citizenship: string;
+  /** @maxLength 200 */
+  email: string;
+}
+
 export interface EmployeeInput {
-  socialInsuranceProfile?: SocialInsuranceProfile;
-  /** @minLength 1 */
-  name: string;
+  socialInsuranceProfile: EmployeeIdentityProfileInput;
+  /**
+     * Legacy display label. New employees use the canonical givenName; existing labels are preserved.
+     * @deprecated
+     * @minLength 1
+     */
+  name?: string;
   /** @minLength 1 */
   role: string;
+  /**
+     * @minLength 8
+     * @maxLength 8
+     * @pattern ^[0-9]{8}$
+     */
   phone: string;
   /**
      * @maxLength 34
@@ -910,11 +942,18 @@ export const EmployeeUpdateStatus = {
 } as const;
 
 export interface EmployeeUpdate {
-  socialInsuranceProfile?: SocialInsuranceProfile;
+  socialInsuranceProfile?: EmployeeIdentityProfileInput;
+  /** Explicit acknowledgement when the canonical given name conflicts with the preserved legacy display label. */
+  identityReviewed?: boolean;
   /** @minLength 1 */
   name?: string;
   /** @minLength 1 */
   role?: string;
+  /**
+     * @minLength 8
+     * @maxLength 8
+     * @pattern ^[0-9]{8}$
+     */
   phone?: string;
   /**
      * @maxLength 34

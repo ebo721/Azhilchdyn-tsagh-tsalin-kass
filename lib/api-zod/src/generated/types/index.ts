@@ -104,6 +104,7 @@ export * from './downloadSocialInsuranceReportParams';
 export * from './employee';
 export * from './employeeArApInput';
 export * from './employeeEmployeeType';
+export * from './employeeIdentityProfileInput';
 export * from './employeeImportError';
 export * from './employeeInput';
 export * from './employeeInputEmployeeType';

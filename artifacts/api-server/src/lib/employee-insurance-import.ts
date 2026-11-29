@@ -3,6 +3,7 @@ import { gzipSync, gunzipSync } from "node:zlib";
 import { asc, eq, sql } from "drizzle-orm";
 import { db, employeesTable } from "@workspace/db";
 import type { EmployeeInsuranceImportChoice, EmployeeInsuranceImportRow, SocialInsuranceProfile } from "@workspace/api-zod";
+import { employeeIdentityErrors, employeeIdentityDefaults, normalizeEmployeeIdentityProfile, normalizeEmployeePhone } from "@workspace/api-zod";
 import { EmployeeImportError, type InsuranceImportSource } from "./employee-insurance-xlsx.js";
 
 type Employee = typeof employeesTable.$inferSelect;
@@ -12,7 +13,7 @@ const profileDefaults: SocialInsuranceProfile = { givenName: "", registrationNum
   insuranceTypeCode: "", occupationCode: "", citizenship: "", email: "" };
 function matchesName(row: InsuranceImportSource, employee: Employee) {
   const parts = employee.name.trim().split(/[.\s]+/).filter(Boolean);
-  const given = employee.socialInsuranceProfile?.givenName || (parts.length > 1 ? parts.slice(1).join(" ") : employee.name);
+    const given = employeeIdentityDefaults(employee).givenName || (parts.length > 1 ? parts.slice(1).join(" ") : employee.name);
   if (normalized(row.name) !== normalized(given) && normalized(row.name) !== normalized(employee.name)) return false;
   const parent = employee.socialInsuranceProfile?.parentName;
   if (parent && row.profile.parentName) return normalized(parent) === normalized(row.profile.parentName);
@@ -104,10 +105,14 @@ export function planEmployeeInsuranceUpdates(rows: InsuranceImportSource[], sele
       const value = row.profile[key]?.trim();
       if (value) profile[key] = value;
     }
-    const phone = row.phone || employee.phone;
-    finalProfiles.set(employee.id, profile);
-    if (JSON.stringify(profile) === JSON.stringify({ ...profileDefaults, ...employee.socialInsuranceProfile }) && phone === employee.phone) unchanged++;
-    else updates.push({ employeeId: employee.id, phone, socialInsuranceProfile: profile });
+    const phone = normalizeEmployeePhone(row.phone || employee.phone);
+    const canonicalProfile = normalizeEmployeeIdentityProfile(profile);
+    const errors = employeeIdentityErrors(canonicalProfile, phone);
+    if (Object.keys(errors).length) throw new EmployeeImportError(
+      `${row.rowNumber}-р мөр: ${Object.values(errors).join(" ")} Excel эсвэл ажилтны үндсэн мэдээллийг гүйцээнэ үү.`, 409);
+    finalProfiles.set(employee.id, canonicalProfile);
+    if (JSON.stringify(canonicalProfile) === JSON.stringify(normalizeEmployeeIdentityProfile({ ...profileDefaults, ...employee.socialInsuranceProfile })) && phone === employee.phone) unchanged++;
+    else updates.push({ employeeId: employee.id, phone, socialInsuranceProfile: canonicalProfile });
   }
   for (const id of selectedIds) {
     const reg = registration(finalProfiles.get(id)?.registrationNumber);

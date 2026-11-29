@@ -5,17 +5,26 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { EmployeeIdentityProfileInput } from './employeeIdentityProfileInput';
 import type { EmployeeInputEmployeeType } from './employeeInputEmployeeType';
 import type { EmployeeInputPayFrequency } from './employeeInputPayFrequency';
 import type { EmployeeInputSalaryType } from './employeeInputSalaryType';
-import type { SocialInsuranceProfile } from './socialInsuranceProfile';
 
 export interface EmployeeInput {
-  socialInsuranceProfile?: SocialInsuranceProfile;
-  /** @minLength 1 */
-  name: string;
+  socialInsuranceProfile: EmployeeIdentityProfileInput;
+  /**
+     * Legacy display label. New employees use the canonical givenName; existing labels are preserved.
+     * @deprecated
+     * @minLength 1
+     */
+  name?: string;
   /** @minLength 1 */
   role: string;
+  /**
+     * @minLength 8
+     * @maxLength 8
+     * @pattern ^[0-9]{8}$
+     */
   phone: string;
   /**
      * @maxLength 34

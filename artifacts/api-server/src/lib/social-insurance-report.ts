@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import type { employeesTable } from "@workspace/db";
+import { employeeIdentityDefaults } from "@workspace/api-zod";
 
 export const insuranceUploadHeaders = [
   "Регистрийн дугаар", "Ургийн овог", "Эцэг/эхийн нэр", "Нэр",
@@ -26,13 +27,13 @@ export async function buildInsuranceWorkbook(lines: InsuredPayrollLine[], employ
     const employee = byId.get(line.employeeId);
     if (!employee) throw new InsuranceReportValidationError("Ажилтны бүртгэл олдсонгүй. Тайланг дахин татна уу.");
     if (employee.status !== "active") continue;
-    const profile = employee.socialInsuranceProfile;
+    const profile = employeeIdentityDefaults(employee);
     const missing = [
-      ["registrationNumber", "Регистр"], ["clanName", "Ургийн овог"],
+      ["registrationNumber", "Регистр"],
       ["parentName", "Эцэг/эхийн нэр"], ["insuranceTypeCode", "Даатгуулагчийн төрөл"],
       ["occupationCode", "Ажил мэргэжлийн код"], ["citizenship", "Иргэншил"],
     ].filter(([key]) => !profile?.[key as keyof NonNullable<typeof profile>]?.trim()).map(([, label]) => label);
-    if (!employee.name.trim()) missing.push("Нэр");
+    if (!profile.givenName?.trim()) missing.push("Нэр");
     if (profile?.insuranceTypeCode && !/^\d{5}$/.test(profile.insuranceTypeCode.trim())) missing.push("Даатгуулагчийн 5 оронтой код");
     if (profile?.occupationCode && !/^\d{4}-\d{2}$/.test(profile.occupationCode.trim())) missing.push("Ажил мэргэжлийн код (0000-00)");
     const registration = profile?.registrationNumber.trim().toUpperCase() ?? "";
@@ -45,7 +46,7 @@ export async function buildInsuranceWorkbook(lines: InsuredPayrollLine[], employ
     const p = profile!;
     const amount = Math.round(line.socialInsuranceSalary * 100) / 100;
     rows.push([
-      registration, p.clanName.trim(), p.parentName.trim(), p.givenName?.trim() || employee.name.trim(),
+      registration, p.clanName.trim(), p.parentName.trim(), p.givenName!.trim(),
       p.insuranceTypeCode.trim(), p.occupationCode.trim(), amount, amount,
       0, 0, 0, 0, p.citizenship.trim(), employee.phone.trim(), p.email.trim() || "empty",
     ]);
