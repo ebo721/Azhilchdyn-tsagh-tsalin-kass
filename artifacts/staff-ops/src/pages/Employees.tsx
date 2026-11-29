@@ -344,44 +344,45 @@ export function Employees() {
     </div>
   );
   return <div className="page-enter space-y-5">
-    <div className="flex flex-wrap justify-end gap-2">
-      {canImportInsurance && <Button variant="outline" onClick={downloadInsuranceRegistration}
-        disabled={insuranceExporting || query.isFetching || query.isError || !query.data?.length}
-        title="Идэвхтэй ажилтнуудын мэдээллийг НДШ системийн ажилтан бүртгэх Excel загварт гаргана."
-        data-testid="button-export-insurance-registration">
-        <Download className="size-4" />{insuranceExporting ? 'НДШ Excel бэлтгэж байна…' : 'НДШ-д бүртгэх Excel'}
-      </Button>}
-      <Button variant="outline" onClick={downloadExcel}
-        disabled={exporting || query.isFetching || shifts.isFetching || shiftPlans.isFetching || query.isError || shifts.isError || shiftPlans.isError || !query.data?.length || !shifts.data || !shiftPlans.data}
-        title="Идэвхтэй, идэвхгүй бүх ажилтныг татна. Ээлжийн мэдээлэл сонгосон сарын хуваариас орно."
-        data-testid="button-export-employees">
-        <Download className="size-4" />{exporting ? 'Excel бэлтгэж байна…' : 'Бүх ажилтан · Excel'}
-      </Button>
-      {canImportInsurance && <Button variant="outline" onClick={() => setImportOpen(true)} disabled={!query.data} data-testid="button-import-employee-insurance"><FileSpreadsheet className="size-4" />НДШ Excel уншуулах</Button>}
-      <Button onClick={() => setModal({ open: true })} data-testid="button-add-employee"><Plus className="size-4" />Ажилтан нэмэх</Button>
-    </div>
     {canImportInsurance && importResult && <p role="status" className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-2 text-sm" data-testid="status-employee-insurance-last-result">НДШ Excel: {importResult.updated} шинэчилсэн, {importResult.skipped} алгассан, {importResult.unchanged} өөрчлөлтгүй.</p>}
     {exportError && <p role="alert" className="text-sm text-destructive" data-testid="error-export-employees">{exportError}</p>}
     {canImportInsurance && insuranceExportError && <p role="alert" className="whitespace-pre-line text-sm text-destructive" data-testid="error-export-insurance-registration">{insuranceExportError}</p>}
-    <section className="rounded-2xl border border-border bg-card p-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-        <div className="flex flex-wrap gap-2">
+    <section className="rounded-2xl border border-border bg-card p-3" data-testid="section-employee-toolbar">
+      <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
+        <div className="flex shrink-0 gap-1 rounded-xl bg-secondary/60 p-1" role="group" aria-label="Ажилтны төрлөөр шүүх">
           {([
-            ['all', `Бүгд (${query.data?.length ?? 0})`],
-            ['office', `Оффис (${(query.data ?? []).filter((employee) => employee.employeeType === EmployeeEmployeeType.office).length})`],
-            ['shift', `Ээлж (${(query.data ?? []).filter((employee) => employee.employeeType === EmployeeEmployeeType.shift).length})`],
-          ] as const).map(([value, label]) => <Button key={value} type="button" size="sm" variant={employeeTypeFilter === value ? 'default' : 'outline'} onClick={() => setEmployeeTypeFilter(value)} data-testid={`button-employee-type-${value}`}>{label}</Button>)}
+            ['all', 'Бүгд', query.data?.length ?? 0],
+            ['office', 'Оффис', (query.data ?? []).filter((employee) => employee.employeeType === EmployeeEmployeeType.office).length],
+            ['shift', 'Ээлж', (query.data ?? []).filter((employee) => employee.employeeType === EmployeeEmployeeType.shift).length],
+          ] as const).map(([value, label, count]) => <Button key={value} type="button" size="sm" className="h-8 gap-1.5 px-2.5 text-xs" variant={employeeTypeFilter === value ? 'default' : 'ghost'} aria-pressed={employeeTypeFilter === value} onClick={() => setEmployeeTypeFilter(value)} data-testid={`button-employee-type-${value}`}>{label}<span className={employeeTypeFilter === value ? 'text-primary-foreground/75' : 'text-muted-foreground'}>{count}</span></Button>)}
         </div>
-        <div className="grid flex-1 gap-3 sm:grid-cols-[150px_minmax(180px,1fr)_minmax(180px,1fr)]">
-          <label className="space-y-1 text-xs font-semibold">Ээлжийн сар<Input type="month" value={shiftMonth} onChange={(event) => setShiftMonth(event.target.value)} data-testid="input-employee-shift-month" /></label>
-          <label className="space-y-1 text-xs font-semibold">Ээлжээр шүүх<select value={shiftFilter} onChange={(event) => setShiftFilter(event.target.value as typeof shiftFilter)} className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" data-testid="select-employee-shift-filter"><option value="all">Бүх ээлж</option>{(shifts.data ?? []).map((shift) => <option key={shift.id} value={shift.id}>{shift.name} · {shift.startTime}–{shift.endTime}</option>)}<option value="unassigned">Ээлж оноогоогүй</option></select></label>
-          <label className="space-y-1 text-xs font-semibold">Хайх<div className="relative"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} className="pl-9" placeholder="Нэр, албан тушаал, утас" data-testid="input-search-employees" /></div></label>
+        <Input type="month" aria-label="Ээлжийн сар" title="Ээлжийн сар" className="h-9 w-full shrink-0 xl:w-[142px]" value={shiftMonth} onChange={(event) => setShiftMonth(event.target.value)} data-testid="input-employee-shift-month" />
+        <select aria-label="Ээлжээр шүүх" title="Ээлжээр шүүх" value={shiftFilter} onChange={(event) => setShiftFilter(event.target.value as typeof shiftFilter)} className="flex h-9 w-full shrink-0 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary xl:w-[156px]" data-testid="select-employee-shift-filter"><option value="all">Бүх ээлж</option>{(shifts.data ?? []).map((shift) => <option key={shift.id} value={shift.id}>{shift.name} · {shift.startTime}–{shift.endTime}</option>)}<option value="unassigned">Ээлж оноогоогүй</option></select>
+        <div className="relative min-w-0 flex-1">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input aria-label="Ажилтан хайх" value={search} onChange={(event) => setSearch(event.target.value)} className="h-9 pl-9" placeholder="Нэр, албан тушаал, утас" data-testid="input-search-employees" />
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {canImportInsurance && <Button type="button" variant="outline" size="icon" onClick={downloadInsuranceRegistration}
+            disabled={insuranceExporting || query.isFetching || query.isError || !query.data?.length}
+            aria-label={insuranceExporting ? 'НДШ Excel бэлтгэж байна' : 'НДШ-д бүртгэх Excel татах'} title="НДШ Excel татах"
+            data-testid="button-export-insurance-registration">
+            <Download className="size-4" />
+          </Button>}
+          <Button type="button" variant="outline" size="icon" onClick={downloadExcel}
+            disabled={exporting || query.isFetching || shifts.isFetching || shiftPlans.isFetching || query.isError || shifts.isError || shiftPlans.isError || !query.data?.length || !shifts.data || !shiftPlans.data}
+            aria-label={exporting ? 'Excel бэлтгэж байна' : 'Бүх ажилтны Excel татах'} title="Бүх ажилтан · Excel"
+            data-testid="button-export-employees">
+            <Download className="size-4" />
+          </Button>
+          {canImportInsurance && <Button type="button" variant="outline" size="icon" onClick={() => setImportOpen(true)} disabled={!query.data} aria-label="НДШ Excel уншуулах" title="НДШ Excel уншуулах" data-testid="button-import-employee-insurance"><FileSpreadsheet className="size-4" /></Button>}
+          <Button type="button" size="sm" className="h-9 shrink-0 px-3" onClick={() => setModal({ open: true })} aria-label="Ажилтан нэмэх" title="Ажилтан нэмэх" data-testid="button-add-employee"><Plus className="size-4" /><span>Нэмэх</span></Button>
         </div>
       </div>
     </section>
-    {query.isLoading || shiftPlans.isLoading || shifts.isLoading ? <section className="space-y-3 rounded-2xl border border-border bg-card p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></section> : query.isError || shiftPlans.isError || shifts.isError ? <ErrorBlock onRetry={() => { query.refetch(); shiftPlans.refetch(); shifts.refetch(); }} /> : employees.length === 0 ? <section className="rounded-2xl border border-border bg-card"><EmptyState title="Ажилтан олдсонгүй" detail="Хайлт болон шүүлтүүрээ өөрчлөөд үзнэ үү." icon={UsersRound} /></section> : <>
-      {employeeTypeFilter !== 'shift' && officeEmployees.length > 0 && <section className="overflow-hidden rounded-2xl border border-border bg-card"><div className="flex items-center justify-between border-b border-border px-5 py-4"><div><h2 className="font-bold">Оффис ажилтнууд</h2><p className="text-xs text-muted-foreground">Тогтмол ажлын хуваарьтай ажилтнууд</p></div><span className="rounded-full bg-secondary px-3 py-1 font-mono text-xs font-bold">{officeEmployees.length}</span></div>{employeeTable(officeEmployees)}</section>}
-      {employeeTypeFilter !== 'office' && shiftEmployees.length > 0 && <section className="overflow-hidden rounded-2xl border border-border bg-card"><div className="flex items-center justify-between border-b border-border px-5 py-4"><div><h2 className="font-bold">Ээлжийн ажилтнууд</h2><p className="text-xs text-muted-foreground">{shiftMonth} сарын ээлжийн хуваариар шүүж байна</p></div><span className="rounded-full bg-secondary px-3 py-1 font-mono text-xs font-bold">{shiftEmployees.length}</span></div>{employeeTable(shiftEmployees)}</section>}
+    {query.isLoading || shiftPlans.isLoading || shifts.isLoading ? <section className="space-y-3 rounded-2xl border border-border bg-card p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></section> : query.isError || shiftPlans.isError || shifts.isError ? <ErrorBlock onRetry={() => { query.refetch(); shiftPlans.refetch(); shifts.refetch(); }} /> : employees.length === 0 ? <section className="rounded-2xl border border-border bg-card"><EmptyState title="Ажилтан олдсонгүй" icon={UsersRound} /></section> : <>
+      {employeeTypeFilter !== 'shift' && officeEmployees.length > 0 && <section className="overflow-hidden rounded-2xl border border-border bg-card"><div className="flex items-center justify-between border-b border-border px-5 py-4"><h2 className="font-bold">Оффис ажилтнууд</h2><span className="rounded-full bg-secondary px-3 py-1 font-mono text-xs font-bold">{officeEmployees.length}</span></div>{employeeTable(officeEmployees)}</section>}
+      {employeeTypeFilter !== 'office' && shiftEmployees.length > 0 && <section className="overflow-hidden rounded-2xl border border-border bg-card"><div className="flex items-center justify-between border-b border-border px-5 py-4"><h2 className="font-bold">Ээлжийн ажилтнууд</h2><span className="rounded-full bg-secondary px-3 py-1 font-mono text-xs font-bold">{shiftEmployees.length}</span></div>{employeeTable(shiftEmployees)}</section>}
     </>}
     {importOpen && canImportInsurance && <EmployeeInsuranceImport roster={query.data ?? []} onClose={() => setImportOpen(false)} onApplied={setImportResult} />}
     {modal.open && <EmployeeModal employee={modal.employee} onClose={() => setModal({ open: false })} />}

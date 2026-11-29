@@ -17,6 +17,25 @@ test('downloads all employees, not just search matches, with selected-month shif
     return route.fulfill({ json: [] });
   });
   await page.goto('/employees');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const toolbarControls = [
+    page.getByTestId('button-employee-type-all'),
+    page.getByTestId('input-employee-shift-month'),
+    page.getByTestId('select-employee-shift-filter'),
+    page.getByTestId('input-search-employees'),
+    page.getByTestId('button-export-insurance-registration'),
+    page.getByTestId('button-export-employees'),
+    page.getByTestId('button-import-employee-insurance'),
+    page.getByTestId('button-add-employee'),
+  ];
+  const controlBoxes = await Promise.all(toolbarControls.map((control) => control.boundingBox()));
+  expect(controlBoxes.every(Boolean)).toBe(true);
+  const topPositions = controlBoxes.map((box) => box!.y);
+  expect(Math.max(...topPositions) - Math.min(...topPositions)).toBeLessThanOrEqual(2);
+  await page.setViewportSize({ width: 402, height: 874 });
+  const mobileToolbar = await page.getByTestId('section-employee-toolbar').boundingBox();
+  expect(mobileToolbar).not.toBeNull();
+  expect(mobileToolbar!.x + mobileToolbar!.width).toBeLessThanOrEqual(402);
   const button = page.getByTestId('button-export-employees');
   await expect(button).toBeEnabled();
   await page.getByTestId('input-search-employees').fill('Оффис');

@@ -19,12 +19,12 @@ export function ErrorBlock({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-export function EmptyState({ title, detail, icon: Icon = Search }: { title: string; detail: string; icon?: typeof Search }) {
+export function EmptyState({ title, detail, icon: Icon = Search }: { title: string; detail?: string; icon?: typeof Search }) {
   return (
     <div className="flex min-h-44 flex-col items-center justify-center border-t border-border p-8 text-center" data-testid="status-empty">
       <div className="mb-3 grid size-10 place-items-center rounded-xl bg-secondary text-primary"><Icon className="size-5" /></div>
       <p className="text-sm font-semibold">{title}</p>
-      <p className="mt-1 max-w-sm text-xs text-muted-foreground">{detail}</p>
+      {detail && <p className="mt-1 max-w-sm text-xs text-muted-foreground">{detail}</p>}
     </div>
   );
 }
