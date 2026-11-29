@@ -14,6 +14,7 @@ const KIND_LABELS: Record<string, string> = {
   fixed_asset_purchase: 'Үндсэн хөрөнгийн худалдан авалт',
   operating_expense: 'Үйл ажиллагааны зардал',
   bank_transaction: 'Банкны гүйлгээнээс',
+  bank_payable: 'Банкны өглөг',
 };
 
 const preciseMoney = (value: number) => `${new Intl.NumberFormat('mn-MN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} ₮`;

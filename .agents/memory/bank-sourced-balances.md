@@ -33,8 +33,8 @@ description: User-required dates and financial meaning of creating new receivabl
 
 **How to apply:** Include inactive employees when searching for the recipient of a new bank payable and permit posting against them. This request does not widen new-receivable eligibility.
 
-Банкны өглөг барагдуулалтыг касст мөн харуулахыг хэрэглэгч хүссэн.
+Кассын ангилал нь “Өглөг барагдуулалт” биш “Өглөг”. “банкны гүйлгээнээс өглөг үүсгэж байгаа тохиолдолд бас касс үүсэх ёстой.”
 
-**Why:** Existing bank repayments reduce the payable and post a journal without creating cash rows, so the user could not see them in Cash. Visibility must not become a second payment.
+**Why:** The user corrected the settlement-only interpretation: bank-sourced payable creation also needs an actual linked cash income. Display and cash mirroring must not create a second payable or journal.
 
-**How to apply:** Use a read-only projection of the existing posted bank settlement, including historical payments. Require persisted payable allocations rather than GL classification alone; exclude cash-mirrored, cancelled, unclear, and internal-transfer rows. Include each payment once in the Cash list's filtered totals without changing saved cash-day closures or creating another cash, expense, payable allocation, or journal.
+**How to apply:** New bank-income payable origins create their cash mirror atomically using the same journal, date and amount. Respect closed cash days, idempotency and origin cancellation. Show historical unmirrored origins and repayments read-only, with persisted payable evidence rather than GL classification alone. Exclude mirrored, cancelled, unclear and internal-transfer rows; count each once under “Өглөг”. Do not automatically backfill historical production rows or change saved closures.

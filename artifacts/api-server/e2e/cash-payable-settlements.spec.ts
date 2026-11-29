@@ -125,7 +125,7 @@ test("existing cash links, shared journals, and unclear records cannot be counte
   };
   for (const link of ["bank", "journal"] as const) {
     const [cash] = await db.insert(cashTransactionsTable).values({
-      type: "expense", category: "Өглөг барагдуулалт", description: prefix, amount: 100, date: "2098-07-11",
+      type: "expense", category: "Өглөг", description: prefix, amount: 100, date: "2098-07-11",
       bankTransactionId: link === "bank" ? splitBankId : null, journalEntryId: link === "journal" ? splitEntryId : null,
     }).returning();
     cashIds.push(cash.id);
@@ -144,7 +144,7 @@ test("cash-only viewer sees historical payments, filters, totals and read-only d
   await page.setViewportSize({ width: 402, height: 874 });
   await page.goto("/cash");
   await page.getByTestId("input-cash-filter-month").fill(month);
-  await page.getByTestId("select-cash-filter-category").selectOption("Өглөг барагдуулалт");
+  await page.getByTestId("select-cash-filter-category").selectOption("Өглөг");
   await expect(page.getByTestId(`row-cash-payable-${partialBankId}`)).toBeVisible();
   await expect(page.getByTestId(`row-cash-payable-${splitBankId}`)).toBeVisible();
   await expect(page.getByTestId("value-filtered-cash-expense")).toContainText("140");

@@ -268,7 +268,8 @@ export function Cash() {
   const projectedSettlements = (payableSettlements.data ?? [])
     .filter(row => !cashIds.has(row.bankTransaction.id) && !journalIds.has(row.journalEntryId))
     .map(settlement => ({
-      ...settlement.bankTransaction, type: 'expense' as const, date: settlement.date,
+      ...settlement.bankTransaction, date: settlement.date,
+      incomeMonth: settlement.bankTransaction.type === 'income' ? settlement.date.slice(0, 7) : null,
       category: PAYABLE_SETTLEMENT_CATEGORY, payableSettlement: settlement,
     }));
   const filteredTransactions = [...(list.data ?? []), ...projectedSettlements].filter((row) =>

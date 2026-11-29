@@ -1257,7 +1257,7 @@ paths:
     get:
       operationId: listCashPayableSettlements
       tags: [cash]
-      summary: Read bank payable settlements not already represented by cash records
+      summary: Read historical bank payable creations and settlements not already represented by cash records
       parameters:
         - in: query
           name: month
@@ -1265,7 +1265,7 @@ paths:
           schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
       responses:
         "200":
-          description: One read-only row per fully allocated bank payment, without creating cash or journal records
+          description: One read-only row per bank payable origin or fully allocated payment without a cash mirror
           content:
             application/json:
               schema:
@@ -4398,7 +4398,7 @@ components:
         journalEntryId: { type: ["integer", "null"] }
         createdAt: { type: string }
         editable: { type: boolean }
-        transactionKind: { type: string, enum: [manual, payroll, payroll_advance, inventory_purchase, inventory_purchase_group, fixed_asset_purchase, operating_expense, bank_transaction] }
+        transactionKind: { type: string, enum: [manual, payroll, payroll_advance, inventory_purchase, inventory_purchase_group, fixed_asset_purchase, operating_expense, bank_transaction, bank_payable] }
     CashPayableSettlement:
       type: object
       required: [bankTransaction, journalEntryId, date]
@@ -4471,7 +4471,7 @@ components:
         journalEntryId: { type: ["integer", "null"] }
         createdAt: { type: string }
         editable: { type: boolean }
-        transactionKind: { type: string, enum: [manual, payroll, payroll_advance, inventory_purchase, inventory_purchase_group, fixed_asset_purchase, operating_expense, bank_transaction] }
+        transactionKind: { type: string, enum: [manual, payroll, payroll_advance, inventory_purchase, inventory_purchase_group, fixed_asset_purchase, operating_expense, bank_transaction, bank_payable] }
         score: { type: number }
     CashTransactionInput:
       type: object

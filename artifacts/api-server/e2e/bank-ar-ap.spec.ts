@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import {
-  db, pool, usersTable, bankTransactionsTable, employeesTable, inventorySuppliersTable,
+  db, pool, usersTable, bankTransactionsTable, employeesTable, inventorySuppliersTable, cashTransactionsTable,
   journalEntriesTable, receivablesTable, payablesTable,
 } from "@workspace/db";
 import { hashPassword } from "../src/lib/hr-session.js";
@@ -36,7 +36,11 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   const entries = await db.select({ id: journalEntriesTable.id }).from(journalEntriesTable).where(inArray(journalEntriesTable.createdBy, users));
   const ids = entries.map(e => e.id);
-  if (banks.length) await db.delete(bankTransactionsTable).where(inArray(bankTransactionsTable.id, banks));
+  if (banks.length) {
+    await db.update(bankTransactionsTable).set({ cashTransactionId: null }).where(inArray(bankTransactionsTable.id, banks));
+    await db.delete(cashTransactionsTable).where(inArray(cashTransactionsTable.bankTransactionId, banks));
+    await db.delete(bankTransactionsTable).where(inArray(bankTransactionsTable.id, banks));
+  }
   if (ids.length) {
     await db.delete(receivablesTable).where(inArray(receivablesTable.originJournalEntryId, ids));
     await db.delete(payablesTable).where(inArray(payablesTable.journalEntryId, ids));
