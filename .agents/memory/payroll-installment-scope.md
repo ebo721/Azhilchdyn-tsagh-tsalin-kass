@@ -21,6 +21,12 @@ description: Business expectations for salary paid in smaller amounts across thr
 
 **How to apply:** Keep approved advance totals and actual disbursements distinct in every salary read, balance rebuild, and payable projection. Removing a bank link alone retains the recorded payment; cancelling an installment is a separate protected action.
 
+Холбоос салсан цалинг банкны гүйлгээнд дахин холбоно. Банкны дүн бүртгэсэн цалингийн төлөлтөөс их байвал хэрэглэгчийн ил тод зөвшөөрлөөр зөрүүг ажилтны авлага болгоно; бодогдсон цалин болон байгаа төлөлтийг нэмэхгүй.
+
+**Why:** The user confirmed that the unmatched salary transfer was larger than the recorded payment and explicitly chose an employee receivable for the excess, rather than more salary or next-month advance.
+
+**How to apply:** Require an explicit split confirmation, reuse the existing salary cash entry unchanged, and reconcile the full bank amount with salary plus canonical employee receivable in one journal. Represent only the excess as additional cash outflow, not another payroll payment. Unlinking must reverse the receivable and remove its ancillary cash atomically, refusing if the receivable has settlements. Never silently assign an excess on an ordinary matching request.
+
 Урьдчилгаа олгохдоо «Авлага» хэсэгт бүртгэсэн тухайн ажилтны авлагаас сонгож суутгана; цалингийн илүү олголтын авлага энэ хүсэлтийн хүрээнд хамаарахгүй.
 
 **Why:** The user explicitly selected registered receivables when asked which employee debt should be deducted.

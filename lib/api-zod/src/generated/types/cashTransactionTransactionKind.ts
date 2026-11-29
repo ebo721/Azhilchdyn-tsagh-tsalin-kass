@@ -13,6 +13,7 @@ export const CashTransactionTransactionKind = {
   manual: 'manual',
   payroll: 'payroll',
   payroll_advance: 'payroll_advance',
+  payroll_overpayment: 'payroll_overpayment',
   inventory_purchase: 'inventory_purchase',
   inventory_purchase_group: 'inventory_purchase_group',
   fixed_asset_purchase: 'fixed_asset_purchase',

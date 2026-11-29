@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
 import { bankTransactionsTable, cashTransactionsTable, chartOfAccountsTable, operatingExpensesTable } from "@workspace/db";
 import { cashAccountForCategory, shouldMirrorCashAsOperatingExpense } from "./cash-account.js";
 
-const SYSTEM_SOURCES = ["payroll", "payroll_advance", "inventory_purchase", "fixed_asset_purchase", "bank_payable"];
+const SYSTEM_SOURCES = ["payroll", "payroll_advance", "payroll_overpayment", "inventory_purchase", "fixed_asset_purchase", "bank_payable"];
 const OPERATING_EXPENSE_CATEGORY = "Үйл ажиллагааны зардал";
 
 const expenseAccountCode = (category: string) => {

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { BankPayrollLinkPanel } from '@/components/BankPayrollLinkPanel';
+import { BankCashSuggestionCard } from '@/components/BankCashSuggestionCard';
 import { BankPendingPurchaseButton } from '@/components/BankPendingPurchaseButton';
 import { BankPayableCashBackfill } from '@/components/BankPayableCashBackfill';
 import { cn } from '@/lib/utils';
@@ -572,9 +573,17 @@ export function BankTransactions() {
   };
   const linkCashTransaction = (cashTransaction: CashTransactionSuggestion) => {
     if (!selectedBank || requiresBankDocumentFlow) return;
-    linkToCash.mutate({ id: selectedBank.id, data: { cashTransactionId: cashTransaction.id } }, {
+    const excess = cashTransaction.overpaymentAmount ?? 0;
+    if (excess > 0 && !window.confirm(
+      `Банкны ${money(selectedBank.amount)}-өөс байгаа ${money(cashTransaction.amount)} цалинг холбож, зөрүү ${money(excess)}-ийг тухайн ажилтны авлага болгох уу?\nЦалингийн дүн, бүртгэсэн төлөлтийг өөрчлөхгүй.`,
+    )) return;
+    linkToCash.mutate({ id: selectedBank.id, data: {
+      cashTransactionId: cashTransaction.id,
+      overpaymentToReceivable: excess > 0,
+    } }, {
       onSuccess: () => {
         refreshAfterTransfer();
+        qc.invalidateQueries();
         closeCashTransfer();
       },
       onError: (error) => window.alert(error instanceof Error ? error.message : 'Кассын гүйлгээг журналтай холбох үед алдаа гарлаа.'),
@@ -651,7 +660,7 @@ export function BankTransactions() {
           <h3 id="cash-suggestions-title" className="text-sm font-bold">Ижил төстэй кассын гүйлгээ</h3>
           <p className="mt-1 text-xs text-muted-foreground">Огноо, төрөл, тайлбар, дүнгээр санал болгосон холбогдоогүй кассын мөрүүд.</p>
           <div className="mt-3 space-y-3">
-            {suggestions.isLoading ? <><LoadingBlock className="h-24" /><LoadingBlock className="h-24" /></> : suggestions.isError ? <ErrorBlock onRetry={() => suggestions.refetch()} /> : !suggestions.data?.length ? <p className="rounded-xl border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground" data-testid="empty-bank-cash-suggestions">Холбох ижил төстэй кассын гүйлгээ олдсонгүй.</p> : suggestions.data.map((suggestion) => <article key={suggestion.id} className="rounded-xl border border-border bg-secondary/25 p-4" data-testid={`card-bank-cash-suggestion-${suggestion.id}`}><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{suggestion.description}</p>{suggestion.transactionKind === 'payroll' && <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800">Сүүл цалин</span>}{suggestion.transactionKind === 'payroll_advance' && <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800">Урьдчилгаа цалин</span>}{suggestion.journalEntryId && <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-800">Одоогийн журнал #{suggestion.journalEntryId}-г солино</span>}{(suggestion.bankVerifiedAt || suggestion.bankTransactionId) && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Банкны хуулгаар баталгаажсан</span>}</div><p className="mt-1 text-xs text-muted-foreground">{dateLabel(suggestion.date)} · {suggestion.type === 'income' ? 'Орлого' : 'Зарлага'} · {suggestion.category}</p><p className="mt-1 text-xs text-muted-foreground">Тохирц: {suggestion.score.toFixed(2)}% ({suggestion.score >= 80 ? 'өндөр' : suggestion.score >= 50 ? 'дунд' : 'бага'})</p></div><div className="shrink-0 text-right"><p className={cn('font-mono text-sm font-bold', suggestion.type === 'income' ? 'text-primary' : 'text-orange-800')}>{suggestion.type === 'income' ? '+' : '−'}{money(suggestion.amount)}</p><Button type="button" size="sm" className="mt-2" disabled={transfer.isPending || linkToCash.isPending} onClick={() => linkCashTransaction(suggestion)} aria-label={`${suggestion.description} кассын гүйлгээтэй холбох`} data-testid={`button-link-bank-transaction-to-cash-${suggestion.id}`}>{linkToCash.isPending ? 'Холбож байна...' : 'Энэ гүйлгээтэй холбох'}</Button></div></div></article>)}
+            {suggestions.isLoading ? <><LoadingBlock className="h-24" /><LoadingBlock className="h-24" /></> : suggestions.isError ? <ErrorBlock onRetry={() => suggestions.refetch()} /> : !suggestions.data?.length ? <p className="rounded-xl border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground" data-testid="empty-bank-cash-suggestions">Холбох ижил төстэй кассын гүйлгээ олдсонгүй.</p> : suggestions.data.map((suggestion) => <BankCashSuggestionCard key={suggestion.id} suggestion={suggestion} pending={transfer.isPending || linkToCash.isPending} onLink={linkCashTransaction} />)}
           </div>
         </section>}
         {payrollAccountSelected && <BankPayrollLinkPanel key={selectedBank.id} bank={selectedBank} onLinked={() => { refreshAfterTransfer(); closeCashTransfer(); }} />}

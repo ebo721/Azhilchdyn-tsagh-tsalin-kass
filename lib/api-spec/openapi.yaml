@@ -4440,7 +4440,7 @@ components:
         journalEntryId: { type: ["integer", "null"] }
         createdAt: { type: string }
         editable: { type: boolean }
-        transactionKind: { type: string, enum: [manual, payroll, payroll_advance, inventory_purchase, inventory_purchase_group, fixed_asset_purchase, operating_expense, bank_transaction, bank_payable] }
+        transactionKind: { type: string, enum: [manual, payroll, payroll_advance, payroll_overpayment, inventory_purchase, inventory_purchase_group, fixed_asset_purchase, operating_expense, bank_transaction, bank_payable] }
     BankPayableCashBackfillInput:
       type: object
       required: [previewToken, includeClosedDays]
@@ -4530,6 +4530,10 @@ components:
       required: [cashTransactionId]
       properties:
         cashTransactionId: { type: integer, minimum: 1 }
+        overpaymentToReceivable:
+          type: boolean
+          default: false
+          description: Explicit confirmation to allocate a salary payment's bank excess to an employee receivable.
     CashTransactionSuggestion:
       type: object
       required: [id, type, category, subcategory, description, amount, date, bankTransactionId, bankVerifiedAt, journalEntryId, createdAt, editable, transactionKind, score]
@@ -4546,8 +4550,9 @@ components:
         journalEntryId: { type: ["integer", "null"] }
         createdAt: { type: string }
         editable: { type: boolean }
-        transactionKind: { type: string, enum: [manual, payroll, payroll_advance, inventory_purchase, inventory_purchase_group, fixed_asset_purchase, operating_expense, bank_transaction, bank_payable] }
+        transactionKind: { type: string, enum: [manual, payroll, payroll_advance, payroll_overpayment, inventory_purchase, inventory_purchase_group, fixed_asset_purchase, operating_expense, bank_transaction, bank_payable] }
         score: { type: number }
+        overpaymentAmount: { type: number, minimum: 0 }
     CashTransactionInput:
       type: object
       required: [type, category, description, amount, date, incomeMonth]

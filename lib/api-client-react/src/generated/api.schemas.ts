@@ -1546,6 +1546,7 @@ export const CashTransactionTransactionKind = {
   manual: 'manual',
   payroll: 'payroll',
   payroll_advance: 'payroll_advance',
+  payroll_overpayment: 'payroll_overpayment',
   inventory_purchase: 'inventory_purchase',
   inventory_purchase_group: 'inventory_purchase_group',
   fixed_asset_purchase: 'fixed_asset_purchase',
@@ -1750,6 +1751,8 @@ export interface BankTransactionCashTransferInput {
 export interface BankTransactionCashLinkInput {
   /** @minimum 1 */
   cashTransactionId: number;
+  /** Explicit confirmation to allocate a salary payment's bank excess to an employee receivable. */
+  overpaymentToReceivable?: boolean;
 }
 
 export type CashTransactionSuggestionType = typeof CashTransactionSuggestionType[keyof typeof CashTransactionSuggestionType];
@@ -1767,6 +1770,7 @@ export const CashTransactionSuggestionTransactionKind = {
   manual: 'manual',
   payroll: 'payroll',
   payroll_advance: 'payroll_advance',
+  payroll_overpayment: 'payroll_overpayment',
   inventory_purchase: 'inventory_purchase',
   inventory_purchase_group: 'inventory_purchase_group',
   fixed_asset_purchase: 'fixed_asset_purchase',
@@ -1794,6 +1798,8 @@ export interface CashTransactionSuggestion {
   editable: boolean;
   transactionKind: CashTransactionSuggestionTransactionKind;
   score: number;
+  /** @minimum 0 */
+  overpaymentAmount?: number;
 }
 
 export type CashTransactionInputType = typeof CashTransactionInputType[keyof typeof CashTransactionInputType];

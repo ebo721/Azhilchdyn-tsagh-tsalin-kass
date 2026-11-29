@@ -27,4 +27,6 @@ export interface CashTransactionSuggestion {
   editable: boolean;
   transactionKind: CashTransactionSuggestionTransactionKind;
   score: number;
+  /** @minimum 0 */
+  overpaymentAmount?: number;
 }

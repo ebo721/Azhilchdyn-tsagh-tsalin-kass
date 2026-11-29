@@ -2931,7 +2931,7 @@ export const ListCashTransactionsResponseItem = zod.object({
   "journalEntryId": zod.number().int().nullable(),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
-  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable'])
+  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'payroll_overpayment', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable'])
 })
 export const ListCashTransactionsResponse = zod.array(ListCashTransactionsResponseItem)
 
@@ -2975,7 +2975,7 @@ export const CreateCashTransactionResponse = zod.object({
   "journalEntryId": zod.number().int().nullable(),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
-  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable'])
+  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'payroll_overpayment', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable'])
 })
 
 
@@ -3008,7 +3008,7 @@ export const GetCashTransactionDetailResponse = zod.object({
   "journalEntryId": zod.number().int().nullable(),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
-  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable'])
+  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'payroll_overpayment', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable'])
 }),
   "bankTransaction": zod.union([zod.object({
   "id": zod.number().int(),
@@ -3078,7 +3078,7 @@ export const UpdateCashTransactionResponse = zod.object({
   "journalEntryId": zod.number().int().nullable(),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
-  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable'])
+  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'payroll_overpayment', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable'])
 })
 
 
@@ -3126,7 +3126,7 @@ export const UpdateBankCashTransactionIncomeMonthResponse = zod.object({
   "journalEntryId": zod.number().int().nullable(),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
-  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable'])
+  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'payroll_overpayment', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable'])
 })
 
 
@@ -3850,6 +3850,10 @@ export const ListBankTransactionCashSuggestionsParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const listBankTransactionCashSuggestionsResponseOverpaymentAmountMin = 0;
+
+
+
 export const ListBankTransactionCashSuggestionsResponseItem = zod.object({
   "id": zod.number().int(),
   "type": zod.enum(['income', 'expense']),
@@ -3863,8 +3867,9 @@ export const ListBankTransactionCashSuggestionsResponseItem = zod.object({
   "journalEntryId": zod.number().int().nullable(),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
-  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable']),
-  "score": zod.number()
+  "transactionKind": zod.enum(['manual', 'payroll', 'payroll_advance', 'payroll_overpayment', 'inventory_purchase', 'inventory_purchase_group', 'fixed_asset_purchase', 'operating_expense', 'bank_transaction', 'bank_payable']),
+  "score": zod.number(),
+  "overpaymentAmount": zod.number().min(listBankTransactionCashSuggestionsResponseOverpaymentAmountMin).optional()
 })
 export const ListBankTransactionCashSuggestionsResponse = zod.array(ListBankTransactionCashSuggestionsResponseItem)
 
@@ -3877,10 +3882,11 @@ export const LinkBankTransactionToCashParams = zod.object({
 })
 
 
-
+export const linkBankTransactionToCashBodyOverpaymentToReceivableDefault = false;
 
 export const LinkBankTransactionToCashBody = zod.object({
-  "cashTransactionId": zod.number().int().min(1)
+  "cashTransactionId": zod.number().int().min(1),
+  "overpaymentToReceivable": zod.boolean().default(linkBankTransactionToCashBodyOverpaymentToReceivableDefault).describe('Explicit confirmation to allocate a salary payment\'s bank excess to an employee receivable.')
 })
 
 export const linkBankTransactionToCashResponseInternalTransferDefault = false;
