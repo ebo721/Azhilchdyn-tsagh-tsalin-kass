@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import bankPayableCashBackfillRouter from "./bank-payable-cash-backfill.js";
 import { createServer } from "node:http";
 import { notInternalTransfer } from "../lib/bank-internal-transfer.js";
 import { ListCashPayableSettlementsQueryParams, ListCashPayableSettlementsResponse } from "@workspace/api-zod";
@@ -175,6 +176,7 @@ import { lockCashDate } from "../lib/cash-date-lock.js";
 import type { SalaryHistoryRow, PayrollCalculationData, Tx } from "../lib/route-shared.js";
 
 const router: IRouter = Router();
+router.use(bankPayableCashBackfillRouter);
 const { dispatchApprovedDeletion, isCashDateClosed, operatingExpenseResponse, operatingExpenseAccountName, inventoryMaterialLabel, defaultChartOfAccounts, operatingExpenseAccountCodes, inventoryPurchaseAccountCodes, reservedAccountTypes, chartOfAccountResponse, ensureDefaultChartOfAccounts, inventoryPurchaseAccount, lockedExpenseAccount, fallbackExpenseAccount, today, currentMonth, money, InventoryBankPaymentConflictError, OperatingExpenseBankPaymentConflictError, calendarDateOffset, descriptionTokens, inventoryBankSuggestionScore, deletionTargetPatterns, roleCanRequestDeletion, deletionRequestResponse, monthlyIncomeTaxRelief, hoursBetween, previousMonth, nextMonth, daysInMonth, isValidCalendarDate, calendarDateText, weekdayCount, monthWeekdays, defaultPayrollSchedule, getPayrollSchedule, scheduleDate, payrollPeriod, selectPayrollScheduleVersion, scheduleVersionAffectsMonth, shiftDailyRate, weekdayDatesBetween, salaryAt, getPayrollSummary, getPayrollAdvanceSummary, calculatePayrollAdvanceLine, InventoryInsufficientStockError, planInventoryFifoConsumption, applyInventoryFifoConsumption, reverseInventoryFifoConsumption, inventoryPurchaseResponse } = shared;
 
 async function safeCashAccount(tx: any, category: string) {
@@ -308,7 +310,7 @@ async function loadCashTransactions(id?: number) {
     const inventoryCategoryBySourceKey = new Map(inventoryPurchases.map((purchase) => [`purchase:${purchase.id}`, inventoryMaterialLabel(purchase.materialType)]));
     return ListCashTransactionsResponse.parse(rows.map((row) => {
       const transaction = row.transaction;
-      const category = transaction.type === "expense"
+      const category = transaction.sourceType === "bank_payable" ? "Өглөг" : transaction.type === "expense"
         ? transaction.sourceType === "payroll" || transaction.sourceType === "payroll_advance"
           ? "Цалин"
           : transaction.sourceType === "inventory_purchase"

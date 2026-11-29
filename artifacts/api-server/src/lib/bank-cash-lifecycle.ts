@@ -111,7 +111,7 @@ export async function unlinkBankCash(tx: Tx, id: number, userId: number | null, 
   const { bank, cash } = await lockedPair(tx, id);
   const payableOrigin = cash.sourceType === "bank_payable";
   if (payableOrigin && (!requireJournal || cash.sourceKey !== `bank-payable:${id}`
-    || bank.type !== "income" || cash.type !== "income" || Number(bank.amount) !== Number(cash.amount))) {
+    || bank.type !== cash.type || Number(bank.amount) !== Number(cash.amount))) {
     throw conflict("Өглөгийн кассын холбоосыг дангаар салгахгүй. Банкны өглөгийн журналыг цуцална уу.");
   }
   // Preserve the legacy journal-delete protection; explicit unlink is a separate correction.

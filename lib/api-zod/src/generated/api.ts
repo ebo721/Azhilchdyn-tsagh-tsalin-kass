@@ -2817,6 +2817,56 @@ export const GetCashSummaryResponse = zod.object({
 
 
 /**
+ * @summary Preview missing bank payable cash mirrors, including closed dates, for administrators
+ */
+export const previewBankPayableCashBackfillQueryMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
+export const PreviewBankPayableCashBackfillQueryParams = zod.object({
+  "month": zod.coerce.string().regex(previewBankPayableCashBackfillQueryMonthRegExp).optional()
+})
+
+export const PreviewBankPayableCashBackfillResponse = zod.object({
+  "previewToken": zod.string(),
+  "readyCount": zod.number().int(),
+  "existingCount": zod.number().int(),
+  "conflictCount": zod.number().int(),
+  "income": zod.number(),
+  "expense": zod.number(),
+  "closedDates": zod.array(zod.string()),
+  "rows": zod.array(zod.object({
+  "bankTransactionId": zod.number().int(),
+  "date": zod.string(),
+  "type": zod.enum(['income', 'expense']),
+  "amount": zod.number(),
+  "status": zod.enum(['ready', 'existing', 'conflict']),
+  "closed": zod.boolean(),
+  "reason": zod.string()
+}))
+})
+
+
+/**
+ * @summary Apply the reviewed cash backfill atomically without new journals or debt allocations
+ */
+export const applyBankPayableCashBackfillBodyPreviewTokenMin = 64;
+export const applyBankPayableCashBackfillBodyPreviewTokenMax = 64;
+
+export const applyBankPayableCashBackfillBodyMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
+export const ApplyBankPayableCashBackfillBody = zod.object({
+  "previewToken": zod.string().min(applyBankPayableCashBackfillBodyPreviewTokenMin).max(applyBankPayableCashBackfillBodyPreviewTokenMax),
+  "includeClosedDays": zod.boolean(),
+  "month": zod.string().regex(applyBankPayableCashBackfillBodyMonthRegExp).optional()
+})
+
+export const ApplyBankPayableCashBackfillResponse = zod.object({
+  "createdCount": zod.number().int()
+})
+
+
+/**
  * @summary Read historical bank payable creations and settlements not already represented by cash records
  */
 export const listCashPayableSettlementsQueryMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');

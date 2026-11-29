@@ -9,6 +9,7 @@ import { Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { BankPayrollLinkPanel } from '@/components/BankPayrollLinkPanel';
 import { BankPendingPurchaseButton } from '@/components/BankPendingPurchaseButton';
+import { BankPayableCashBackfill } from '@/components/BankPayableCashBackfill';
 import { cn } from '@/lib/utils';
 import { Link, useSearch } from 'wouter';
 import { InternalTransferBadge, InternalTransferDialog, InternalTransferOpenButton } from '@/components/InternalTransfer';
@@ -359,7 +360,7 @@ export function Cash() {
     });
   };
   return <div className="page-enter">
-    <div className="mb-7 flex flex-wrap items-center justify-end gap-2"><CashDayCloseControls /><Button onClick={startCreate} data-testid="button-add-cash"><Plus className="size-4" />Гүйлгээ оруулах</Button></div>
+    <div className="mb-7 flex flex-wrap items-center justify-end gap-2">{session.data?.role === 'admin' && <BankPayableCashBackfill />}<CashDayCloseControls /><Button onClick={startCreate} data-testid="button-add-cash"><Plus className="size-4" />Гүйлгээ оруулах</Button></div>
     <section className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="flex flex-col justify-between gap-4 border-b border-border px-5 py-4 lg:flex-row lg:items-end">
         <div><h2 className="text-base font-bold">Кассын гүйлгээ</h2><p className="mt-1 text-xs text-muted-foreground">Сар, орлого зарлага болон ангиллаар шүүж харах</p></div>

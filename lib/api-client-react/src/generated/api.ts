@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ApplyBankPayableCashBackfill200,
   Attendance,
   AttendanceClosure,
   AttendanceDevice,
@@ -44,6 +45,8 @@ import type {
   BankExpenseLinkResult,
   BankFixedAssetLinkInput,
   BankFixedAssetLinkResult,
+  BankPayableCashBackfillInput,
+  BankPayableCashBackfillPreview,
   BankPayrollLinkInput,
   BankPayrollLinkResult,
   BankPayrollTarget,
@@ -200,6 +203,7 @@ import type {
   PendingInventoryPurchase,
   PendingPurchaseRegistration,
   PendingPurchaseSuggestion,
+  PreviewBankPayableCashBackfillParams,
   RebuildPayrollBalances200,
   RebuildPayrollBalances422,
   RebuildPayrollBalancesParams,
@@ -5576,6 +5580,161 @@ export function useGetCashSummary<TData = Awaited<ReturnType<typeof getCashSumma
 
 
 
+
+export const getPreviewBankPayableCashBackfillUrl = (params?: PreviewBankPayableCashBackfillParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/cash/bank-payables/backfill?${stringifiedParams}` : `/api/cash/bank-payables/backfill`
+}
+
+/**
+ * @summary Preview missing bank payable cash mirrors, including closed dates, for administrators
+ */
+export const previewBankPayableCashBackfill = async (params?: PreviewBankPayableCashBackfillParams, options?: Parameters<typeof customFetch>[1]): Promise<BankPayableCashBackfillPreview> => {
+
+  return customFetch<BankPayableCashBackfillPreview>(getPreviewBankPayableCashBackfillUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPreviewBankPayableCashBackfillQueryKey = (params?: PreviewBankPayableCashBackfillParams,) => {
+    return [
+    `/api/cash/bank-payables/backfill`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPreviewBankPayableCashBackfillQueryOptions = <TData = Awaited<ReturnType<typeof previewBankPayableCashBackfill>>, TError = ErrorType<void>>(params?: PreviewBankPayableCashBackfillParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof previewBankPayableCashBackfill>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPreviewBankPayableCashBackfillQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewBankPayableCashBackfill>>> = ({ signal }) => previewBankPayableCashBackfill(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof previewBankPayableCashBackfill>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type PreviewBankPayableCashBackfillQueryResult = NonNullable<Awaited<ReturnType<typeof previewBankPayableCashBackfill>>>
+export type PreviewBankPayableCashBackfillQueryError = ErrorType<void>
+
+
+/**
+ * @summary Preview missing bank payable cash mirrors, including closed dates, for administrators
+ */
+
+export function usePreviewBankPayableCashBackfill<TData = Awaited<ReturnType<typeof previewBankPayableCashBackfill>>, TError = ErrorType<void>>(
+ params?: PreviewBankPayableCashBackfillParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof previewBankPayableCashBackfill>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getPreviewBankPayableCashBackfillQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApplyBankPayableCashBackfillUrl = () => {
+
+
+
+
+  return `/api/cash/bank-payables/backfill`
+}
+
+/**
+ * @summary Apply the reviewed cash backfill atomically without new journals or debt allocations
+ */
+export const applyBankPayableCashBackfill = async (bankPayableCashBackfillInput: BankPayableCashBackfillInput, options?: Parameters<typeof customFetch>[1]): Promise<ApplyBankPayableCashBackfill200> => {
+
+  return customFetch<ApplyBankPayableCashBackfill200>(getApplyBankPayableCashBackfillUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(bankPayableCashBackfillInput)
+  }
+);}
+
+
+
+
+
+export const getApplyBankPayableCashBackfillMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyBankPayableCashBackfill>>, TError,{data: BodyType<BankPayableCashBackfillInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyBankPayableCashBackfill>>, TError,{data: BodyType<BankPayableCashBackfillInput>}, TContext> => {
+
+const mutationKey = ['applyBankPayableCashBackfill'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyBankPayableCashBackfill>>, {data: BodyType<BankPayableCashBackfillInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  applyBankPayableCashBackfill(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyBankPayableCashBackfillMutationResult = NonNullable<Awaited<ReturnType<typeof applyBankPayableCashBackfill>>>
+    export type ApplyBankPayableCashBackfillMutationBody = BodyType<BankPayableCashBackfillInput>
+    export type ApplyBankPayableCashBackfillMutationError = ErrorType<void>
+
+    /**
+ * @summary Apply the reviewed cash backfill atomically without new journals or debt allocations
+ */
+export const useApplyBankPayableCashBackfill = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyBankPayableCashBackfill>>, TError,{data: BodyType<BankPayableCashBackfillInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof applyBankPayableCashBackfill>>,
+        TError,
+        {data: BodyType<BankPayableCashBackfillInput>},
+        TContext
+      > => {
+      return useMutation(getApplyBankPayableCashBackfillMutationOptions(options));
+    }
 
 export const getListCashPayableSettlementsUrl = (params: ListCashPayableSettlementsParams,) => {
   const normalizedParams = new URLSearchParams();

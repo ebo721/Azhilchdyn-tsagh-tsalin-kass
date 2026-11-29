@@ -240,8 +240,8 @@ function bankAndCashAmountsMatch(
 
 function cashSuggestionResponse(row: typeof cashTransactionsTable.$inferSelect, score: number) {
   const isOperatingExpense = row.type === "expense"
-    && !["payroll", "payroll_advance", "inventory_purchase", "inventory_purchase_group", "fixed_asset_purchase"].includes(row.sourceType ?? "");
-  const category = row.type === "expense"
+    && !["payroll", "payroll_advance", "inventory_purchase", "inventory_purchase_group", "fixed_asset_purchase", "bank_payable"].includes(row.sourceType ?? "");
+  const category = row.sourceType === "bank_payable" ? "Өглөг" : row.type === "expense"
     ? row.sourceType === "payroll" || row.sourceType === "payroll_advance"
       ? "Цалин"
           : row.sourceType === "inventory_purchase" || row.sourceType === "inventory_purchase_group"
@@ -577,12 +577,14 @@ router.post("/bank-transactions/:id/post-journal", async (req, res, next) => {
       }
     }
     const result = await db.transaction(async (tx) => {
-      const payableCashDate = allocation?.kind === "create" ? await lockBankPayableCashDate(tx, id) : null;
+      const mirrorPayable = allocation?.kind === "create"
+        || settlements?.some(item => item.payableId !== undefined) || allocation?.kind === "settle" && "payableId" in allocation;
+      const payableCashDate = mirrorPayable ? await lockBankPayableCashDate(tx, id) : null;
       const [bank] = await tx.select().from(bankTransactionsTable)
         .where(eq(bankTransactionsTable.id, id))
         .for("update");
       if (!bank) return "missing" as const;
-      if ((payableCashDate !== null && (bank.type !== "income" || bank.transactionAt.toISOString().slice(0, 10) !== payableCashDate))
+      if ((payableCashDate !== null && bank.transactionAt.toISOString().slice(0, 10) !== payableCashDate)
         || (allocation?.kind === "create" && bank.type === "income" && payableCashDate === null)) {
         throw new BankPayableCashConflictError("Банкны гүйлгээ өөрчлөгдсөн байна. Дахин ачаална уу.");
       }
@@ -725,7 +727,8 @@ router.post("/bank-transactions/:id/post-journal", async (req, res, next) => {
           : [...debtLines, { accountId: bankAccount.id, debit: 0, credit: amount }],
       });
       if (posting.status !== "posted") throw new Error("Bank journal entry must be balanced");
-      const payableCash = allocation?.kind === "create" && bank.type === "income"
+      const payableCash = (allocation?.kind === "create" && bank.type === "income")
+        || (bank.type === "expense" && repayments.some(item => "payableId" in item.allocation))
         ? await createBankPayableCash(tx, bank, account.id, posting.journalEntryId)
         : {};
       await tx.update(bankTransactionsTable).set({
