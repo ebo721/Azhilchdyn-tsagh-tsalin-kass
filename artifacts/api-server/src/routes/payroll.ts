@@ -919,6 +919,9 @@ router.put("/payroll-advance/payment", async (req, res, next) => {
         return "line_not_found" as const;
       }
       const previousLine = sourceLines.find((line) => Number(line.employeeId) === input.employeeId);
+      if (!Array.isArray(previousLine?.payments) && !previousLine?.paymentDate && Number(previousLine?.paidAmount ?? 0) > 0) {
+        throw Object.assign(new Error("Өмнөх урьдчилгаа олголтын огноо дутуу байна. Түүхэн олголтыг шалгалгүйгээр дарж өөрчлөхгүй."), { status: 409 });
+      }
       if (Number(previousLine?.receivableDeduction ?? 0) > 0 && advanceNetAmount(previousLine!) === 0) {
         throw Object.assign(new Error("Урьдчилгаа авлагын суутгалаар бүрэн хаагдсан. Эхлээд суутгалыг засна уу."), { status: 409 });
       }

@@ -7,7 +7,20 @@ description: User-required distinction between viewing saved calculations, pulli
 
 **Why:** The user explicitly requested persistent server calculations rather than a browser-cache workaround or simply hiding the loading indicator.
 
-**How to apply:** Report downloads and approving/reversing advance payments must not silently pull attendance. Payments and deductions still update financial amounts without refreshing saved earnings. Approved advances stay frozen. A month with no saved calculation must ask for an explicit pull; the separate explicit historical-balance repair remains necessary when prior financial debt is invalid.
+**How to apply:** Report downloads and approving/reversing advance payments must not silently pull attendance. Payments and deductions still update financial amounts without refreshing saved earnings. A month with no saved calculation must ask for an explicit pull; the separate explicit historical-balance repair remains necessary when prior financial debt is invalid.
+
+Нээлттэй сарын баталсан урьдчилгааг “Цаг татах” буюу ажилтны шинэчлэлтээр дахин
+бодож болно. Бодитоор олгосон мөнгө, олголт тус бүрийн холбоос, бүртгэсэн авлагын
+суутгалыг хэвээр хадгалж, шинэ бодолтын үлдэгдэл/илүү олголтыг харуулна.
+
+**Why:** Хэрэглэгч “Дахин бодож, олголтыг хадгалах” хувилбарыг сонгож, баталсан
+урьдчилгааны дүнг үргэлж түгждэг өмнөх дүрмийг өөрчилсөн.
+
+**How to apply:** Зөвхөн explicit шинэчлэлт дээр баталсан бодолтыг шинэчилнэ.
+Ирцтэй шинэ ажилтныг нэмэх боловч ирц нь арилсан ч олголт/суутгалтай ажилтныг
+нуухгүй. Хуучин paid төлөвөөс мөнгийг шинэ бодолтоор таамаглахгүй; бодит
+олголтыг тусад нь хадгална. Сүүл цалингаас бодитоор олгосон мөнгө болон бүртгэсэн
+суутгал л хасагдана. Хаалттай сар өөрчлөгдөхгүй.
 
 Explicit recalculation must remain available even when attendance itself has not changed.
 

@@ -4,6 +4,7 @@ import { GetPayrollAdvanceResponse } from "@workspace/api-zod";
 import { getPayrollAdvanceSummary } from "./payroll-calc-helpers.js";
 import { hasPayrollAdvanceEntitlement } from "./payroll-advance-eligibility.js";
 import { money } from "./date-utils.js";
+import { advanceSettledAmount } from "./payroll-advance-installments.js";
 import type { DbClient } from "./route-shared.js";
 
 /** Read-only roster projection; approved payments and saved earnings are never rewritten. */
@@ -30,6 +31,9 @@ export async function readPayrollAdvanceRegister(month: string, connection: DbCl
     connection.select().from(employeeSalaryHistoryTable).where(inArray(employeeSalaryHistoryTable.employeeId, ids)),
   ]);
   const lines = enriched.filter(line => {
+    // A zero-earnings employee with an existing settlement must remain visible
+    // so an explicit refresh can show overpayment rather than hide the money.
+    if (summary.approved && (advanceSettledAmount(line) > 0 || line.payments?.length || line.receivableJournalEntryId)) return true;
     const employee = byId.get(line.employeeId);
     return employee && hasPayrollAdvanceEntitlement(employee, records, history, summary.periodStart, summary.advancePeriodEnd);
   });

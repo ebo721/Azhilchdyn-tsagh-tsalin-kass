@@ -35,6 +35,7 @@ export function planPayrollAdvancePayment(
           ...line,
           advanceAmount: money(input.advanceAmount),
           paid: input.paid,
+          paidAmount: input.paid ? advanceNetAmount({ ...line, advanceAmount: input.advanceAmount }) : 0,
           paymentDate: input.paid ? input.paymentDate : null,
         }
       : {

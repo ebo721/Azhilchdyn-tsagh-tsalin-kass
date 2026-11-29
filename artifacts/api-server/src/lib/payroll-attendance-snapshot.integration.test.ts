@@ -97,7 +97,7 @@ it("real SQL and HTTP: payroll reads saved earnings; only explicit pull reads at
       assert.equal(result.lines[0].balanceAmount, 15);
       assert.equal(attendanceReads().length, 0);
     });
-    await t.test("explicit repull updates hours but preserves approved advance and recorded payment", async () => {
+    await t.test("explicit repull updates approved advance earnings and preserves recorded payment", async () => {
       const advanceResponse = await request("/payroll-advance?month=2024-01");
       const draft = await advanceResponse.json() as { lines: Array<Record<string, unknown>> };
       statements.length = 0;
@@ -115,7 +115,7 @@ it("real SQL and HTTP: payroll reads saved earnings; only explicit pull reads at
       assert.equal(result.payroll.lines[0].hours, 16);
       assert.equal(result.payroll.lines[0].paidAmount, 75);
       assert.equal(result.advance.approved, true);
-      assert.equal(result.advance.totalAmount, 123);
+      assert.equal(result.advance.totalAmount, 200);
       assert.equal(attendanceReads().length, 2);
       statements.length = 0;
       assert.equal((await request("/payroll?month=2024-01")).status, 200);

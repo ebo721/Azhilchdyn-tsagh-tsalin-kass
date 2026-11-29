@@ -373,7 +373,7 @@ export function Payroll() {
   const advancePaid = (line: NonNullable<typeof advanceQuery.data>['lines'][number]) =>
     line.paidAmount ?? (line.paid ? Math.max(0, line.advanceAmount - (line.receivableDeduction ?? 0)) : 0);
   const advanceRemaining = (line: NonNullable<typeof advanceQuery.data>['lines'][number]) =>
-    line.remainingBalance ?? Math.max(0, line.advanceAmount - (line.receivableDeduction ?? 0) - advancePaid(line));
+    line.remainingBalance ?? line.advanceAmount - (line.receivableDeduction ?? 0) - advancePaid(line);
   const filteredAdvanceLines = filterPayrollAdvanceLines(advanceQuery.data?.lines ?? [], advanceEmployeeFilter,
     advanceShiftFilter, [...(advanceStartPlans.data ?? []),
       ...(advanceEndMonth !== advanceStartMonth ? advanceEndPlans.data ?? [] : [])],
@@ -389,10 +389,11 @@ export function Payroll() {
     try {
       const result = await refreshEmployee.mutateAsync({ month: requestedMonth, employeeId });
       qc.setQueryData(getGetPayrollQueryKey({ month: requestedMonth }), result.payroll);
+      qc.setQueryData(getGetPayrollAdvanceQueryKey({ month: requestedMonth }), result.advance);
       await qc.invalidateQueries({ queryKey: getGetPayrollAdvanceQueryKey({ month: requestedMonth }) });
       void qc.invalidateQueries({ queryKey: getGetPayrollPayablesQueryKey() });
       void qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
-      if (selectedMonth.current === requestedMonth && resetDraft && !result.advance.approved) {
+      if (selectedMonth.current === requestedMonth && resetDraft) {
         setAdvanceAmounts((amounts) => { const next = { ...amounts }; delete next[employeeId]; return next; });
       }
       return true;
@@ -439,7 +440,7 @@ export function Payroll() {
       window.alert('Олгох урьдчилгааны дүнгүүдийг зөв оруулна уу.');
       return;
     }
-    if (!window.confirm(`${month} сарын урьдчилгаа цалинг зассан дүнгээр ${advanceApprovalDate} огноогоор батлах уу? Баталсны дараа энэ жагсаалтын дүн өөрчлөгдөхгүй.`)) return;
+    if (!window.confirm(`${month} сарын урьдчилгаа цалинг зассан дүнгээр ${advanceApprovalDate} огноогоор батлах уу? Дараа нь “Цаг татах” үед бодолт шинэчлэгдэнэ. Бодитоор олгосон мөнгө, бүртгэсэн суутгал хэвээр хадгалагдана.`)) return;
     approveAdvance.mutate({ data: { month, approvalDate: advanceApprovalDate, lines } }, {
       onSuccess: () => {
         setAdvanceAmounts({});
@@ -579,7 +580,7 @@ export function Payroll() {
         const installments = Boolean(line.payments) || (line.advanceAmount > 0 && (line.receivableDeduction ?? 0) >= line.advanceAmount);
         const paid = advancePaid(line);
         const remainder = advanceRemaining(line);
-        const details = <div className="grid gap-5 lg:grid-cols-3"><div><PayrollDetail label="Дансны дугаар" value={line.bankAccountNumber || 'Бүртгээгүй'} testId={'value-advance-bank-account-' + id} /><PayrollDetail label="Үндсэн цалин" value={money(line.baseSalary)} /><PayrollDetail label="Ажилласан хоног" value={line.daysWorked} /><PayrollDetail label="Өдрийн цалин" value={money(line.dailySalary)} /><PayrollDetail label="Нийт олгох цалин" value={money(line.totalSalary)} /></div><div className="space-y-3"><AdvancePaymentHistory line={line} month={month} closed={closed || !canEditPayroll} />{advanceQuery.data?.approved && <AdvanceReceivableDeduction line={line} month={month} closed={closed} readOnly={!canEditPayroll} />}</div><div className="space-y-3">{canEditPayroll && <><label className="block text-xs">Олгох урьдчилгаа<input aria-label={line.employeeName + ' урьдчилгааны дүн'} type="number" min="0" step="1000" value={advanceAmounts[id] ?? String(line.advanceAmount)} disabled={closed || installments || Boolean(advanceQuery.data?.approved && (line.paid || cashClosed))} onChange={e => setAdvanceAmounts(amounts => ({ ...amounts, [id]: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-input bg-background px-2 font-mono" data-testid={'input-advance-amount-' + id} /></label><input aria-label={line.employeeName + ' олгох огноо'} type="date" value={selectedDate} disabled={closed || installments || Boolean(advanceQuery.data?.approved && line.paid)} onChange={e => setAdvanceDates(dates => ({ ...dates, [id]: e.target.value }))} className="h-9 rounded-lg border border-input bg-background px-2 text-xs" data-testid={'input-advance-payment-date-' + id} /><Button size="sm" variant="outline" disabled={closed || Boolean(advanceQuery.data?.approved) || advanceQuery.isFetching || refreshingAdvanceEmployeeId === id} onClick={() => void refreshAdvanceEmployee(id)} data-testid={'button-refresh-advance-employee-' + id}>Шинэчлэх</Button></>}</div></div>;
+        const details = <div className="grid gap-5 lg:grid-cols-3"><div><PayrollDetail label="Дансны дугаар" value={line.bankAccountNumber || 'Бүртгээгүй'} testId={'value-advance-bank-account-' + id} /><PayrollDetail label="Үндсэн цалин" value={money(line.baseSalary)} /><PayrollDetail label="Ажилласан хоног" value={line.daysWorked} /><PayrollDetail label="Өдрийн цалин" value={money(line.dailySalary)} /><PayrollDetail label="Нийт олгох цалин" value={money(line.totalSalary)} /></div><div className="space-y-3"><AdvancePaymentHistory line={line} month={month} closed={closed || !canEditPayroll} />{advanceQuery.data?.approved && <AdvanceReceivableDeduction line={line} month={month} closed={closed} readOnly={!canEditPayroll} />}</div><div className="space-y-3">{canEditPayroll && <><label className="block text-xs">Олгох урьдчилгаа<input aria-label={line.employeeName + ' урьдчилгааны дүн'} type="number" min="0" step="1000" value={advanceAmounts[id] ?? String(line.advanceAmount)} disabled={closed || installments || Boolean(advanceQuery.data?.approved && (line.paid || cashClosed))} onChange={e => setAdvanceAmounts(amounts => ({ ...amounts, [id]: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-input bg-background px-2 font-mono" data-testid={'input-advance-amount-' + id} /></label><input aria-label={line.employeeName + ' олгох огноо'} type="date" value={selectedDate} disabled={closed || installments || Boolean(advanceQuery.data?.approved && line.paid)} onChange={e => setAdvanceDates(dates => ({ ...dates, [id]: e.target.value }))} className="h-9 rounded-lg border border-input bg-background px-2 text-xs" data-testid={'input-advance-payment-date-' + id} /><Button size="sm" variant="outline" disabled={closed || advanceQuery.isFetching || refreshingAdvanceEmployeeId === id} onClick={() => void refreshAdvanceEmployee(id)} data-testid={'button-refresh-advance-employee-' + id}>Шинэчлэх</Button></>}</div></div>;
         return { details, cells: <><PayrollEmployee name={line.employeeName} role={line.employeeType === 'office' ? 'Оффис' : 'Ээлжийн'} expanded={expanded} onToggle={toggle} /><PayrollValue>{money(Number(advanceAmounts[id] ?? line.advanceAmount))}</PayrollValue><PayrollValue>{money(line.receivableDeduction ?? 0)}</PayrollValue><PayrollValue primary>{money(Math.max(0, Number(advanceAmounts[id] ?? line.advanceAmount) - (line.receivableDeduction ?? 0)))}</PayrollValue><PayrollValue>{money(paid)}</PayrollValue><PayrollValue primary>{remainingLabel(remainder)}</PayrollValue><td className="px-4 py-3.5 text-right">{canEditPayroll && <Button size="sm" variant={line.paid ? 'outline' : 'default'} disabled={!advanceQuery.data?.approved || updateAdvancePayment.isPending || cashClosed || closed || installments} onClick={() => setAdvancePaid(id, !line.paid, line.advanceAmount, line.paymentDate)} data-testid={'button-advance-paid-' + id}>{line.paid ? 'Олгосон' : paid > 0 ? 'Хэсэгчлэн олгосон' : 'Шилжүүлэх'}</Button>}</td></> };
       }} />}
       {revertAdvanceApproval.isError && <p role="alert" className="text-sm text-destructive">Устгах хүсэлт үүсгэхэд алдаа гарлаа.</p>}

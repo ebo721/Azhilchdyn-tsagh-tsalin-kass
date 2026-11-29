@@ -7,6 +7,7 @@ import { applyPayrollFinancials, getPayrollAdvanceSummary, payrollSummaryTotals 
 import { previousMonth, money } from "./date-utils.js";
 import type { Tx } from "./route-shared.js";
 import { readSelectivePayroll } from "./payroll-selective-read.js";
+import { refreshApprovedAdvance } from "./payroll-advance-refresh.js";
 
 export class PayrollSnapshotMissingError extends Error {
   constructor(month: string) {
@@ -20,12 +21,14 @@ export async function pullPayrollAttendance(month: string) {
     // Same order as payroll source writes: source lock, then financial balance lock.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(20260919)`);
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('payroll-month-balances'))`);
+    await tx.execute(sql`SET CONSTRAINTS payroll_employee_change IMMEDIATE`);
     if ((await tx.select({ month: payrollMonthClosuresTable.month }).from(payrollMonthClosuresTable)
       .where(eq(payrollMonthClosuresTable.month, month))).length) {
       throw Object.assign(new Error("Цалингийн сар хаалттай. Админ эхлээд дахин нээнэ үү."), { code: "PCL01" });
     }
+    const advance = GetPayrollAdvanceResponse.parse(await getPayrollAdvanceSummary(month, tx, { ignoreApproval: true }));
+    await refreshApprovedAdvance(tx, month, advance.lines);
     const payroll = await readMonthlyPayroll(month, tx);
-    const advance = await getPayrollAdvanceSummary(month, tx, { ignoreApproval: true });
     const pulledAt = new Date();
     await tx.insert(payrollAttendanceSnapshotsTable).values({ month, payroll, advance, pulledAt })
       .onConflictDoUpdate({ target: payrollAttendanceSnapshotsTable.month, set: { payroll, advance, pulledAt } });

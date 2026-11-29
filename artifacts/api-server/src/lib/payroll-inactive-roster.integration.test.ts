@@ -7,7 +7,9 @@ import app from "../app.js";
 import { createStaffSession, hrCookie } from "./hr-session.js";
 
 after(() => pool.end());
-type Line = { employeeId: number; daysWorked: number; gross: number; paidAmount: number; advanceAmount: number };
+type Line = { employeeId: number; daysWorked: number; gross: number; paidAmount: number; advanceAmount: number;
+  remainingBalance: number; receivableDeduction?: number; receivableJournalEntryId?: number;
+  payments?: Array<{ sequence: number; amount: number; date: string }> };
 
 it("HTTP: historical attendance keeps inactive staff in both registers, excluding no-work staff", async t => {
   const schema = `inactive_roster_${Date.now()}`;
@@ -103,12 +105,92 @@ it("HTTP: historical attendance keeps inactive staff in both registers, excludin
     assert.equal(approved.status, 200, await approved.clone().text());
     const repulled = await request("/payroll/pull-attendance", { month: "2024-01" });
     assert.equal(repulled.status, 200, await repulled.clone().text());
-    const frozen = await repulled.json() as { advance: { approved: boolean; lines: Line[] } };
-    assert.equal(frozen.advance.approved, true);
-    assert.equal(frozen.advance.lines.find(line => line.employeeId === 10)?.advanceAmount, 175);
+    const recalculated = await repulled.json() as { advance: { approved: boolean; lines: Line[] } };
+    assert.equal(recalculated.advance.approved, true);
+    assert.equal(recalculated.advance.lines.find(line => line.employeeId === 10)?.advanceAmount, 200);
     const approvedRead = await request("/payroll-advance?month=2024-01");
     assert.equal(approvedRead.status, 200);
-    assert.equal(((await approvedRead.json()) as { lines: Line[] }).lines.find(line => line.employeeId === 10)?.advanceAmount, 175);
+    assert.equal(((await approvedRead.json()) as { lines: Line[] }).lines.find(line => line.employeeId === 10)?.advanceAmount, 200);
+    await t.test("approved repricing preserves installments and receivable evidence and includes new worked staff", async () => {
+      await query(`UPDATE payroll_advance_approvals SET lines=(
+        SELECT jsonb_agg(CASE WHEN (line->>'employeeId')::int=10 THEN line ||
+          '{"paid":false,"payments":[{"sequence":1,"amount":70,"date":"2024-01-12"},{"sequence":4,"amount":30,"date":"2024-01-15"}],
+            "nextPaymentSequence":8,"receivableDeduction":20,"receivableId":777,
+            "receivableJournalEntryId":888,"receivableDate":"2024-01-10"}'::jsonb ELSE line END)
+        FROM jsonb_array_elements(lines) line) WHERE month='2024-01'`);
+      await query(`INSERT INTO attendance (employee_id,date,clock_in,clock_out,hours,status) VALUES
+        (10,'2024-01-09','08:00','16:00',8,'present'),(14,'2024-01-07','08:00','16:00',8,'present')`);
+      const before = (await query("SELECT * FROM payroll_advance_approvals WHERE month='2024-01'")).rows[0];
+      statements.length = 0;
+      const response = await request("/payroll/pull-attendance", { month: "2024-01" });
+      assert.equal(response.status, 200, await response.clone().text());
+      const result = await response.json() as { payroll: { lines: Line[] }; advance: { lines: Line[] } };
+      const repriced = result.advance.lines.find(line => line.employeeId === 10)!;
+      assert.equal(repriced.advanceAmount, 300);
+      assert.equal(repriced.paidAmount, 100);
+      assert.equal(repriced.remainingBalance, 180);
+      assert.equal(repriced.receivableDeduction, 20);
+      assert.equal(repriced.receivableJournalEntryId, 888);
+      assert.deepEqual(repriced.payments, before.lines.find((line: Line) => line.employeeId === 10).payments);
+      assert.equal(result.payroll.lines.find(line => line.employeeId === 10)?.advanceAmount, 120);
+      assert.equal(result.payroll.lines.find(line => line.employeeId === 10)?.paidAmount, 25);
+      assert.equal(result.advance.lines.find(line => line.employeeId === 14)?.advanceAmount, 100);
+      const after = (await query("SELECT * FROM payroll_advance_approvals WHERE month='2024-01'")).rows[0];
+      assert.deepEqual(after.approved_at, before.approved_at);
+      assert.deepEqual(after.approval_date, before.approval_date);
+      assert.equal(statements.some(s => /\b(insert into|update|delete from)\s+"?(cash_transactions|bank_transactions|journal_entries|journal_lines|journal_receivables|journal_payables)"?/i.test(s)), false);
+      const saved = await request("/payroll-advance?month=2024-01");
+      assert.equal(saved.status, 200);
+      assert.deepEqual((await saved.json() as { lines: Line[] }).lines, result.advance.lines);
+    });
+    await t.test("single refresh retains an overpaid zero-attendance employee and does not touch other approvals", async () => {
+      const before = (await query("SELECT lines FROM payroll_advance_approvals WHERE month='2024-01'")).rows[0].lines as Line[];
+      await query("DELETE FROM attendance WHERE employee_id=10 AND date BETWEEN '2024-01-01' AND '2024-01-31'");
+      const response = await request("/payroll/2024-01/employees/10/refresh", {});
+      assert.equal(response.status, 200, await response.clone().text());
+      const result = await response.json() as { advance: { lines: Line[] } };
+      const line = result.advance.lines.find(l => l.employeeId === 10)!;
+      assert.equal(line.advanceAmount, 0);
+      assert.equal(line.paidAmount, 100);
+      assert.equal(line.remainingBalance, -120);
+      assert.equal(line.receivableDeduction, 20);
+      assert.deepEqual(line.payments, before.find(l => l.employeeId === 10)!.payments);
+      const after = (await query("SELECT lines FROM payroll_advance_approvals WHERE month='2024-01'")).rows[0].lines as Line[];
+      assert.deepEqual(after.filter(l => l.employeeId !== 10), before.filter(l => l.employeeId !== 10));
+      const reopened = await request("/payroll-advance?month=2024-01");
+      assert.equal(reopened.status, 200);
+      assert.equal((await reopened.json() as { lines: Line[] }).lines.find(l => l.employeeId === 10)?.remainingBalance, -120);
+    });
+    await t.test("a snapshot failure rolls back approval repricing and financial balances together", async () => {
+      await query("INSERT INTO attendance (employee_id,date,clock_in,clock_out,hours,status) VALUES (10,'2024-01-05','08:00','16:00',8,'present')");
+      const state = async () => ({
+        approvals: (await query("SELECT * FROM payroll_advance_approvals ORDER BY month")).rows,
+        balances: (await query("SELECT * FROM payroll_month_balances ORDER BY month")).rows,
+        snapshots: (await query("SELECT * FROM payroll_attendance_snapshots ORDER BY month")).rows,
+      });
+      const before = await state();
+      await query(`CREATE FUNCTION ${schema}.fail_snapshot() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'isolated snapshot failure'; END $$`);
+      await query(`CREATE TRIGGER fail_snapshot BEFORE INSERT OR UPDATE ON payroll_attendance_snapshots
+        FOR EACH ROW EXECUTE FUNCTION ${schema}.fail_snapshot()`);
+      assert.equal((await request("/payroll/pull-attendance", { month: "2024-01" })).status, 500);
+      assert.deepEqual(await state(), before);
+      await query("DROP TRIGGER fail_snapshot ON payroll_attendance_snapshots");
+    });
+    await t.test("closed months reject full and individual repricing and keep their frozen values", async () => {
+      const pull = await request("/payroll/pull-attendance", { month: "2024-01" });
+      assert.equal(pull.status, 200, await pull.clone().text());
+      const saved = await pull.json() as { payroll: object; advance: object };
+      await query("INSERT INTO payroll_month_closures (month,payroll,advance,closed_by) VALUES ('2024-01',$1,$2,1)",
+        [JSON.stringify(saved.payroll), JSON.stringify(saved.advance)]);
+      const before = (await query("SELECT * FROM payroll_advance_approvals")).rows;
+      assert.equal((await request("/payroll/pull-attendance", { month: "2024-01" })).status, 409);
+      assert.equal((await request("/payroll/2024-01/employees/10/refresh", {})).status, 409);
+      assert.deepEqual((await query("SELECT * FROM payroll_advance_approvals")).rows, before);
+      const reopened = await request("/payroll-advance?month=2024-01");
+      assert.equal(reopened.status, 200);
+      assert.deepEqual(await reopened.json(), saved.advance);
+    });
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
     t.mock.restoreAll();
