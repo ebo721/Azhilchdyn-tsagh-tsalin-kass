@@ -18,9 +18,9 @@ test('downloads all employees, not just search matches, with selected-month shif
   });
   await page.goto('/employees');
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('input[type="month"]')).toHaveCount(0);
   const toolbarControls = [
     page.getByTestId('button-employee-type-all'),
-    page.getByTestId('input-employee-shift-month'),
     page.getByTestId('select-employee-shift-filter'),
     page.getByTestId('input-search-employees'),
     page.getByTestId('button-export-insurance-registration'),

@@ -273,7 +273,7 @@ export function Employees() {
   const [exportError, setExportError] = useState('');
   const [insuranceExporting, setInsuranceExporting] = useState(false);
   const [insuranceExportError, setInsuranceExportError] = useState('');
-  const [shiftMonth, setShiftMonth] = useState(currentMonth());
+  const shiftMonth = currentMonth();
   const shiftPlans = useListShiftPlans({ month: shiftMonth });
   const downloadInsuranceRegistration = async () => {
     if (!query.data) return;
@@ -356,7 +356,6 @@ export function Employees() {
             ['shift', 'Ээлж', (query.data ?? []).filter((employee) => employee.employeeType === EmployeeEmployeeType.shift).length],
           ] as const).map(([value, label, count]) => <Button key={value} type="button" size="sm" className="h-8 gap-1.5 px-2.5 text-xs" variant={employeeTypeFilter === value ? 'default' : 'ghost'} aria-pressed={employeeTypeFilter === value} onClick={() => setEmployeeTypeFilter(value)} data-testid={`button-employee-type-${value}`}>{label}<span className={employeeTypeFilter === value ? 'text-primary-foreground/75' : 'text-muted-foreground'}>{count}</span></Button>)}
         </div>
-        <Input type="month" aria-label="Ээлжийн сар" title="Ээлжийн сар" className="h-9 w-full shrink-0 xl:w-[142px]" value={shiftMonth} onChange={(event) => setShiftMonth(event.target.value)} data-testid="input-employee-shift-month" />
         <select aria-label="Ээлжээр шүүх" title="Ээлжээр шүүх" value={shiftFilter} onChange={(event) => setShiftFilter(event.target.value as typeof shiftFilter)} className="flex h-9 w-full shrink-0 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary xl:w-[156px]" data-testid="select-employee-shift-filter"><option value="all">Бүх ээлж</option>{(shifts.data ?? []).map((shift) => <option key={shift.id} value={shift.id}>{shift.name} · {shift.startTime}–{shift.endTime}</option>)}<option value="unassigned">Ээлж оноогоогүй</option></select>
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

@@ -26,7 +26,6 @@ export function EmployeesToolbar() {
   const [typeFilter, setTypeFilter] = useState<"all" | "office" | "shift">("all");
   const [shiftFilter, setShiftFilter] = useState("all");
   const [search, setSearch] = useState("");
-  const [month, setMonth] = useState("2026-11");
   const filteredRows = useMemo(() => rows.filter((employee) => {
     const matchesType = typeFilter === "all" || employee.type === typeFilter;
     const matchesShift = shiftFilter === "all" || employee.shift === shiftFilter;
@@ -51,7 +50,6 @@ export function EmployeesToolbar() {
                 </button>
               ))}
             </div>
-            <input type="month" aria-label="Ээлжийн сар" title="Ээлжийн сар" value={month} onChange={(event) => setMonth(event.target.value)} className="h-9 w-full shrink-0 rounded-lg border border-input bg-background px-2 text-sm xl:w-[142px]" />
             <select aria-label="Ээлжээр шүүх" title="Ээлжээр шүүх" value={shiftFilter} onChange={(event) => setShiftFilter(event.target.value)} className="h-9 w-full shrink-0 rounded-lg border border-input bg-background px-2 text-sm xl:w-[156px]"><option value="all">Бүх ээлж</option><option>Өглөө</option><option>Орой</option></select>
             <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><input aria-label="Ажилтан хайх" value={search} onChange={(event) => setSearch(event.target.value)} className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm" placeholder="Нэр, албан тушаал, утас" /></div>
             <div className="flex shrink-0 items-center gap-1.5">
