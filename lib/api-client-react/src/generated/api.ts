@@ -70,6 +70,7 @@ import type {
   CashIncomeMonthUpdate,
   CashJournalPosting,
   CashJournalPostingInput,
+  CashPayableSettlement,
   CashSummary,
   CashTransaction,
   CashTransactionDetail,
@@ -148,6 +149,7 @@ import type {
   JournalVoidResult,
   ListAttendanceClosuresParams,
   ListAttendanceParams,
+  ListCashPayableSettlementsParams,
   ListFixedAssetBankSuggestionsParams,
   ListJournalEntriesParams,
   ListJournalPayablesParams,
@@ -5563,6 +5565,90 @@ export function useGetCashSummary<TData = Awaited<ReturnType<typeof getCashSumma
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetCashSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListCashPayableSettlementsUrl = (params: ListCashPayableSettlementsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/cash/payable-settlements?${stringifiedParams}` : `/api/cash/payable-settlements`
+}
+
+/**
+ * @summary Read bank payable settlements not already represented by cash records
+ */
+export const listCashPayableSettlements = async (params: ListCashPayableSettlementsParams, options?: Parameters<typeof customFetch>[1]): Promise<CashPayableSettlement[]> => {
+
+  return customFetch<CashPayableSettlement[]>(getListCashPayableSettlementsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCashPayableSettlementsQueryKey = (params?: ListCashPayableSettlementsParams,) => {
+    return [
+    `/api/cash/payable-settlements`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListCashPayableSettlementsQueryOptions = <TData = Awaited<ReturnType<typeof listCashPayableSettlements>>, TError = ErrorType<void>>(params: ListCashPayableSettlementsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCashPayableSettlements>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCashPayableSettlementsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCashPayableSettlements>>> = ({ signal }) => listCashPayableSettlements(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCashPayableSettlements>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListCashPayableSettlementsQueryResult = NonNullable<Awaited<ReturnType<typeof listCashPayableSettlements>>>
+export type ListCashPayableSettlementsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read bank payable settlements not already represented by cash records
+ */
+
+export function useListCashPayableSettlements<TData = Awaited<ReturnType<typeof listCashPayableSettlements>>, TError = ErrorType<void>>(
+ params: ListCashPayableSettlementsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCashPayableSettlements>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListCashPayableSettlementsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

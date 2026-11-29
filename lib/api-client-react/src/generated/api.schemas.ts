@@ -1626,6 +1626,12 @@ export interface BankTransaction {
   transferPeerId?: number | null;
 }
 
+export interface CashPayableSettlement {
+  bankTransaction: BankTransaction;
+  journalEntryId: number;
+  date: string;
+}
+
 export interface CashTransactionDetail {
   cashTransaction: CashTransaction;
   bankTransaction: BankTransaction | null;
@@ -3285,6 +3291,13 @@ export type GetHourBalanceParams = {
  * @pattern ^\d{4}-(0[1-9]|1[0-2])$
  */
 month?: string;
+};
+
+export type ListCashPayableSettlementsParams = {
+/**
+ * @pattern ^\d{4}-(0[1-9]|1[0-2])$
+ */
+month: string;
 };
 
 export type ImportKapitronBankTransactionsParams = {

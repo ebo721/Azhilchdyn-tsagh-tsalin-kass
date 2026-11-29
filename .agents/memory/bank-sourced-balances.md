@@ -32,3 +32,9 @@ description: User-required dates and financial meaning of creating new receivabl
 **Why:** The user explicitly requires bank-sourced payables to support inactive employees.
 
 **How to apply:** Include inactive employees when searching for the recipient of a new bank payable and permit posting against them. This request does not widen new-receivable eligibility.
+
+Банкны өглөг барагдуулалтыг касст мөн харуулахыг хэрэглэгч хүссэн.
+
+**Why:** Existing bank repayments reduce the payable and post a journal without creating cash rows, so the user could not see them in Cash. Visibility must not become a second payment.
+
+**How to apply:** Use a read-only projection of the existing posted bank settlement, including historical payments. Require persisted payable allocations rather than GL classification alone; exclude cash-mirrored, cancelled, unclear, and internal-transfer rows. Include each payment once in the Cash list's filtered totals without changing saved cash-day closures or creating another cash, expense, payable allocation, or journal.

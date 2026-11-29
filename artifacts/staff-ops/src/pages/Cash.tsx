@@ -187,6 +187,8 @@ import { currentMonth, dateLabel, money, mongolianMonthLabel, shiftMonth, today 
 import { BankArApForm, BankArApOpenButton } from '@/components/BankArApForm';
 import { useQueueDeletion } from '@/hooks/useQueueDeletion';
 import { CashTransactionDetailDialog } from '@/components/CashTransactionDetailDialog';
+import { CashPayableSettlementRow, PAYABLE_SETTLEMENT_CATEGORY } from '@/components/CashPayableSettlementRow';
+import { getListCashPayableSettlementsQueryKey, useListCashPayableSettlements } from '@workspace/api-client-react';
 type CashForm = { type: 'income' | 'expense'; category: string; description: string; amount: string; date: string; incomeMonth: string };
 const CASH_EXPENSE_CATEGORIES = ['Цалин', 'Хүнсний бараа материал', 'Хангамжийн материал', 'Эд хөрөнгө', 'Үйл ажиллагааны зардал'] as const;
 
@@ -243,24 +245,37 @@ export function Cash() {
   const [open, setOpen] = useState(false);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [filterMonth, setFilterMonth] = useState(currentMonth());
+  const payableSettlements = useListCashPayableSettlements({ month: filterMonth }, {
+    query: { queryKey: getListCashPayableSettlementsQueryKey({ month: filterMonth }), refetchOnMount: 'always', staleTime: 0, refetchInterval: 30_000 },
+  });
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense'>('all');
   const [filterCategory, setFilterCategory] = useState('all');
   const form = useForm<CashForm>({ defaultValues: { type: 'income', category: '', description: '', amount: '', date: today() } });
   const closedDates = new Set(closures.data?.map((closure) => closure.date) ?? []);
   const canPostJournal = session.data?.role === 'admin' || session.data?.role === 'accountant';
   const journalAccounts = (chartAccounts.data ?? []).filter((account) => account.isActive && !['1000', '1200'].includes(account.code));
-  const cashCategories = CASH_EXPENSE_CATEGORIES;
+  const cashCategories = [...CASH_EXPENSE_CATEGORIES, PAYABLE_SETTLEMENT_CATEGORY];
   const bankSuggestions = useListCashTransactionBankSuggestions(journalCash?.id ?? 0, {
     query: {
       queryKey: getListCashTransactionBankSuggestionsQueryKey(journalCash?.id ?? 0),
       enabled: Boolean(journalCash) && journalCash?.bankTransactionId === null,
     },
   });
-  const filteredTransactions = (list.data ?? []).filter((row) =>
+  const cashListLoading = list.isLoading || payableSettlements.isLoading;
+  const cashListError = list.isError || payableSettlements.isError;
+  const cashIds = new Set((list.data ?? []).flatMap(row => row.bankTransactionId == null ? [] : [row.bankTransactionId]));
+  const journalIds = new Set((list.data ?? []).flatMap(row => row.journalEntryId == null ? [] : [row.journalEntryId]));
+  const projectedSettlements = (payableSettlements.data ?? [])
+    .filter(row => !cashIds.has(row.bankTransaction.id) && !journalIds.has(row.journalEntryId))
+    .map(settlement => ({
+      ...settlement.bankTransaction, type: 'expense' as const, date: settlement.date,
+      category: PAYABLE_SETTLEMENT_CATEGORY, payableSettlement: settlement,
+    }));
+  const filteredTransactions = [...(list.data ?? []), ...projectedSettlements].filter((row) =>
     (row.type === CashTransactionType.income ? row.incomeMonth === filterMonth : row.date.startsWith(filterMonth))
     && (filterType === 'all' || row.type === filterType)
     && (filterCategory === 'all' || row.category.trim() === filterCategory)
-  );
+  ).sort((left, right) => right.date.localeCompare(left.date) || right.id - left.id);
   const filteredIncome = filteredTransactions
     .filter((row) => row.type === CashTransactionType.income)
     .reduce((total, row) => total + Number(row.amount), 0);
@@ -269,6 +284,7 @@ export function Cash() {
     .reduce((total, row) => total + Number(row.amount), 0);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: getListCashTransactionsQueryKey() });
+    qc.invalidateQueries({ queryKey: getListCashPayableSettlementsQueryKey() });
     qc.invalidateQueries({ queryKey: getGetCashSummaryQueryKey() });
     qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
   };
@@ -352,7 +368,8 @@ export function Cash() {
           <label className="space-y-1 text-xs font-semibold">Ангилал<select value={filterCategory} onChange={(event) => setFilterCategory(event.target.value)} className="block h-10 min-w-44 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" data-testid="select-cash-filter-category"><option value="all">Бүх ангилал</option>{cashCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select></label>
         </div>
       </div>
-      {list.isLoading ? <div className="space-y-3 p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></div> : list.isError ? <ErrorBlock onRetry={() => list.refetch()} /> : !filteredTransactions.length ? <EmptyState title="Шүүлтэд тохирох гүйлгээ алга" detail="Өөр сар эсвэл гүйлгээний төрөл сонгоно уу." icon={WalletCards} /> : <div className="divide-y divide-border">{filteredTransactions.map((row) => {
+      {cashListLoading ? <div className="space-y-3 p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></div> : cashListError ? <ErrorBlock onRetry={() => { void list.refetch(); void payableSettlements.refetch(); }} /> : !filteredTransactions.length ? <EmptyState title="Шүүлтэд тохирох гүйлгээ алга" detail="Өөр сар эсвэл гүйлгээний төрөл сонгоно уу." icon={WalletCards} /> : <div className="divide-y divide-border">{filteredTransactions.map((row) => {
+        if ('payableSettlement' in row) return <CashPayableSettlementRow key={`payable-${row.id}`} settlement={row.payableSettlement} />;
         const closed = closedDates.has(row.date);
         const bankLinked = row.bankTransactionId !== null;
         const supportedPair = ['manual', 'payroll', 'payroll_advance', 'bank_transaction'].includes(row.transactionKind);
@@ -366,7 +383,7 @@ export function Cash() {
           <p className={cn('font-mono text-sm font-bold', row.type === CashTransactionType.income ? 'text-primary' : 'text-orange-800')}>{row.type === CashTransactionType.income ? '+' : '−'}{money(row.amount)}</p>
         </div>;
       })}</div>}
-      {!list.isLoading && !list.isError && <div className="grid gap-px border-t-2 border-border bg-border sm:grid-cols-3" data-testid="cash-filter-totals">
+      {!cashListLoading && !cashListError && <div className="grid gap-px border-t-2 border-border bg-border sm:grid-cols-3" data-testid="cash-filter-totals">
         <div className="bg-primary/5 px-5 py-4"><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Нийт орлого</p><p className="mt-1 font-mono text-base font-bold text-primary" data-testid="value-filtered-cash-income">{money(filteredIncome)}</p></div>
         <div className="bg-orange-50 px-5 py-4"><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Нийт зарлага</p><p className="mt-1 font-mono text-base font-bold text-orange-800" data-testid="value-filtered-cash-expense">{money(filteredExpense)}</p></div>
         <div className="bg-secondary/40 px-5 py-4"><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Цэвэр дүн</p><p className={cn('mt-1 font-mono text-base font-bold', filteredIncome - filteredExpense >= 0 ? 'text-primary' : 'text-orange-800')} data-testid="value-filtered-cash-net">{money(filteredIncome - filteredExpense)}</p></div>
