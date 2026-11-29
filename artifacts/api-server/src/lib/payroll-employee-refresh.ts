@@ -6,6 +6,7 @@ import { readMonthlyPayroll, rebaseLater } from "./payroll-balance-store.js";
 import { assertPayrollOpeningAllows, latestPayrollOpening, PayrollOpeningConflict } from "./payroll-opening.js";
 import { readSavedPayroll } from "./payroll-attendance-snapshot.js";
 import { nextMonth } from "./date-utils.js";
+import { refreshApprovedAdvance } from "./payroll-advance-refresh.js";
 
 /** The source lock serializes individual updates and preserves all other employee lines. */
 export async function refreshEmployeePayroll(month: string, employeeId: number) {
@@ -45,6 +46,9 @@ export async function refreshEmployeePayroll(month: string, employeeId: number) 
       // months still reuse saved earnings unless their source data is dirty.
       const financialOnly = m !== month
         && Boolean(savedLine && ledger && !ledger.earningsDirtyEmployeeIds.includes(employeeId));
+      const advance = GetPayrollAdvanceResponse.parse(financialOnly && old
+        ? old.advance : await getPayrollAdvanceSummary(m, tx, { ignoreApproval: true, employeeId }));
+      if (m === month) await refreshApprovedAdvance(tx, m, advance.lines, employeeId);
       let payroll;
       if (financialOnly) {
         const live = await readSavedPayroll(m, tx);
@@ -62,8 +66,6 @@ export async function refreshEmployeePayroll(month: string, employeeId: number) 
       } else {
         payroll = await readMonthlyPayroll(m, tx, employeeId);
       }
-      const advance = GetPayrollAdvanceResponse.parse(financialOnly && old
-        ? old.advance : await getPayrollAdvanceSummary(m, tx, { ignoreApproval: true, employeeId }));
       const lines = [...(saved?.lines ?? []).filter(l => l.employeeId !== employeeId),
         ...payroll.lines.map(l => ({ ...l, calculationReady: true, attendanceNeedsRefresh: false, refreshMonths: [] }))];
       const oldAdvance = old ? GetPayrollAdvanceResponse.parse(old.advance) : undefined;

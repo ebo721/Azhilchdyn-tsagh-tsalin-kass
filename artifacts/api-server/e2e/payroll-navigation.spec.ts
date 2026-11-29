@@ -1,5 +1,42 @@
 import { expect, test, type Page } from '@playwright/test';
 
+for (const width of [1360, 402]) {
+  test(`approved advance refresh shows new earnings and overpayment without changing paid money: ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 874 });
+    await setup(page);
+    let amount = 500000;
+    const month = '2026-11';
+    const period = { month, periodStart: month + '-01', periodEnd: month + '-30',
+      advancePeriodEnd: month + '-15', advancePaymentDate: month + '-15', finalPaymentDate: month + '-30' };
+    const advance = () => ({ ...period, approved: true, approvalDate: month + '-15', totalAmount: amount, lines: [{
+      employeeId: 1, employeeName: 'Болд Бат', employeeType: 'shift', baseSalary: 1000000,
+      dailySalary: 50000, daysWorked: amount / 50000, totalSalary: amount, advanceAmount: amount,
+      paid: amount <= 300000, paidAmount: 300000, remainingBalance: amount - 300000,
+      payments: [{ sequence: 1, amount: 100000, date: month + '-10' }, { sequence: 4, amount: 200000, date: month + '-12' }],
+    }] });
+    await page.route('**/api/payroll-advance?*', route => route.fulfill({ json: advance() }));
+    await page.route('**/api/payroll/2026-11/employees/1/refresh', route => {
+      amount = 200000;
+      return route.fulfill({ json: { payroll: { ...period, lines: [], closedAt: null, openingBalanceMonth: '2026-01' }, advance: advance() } });
+    });
+    await page.goto('/payroll?month=2026-11&section=advance');
+    await page.getByTestId('row-advance-1').getByRole('button', { expanded: false }).click();
+    await expect(page.getByTestId('advance-balance-1')).toContainText('200,000');
+    const refresh = page.getByTestId('button-refresh-advance-employee-1');
+    await expect(refresh).toBeEnabled();
+    await refresh.click();
+    await expect(page.getByTestId('advance-balance-1')).toContainText('Илүү олголт: 100,000');
+    await expect(page.getByTestId('advance-history-1')).toContainText('Олгосон: 300,000');
+    await expect(page.getByTestId('delete-advance-1-4')).toBeVisible();
+    await expect(page.getByTestId('status-advance-approved')).toBeVisible();
+    await page.reload();
+    await page.getByTestId('row-advance-1').getByRole('button', { expanded: false }).click();
+    await expect(page.getByTestId('advance-balance-1')).toContainText('Илүү олголт: 100,000');
+    expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+    await page.screenshot({ path: `../../generated-artifacts/advance-recalculation-${width}.png`, fullPage: true });
+  });
+}
+
 async function setup(page: Page, role = 'admin') {
   const writes: string[] = [];
   let fail = false;

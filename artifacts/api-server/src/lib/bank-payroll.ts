@@ -142,6 +142,9 @@ export async function linkBankPayroll(bankId: number, employeeId: number, month:
         const [approval] = await tx.select().from(payrollAdvanceApprovalsTable).where(eq(payrollAdvanceApprovalsTable.month, month)).for("update");
         const lines = GetPayrollAdvanceResponse.shape.lines.parse(approval.lines);
         const line = lines.find(row => row.employeeId === employeeId)!;
+        if (!Array.isArray(line.payments) && !line.paymentDate && (line.paidAmount ?? 0) > 0) {
+          throw fail("Өмнөх урьдчилгаа олголтын огноо дутуу байна. Түүхэн олголтыг шалгаж байж дараагийн төлөлтийг холбоно уу.");
+        }
         const payments = advancePayments(line);
         const sequence = Math.max(line.nextPaymentSequence ?? 1, Math.max(0, ...payments.map(p => p.sequence)) + 1);
         if (sequence > 10000 || payments.length >= 1000) throw fail("Урьдчилгааны олголтын тоо хязгаарт хүрсэн байна");
