@@ -92,7 +92,7 @@ async function lockedPair(tx: Tx, id: number) {
   if ((await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable).where(inArray(cashClosuresTable.date, dates)).limit(1)).length) {
     throw conflict("Өндөрлөсөн өдрийн холбоос, журналыг өөрчлөх боломжгүй.");
   }
-  if (cash.sourceType !== null && !["bank_transaction", "payroll", "payroll_advance"].includes(cash.sourceType)) {
+  if (cash.sourceType !== null && !["bank_transaction", "bank_payable", "payroll", "payroll_advance"].includes(cash.sourceType)) {
     throw conflict("Энэ төлбөр баримттай холбоотой тул эх үүсвэр цэснээс цуцална уу.");
   }
   if (cash.sourceKey?.startsWith("pending-purchase:")) {
@@ -109,6 +109,11 @@ async function lockedPair(tx: Tx, id: number) {
 
 export async function unlinkBankCash(tx: Tx, id: number, userId: number | null, requireJournal = false) {
   const { bank, cash } = await lockedPair(tx, id);
+  const payableOrigin = cash.sourceType === "bank_payable";
+  if (payableOrigin && (!requireJournal || cash.sourceKey !== `bank-payable:${id}`
+    || bank.type !== "income" || cash.type !== "income" || Number(bank.amount) !== Number(cash.amount))) {
+    throw conflict("Өглөгийн кассын холбоосыг дангаар салгахгүй. Банкны өглөгийн журналыг цуцална уу.");
+  }
   // Preserve the legacy journal-delete protection; explicit unlink is a separate correction.
   if (requireJournal && (await tx.select({ id: operatingExpensesTable.id }).from(operatingExpensesTable)
     .where(or(eq(operatingExpensesTable.bankTransactionId, id), eq(operatingExpensesTable.cashTransactionId, cash.id))).limit(1)).length) {
@@ -118,12 +123,18 @@ export async function unlinkBankCash(tx: Tx, id: number, userId: number | null, 
   if (requireJournal && bank.journalEntryId === null) throw conflict("Устгах батлагдсан банкны журнал алга.");
   if (bank.journalEntryId !== null) {
     const [entry] = await tx.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, bank.journalEntryId)).for("update");
-    if (!entry || entry.sourceType !== "bank_transaction" || entry.sourceId !== id || entry.status !== "posted") {
+    if (!entry || entry.sourceType !== (payableOrigin ? "bank" : "bank_transaction") || entry.sourceId !== id || entry.status !== "posted") {
       throw conflict("Энэ журнал өөр эх үүсвэртэй холбоотой тул эх үүсвэр цэснээс цуцална уу.");
     }
     reversalJournalEntryId = (await voidJournalEntry(tx, { journalEntryId: entry.id, voidedBy: userId })).reversalEntryId;
   }
   await tx.update(bankTransactionsTable).set({ cashTransactionId: null, transferredAt: null, journalEntryId: null }).where(eq(bankTransactionsTable.id, id));
+  if (payableOrigin) {
+    // Removing an origin with subsequent repayments is rejected by voidJournalEntry,
+    // so the payable, bank, journal and cash mirror stay atomic on failure.
+    await tx.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, cash.id));
+    return { bankTransactionId: id, cashTransactionId: cash.id, voidedJournalEntryId: bank.journalEntryId, reversalJournalEntryId };
+  }
   await tx.update(cashTransactionsTable).set({
     bankTransactionId: null, bankVerifiedAt: null, journalEntryId: null,
     ...(cash.sourceType === "bank_transaction" ? { sourceType: null, sourceKey: null } : {}),
@@ -136,6 +147,9 @@ export async function unlinkBankCash(tx: Tx, id: number, userId: number | null, 
 
 export async function restoreBankCashJournal(tx: Tx, id: number, accountId: number) {
   const { bank, cash } = await lockedPair(tx, id);
+  if (cash.sourceType === "bank_payable") {
+    throw conflict("Өглөгийн журналыг энгийн кассын журналаар солих боломжгүй. Эх банкны өглөгийг ашиглана уу.");
+  }
   const tolerance = ["payroll", "payroll_advance"].includes(cash.sourceType ?? "") ? 1 : 0;
   if (bank.type !== cash.type || Math.abs(Number(bank.amount) - Number(cash.amount)) > tolerance) throw conflict("Холбогдсон гүйлгээний төрөл эсвэл дүн зөрсөн байна.");
   if (bank.journalEntryId !== null) {

@@ -5,6 +5,7 @@ import { listBankPayrollTargets, linkBankPayroll } from "../lib/bank-payroll.js"
 import { PayrollSnapshotMissingError } from "../lib/payroll-attendance-snapshot.js";
 import { PayrollBalancesNotReadyError } from "../lib/payroll-balance-store.js";
 import { bankTransactionResponse as response } from "../lib/bank-transaction-response.js";
+import { BankPayableCashConflictError, createBankPayableCash, lockBankPayableCashDate } from "../lib/bank-payable-cash.js";
 import {
   assertNotInternalTransfer, notInternalTransfer, transferFor, transferSuggestions, countTransferSuggestions, pairTransfer, unpairTransfer,
 } from "../lib/bank-internal-transfer.js";
@@ -262,7 +263,7 @@ function cashSuggestionResponse(row: typeof cashTransactionsTable.$inferSelect, 
     journalEntryId: row.journalEntryId,
     createdAt: row.createdAt.toISOString(),
     editable: row.sourceType === null,
-    transactionKind: (row.sourceType ?? "manual") as "manual" | "payroll" | "payroll_advance" | "inventory_purchase" | "inventory_purchase_group" | "fixed_asset_purchase" | "bank_transaction",
+    transactionKind: (row.sourceType ?? "manual") as "manual" | "payroll" | "payroll_advance" | "inventory_purchase" | "inventory_purchase_group" | "fixed_asset_purchase" | "bank_transaction" | "bank_payable",
     score,
   };
 }
@@ -576,10 +577,15 @@ router.post("/bank-transactions/:id/post-journal", async (req, res, next) => {
       }
     }
     const result = await db.transaction(async (tx) => {
+      const payableCashDate = allocation?.kind === "create" ? await lockBankPayableCashDate(tx, id) : null;
       const [bank] = await tx.select().from(bankTransactionsTable)
         .where(eq(bankTransactionsTable.id, id))
         .for("update");
       if (!bank) return "missing" as const;
+      if ((payableCashDate !== null && (bank.type !== "income" || bank.transactionAt.toISOString().slice(0, 10) !== payableCashDate))
+        || (allocation?.kind === "create" && bank.type === "income" && payableCashDate === null)) {
+        throw new BankPayableCashConflictError("Банкны гүйлгээ өөрчлөгдсөн байна. Дахин ачаална уу.");
+      }
       await assertNotInternalTransfer(tx, bank.id);
       const repayments = bankRepayments(settlements, allocation, Number(bank.amount), bank.type);
       if (bank.journalEntryId !== null) {
@@ -719,9 +725,13 @@ router.post("/bank-transactions/:id/post-journal", async (req, res, next) => {
           : [...debtLines, { accountId: bankAccount.id, debit: 0, credit: amount }],
       });
       if (posting.status !== "posted") throw new Error("Bank journal entry must be balanced");
+      const payableCash = allocation?.kind === "create" && bank.type === "income"
+        ? await createBankPayableCash(tx, bank, account.id, posting.journalEntryId)
+        : {};
       await tx.update(bankTransactionsTable).set({
         accountId: account.id,
         journalEntryId: posting.journalEntryId,
+        ...payableCash,
       }).where(eq(bankTransactionsTable.id, bank.id));
       return { id: bank.id, journalEntryId: posting.journalEntryId };
     });
@@ -755,6 +765,10 @@ router.post("/bank-transactions/:id/post-journal", async (req, res, next) => {
     }
     res.json(PostBankTransactionJournalResponse.parse(result));
   } catch (error) {
+    if (error instanceof BankPayableCashConflictError) {
+      res.status(409).json({ error: error.message });
+      return;
+    }
     if (error instanceof Error && "status" in error && (error.status === 404 || error.status === 409)) {
       res.status(error.status).json({ error: error.status === 404
         ? "Сонгосон авлага/өглөг олдсонгүй"

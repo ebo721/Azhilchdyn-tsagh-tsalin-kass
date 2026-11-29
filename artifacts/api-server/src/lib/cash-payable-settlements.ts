@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, isNull, lt, notExists, or, sql } from "drizzle-orm";
 import {
   bankTransactionsTable, cashTransactionsTable, chartOfAccountsTable, db,
-  journalEntriesTable, payableAllocationsTable,
+  journalEntriesTable, payableAllocationsTable, payablesTable,
 } from "@workspace/db";
 import { notInternalTransfer } from "./bank-internal-transfer.js";
 import { bankTransactionResponse } from "./bank-transaction-response.js";
@@ -27,7 +27,6 @@ export async function loadCashPayableSettlements(month: string) {
     ))
     .leftJoin(chartOfAccountsTable, eq(chartOfAccountsTable.id, bankTransactionsTable.accountId))
     .where(and(
-      eq(bankTransactionsTable.type, "expense"),
       gte(bankTransactionsTable.transactionAt, from),
       lt(bankTransactionsTable.transactionAt, until),
       isNull(bankTransactionsTable.unclearAt),
@@ -36,9 +35,16 @@ export async function loadCashPayableSettlements(month: string) {
       notInternalTransfer,
       // Full, persisted allocation evidence, not merely a 2000 GL classification.
       // A multi-payable bank payment still appears exactly once.
-      sql`(select sum(${payableAllocationsTable.amount}) from ${payableAllocationsTable}
-        where ${payableAllocationsTable.settlementJournalEntryId} = ${journalEntriesTable.id})
-        = ${bankTransactionsTable.amount}`,
+      or(
+        and(eq(bankTransactionsTable.type, "expense"),
+          sql`(select sum(${payableAllocationsTable.amount}) from ${payableAllocationsTable}
+            where ${payableAllocationsTable.settlementJournalEntryId} = ${journalEntriesTable.id})
+            = ${bankTransactionsTable.amount}`),
+        and(eq(bankTransactionsTable.type, "income"),
+          sql`(select sum(${payablesTable.originalAmount}) from ${payablesTable}
+            where ${payablesTable.journalEntryId} = ${journalEntriesTable.id})
+            = ${bankTransactionsTable.amount}`),
+      ),
       // Also guard one-sided/legacy links and cash rows sharing the same journal.
       notExists(db.select({ id: cashTransactionsTable.id }).from(cashTransactionsTable).where(or(
         eq(cashTransactionsTable.bankTransactionId, bankTransactionsTable.id),

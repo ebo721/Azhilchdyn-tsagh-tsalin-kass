@@ -5593,7 +5593,7 @@ export const getListCashPayableSettlementsUrl = (params: ListCashPayableSettleme
 }
 
 /**
- * @summary Read bank payable settlements not already represented by cash records
+ * @summary Read historical bank payable creations and settlements not already represented by cash records
  */
 export const listCashPayableSettlements = async (params: ListCashPayableSettlementsParams, options?: Parameters<typeof customFetch>[1]): Promise<CashPayableSettlement[]> => {
 
@@ -5640,7 +5640,7 @@ export type ListCashPayableSettlementsQueryError = ErrorType<void>
 
 
 /**
- * @summary Read bank payable settlements not already represented by cash records
+ * @summary Read historical bank payable creations and settlements not already represented by cash records
  */
 
 export function useListCashPayableSettlements<TData = Awaited<ReturnType<typeof listCashPayableSettlements>>, TError = ErrorType<void>>(

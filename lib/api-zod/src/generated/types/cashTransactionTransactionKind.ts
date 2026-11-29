@@ -18,4 +18,5 @@ export const CashTransactionTransactionKind = {
   fixed_asset_purchase: 'fixed_asset_purchase',
   operating_expense: 'operating_expense',
   bank_transaction: 'bank_transaction',
+  bank_payable: 'bank_payable',
 } as const;
