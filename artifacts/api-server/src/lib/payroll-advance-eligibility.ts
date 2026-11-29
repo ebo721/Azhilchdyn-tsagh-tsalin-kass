@@ -1,14 +1,13 @@
 import type { attendanceTable, employeesTable, employeeSalaryHistoryTable } from "@workspace/db";
 import { weekdayDatesBetween } from "./route-shared.js";
 
-/** Draft advances require active employment plus worked days or a dated salary guarantee. */
+/** Historical employment dates, not today's status, bound worked days and salary guarantees. */
 export function hasPayrollAdvanceEntitlement(
   employee: typeof employeesTable.$inferSelect,
   records: Array<typeof attendanceTable.$inferSelect>,
   history: Array<typeof employeeSalaryHistoryTable.$inferSelect>,
   periodStart: string, cutoff: string,
 ) {
-  if (employee.status !== "active") return false;
   const start = employee.joinedAt > periodStart ? employee.joinedAt : periodStart;
   const end = employee.inactiveAt && employee.inactiveAt < cutoff ? employee.inactiveAt : cutoff;
   if (start > end) return false;

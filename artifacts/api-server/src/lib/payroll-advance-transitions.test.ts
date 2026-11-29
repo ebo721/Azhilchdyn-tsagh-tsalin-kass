@@ -75,19 +75,48 @@ test("ordinary office without attendance gets no advance; worked office still us
   })]).advanceAmount, 1_400_000);
 });
 
-test("only present/late active employees or effective guaranteed salary qualify for an advance", () => {
+test("present/late employment dates or effective guaranteed salary qualify, regardless of today's status", () => {
   const qualifies = (rows = [] as Attendance[], rates = [history("2026-09-16", "office")], current = employee) =>
     hasPayrollAdvanceEntitlement(current, rows, rates, "2026-10-01", "2026-10-15");
   assert.equal(qualifies(), false);
   assert.equal(qualifies([attendance("2026-10-01", { status: "leave" }), attendance("2026-10-02", { status: "absent" })]), false);
   assert.equal(qualifies([attendance("2026-10-15", { status: "late" })]), true);
   assert.equal(qualifies([attendance("2026-10-16")]), false);
-  assert.equal(qualifies([attendance("2026-10-01")], undefined, { ...employee, status: "inactive" }), false);
+  assert.equal(qualifies([attendance("2026-10-01")], undefined, { ...employee, status: "inactive" }), true);
   assert.equal(qualifies([attendance("2026-10-01")], undefined, { ...employee, inactiveAt: "2026-09-30" }), false);
   assert.equal(qualifies([], [history("2026-09-16", "office", { fullSalaryRegardlessAttendance: true })]), true);
   assert.equal(qualifies([], [history("2026-10-16", "office", { fullSalaryRegardlessAttendance: true })],
     { ...employee, fullSalaryRegardlessAttendance: true }), false);
   assert.equal(calculate([history("2026-09-16", "office", { fullSalaryRegardlessAttendance: true })], []).advanceAmount, 1_250_000);
+});
+
+test("deactivation after the cutoff preserves historical shift and office advances", () => {
+  for (const type of ["shift", "office"] as const) {
+    const rates = [history("2026-09-16", type)];
+    const worked = [attendance("2026-10-01"), attendance("2026-10-15"), attendance("2026-10-16")];
+    const active = calculate(rates, worked);
+    const inactive = calculate(rates, worked, { ...employee, status: "inactive", inactiveAt: "2026-11-01" });
+    assert.deepEqual(inactive, active);
+    assert.equal(inactive.daysWorked, 2);
+    assert.ok(inactive.advanceAmount > 0);
+  }
+});
+
+test("ended employees qualify only for work inside their employment and this advance period", () => {
+  const current: Employee = { ...employee, status: "inactive", inactiveAt: "2026-10-05" };
+  const rates = [history("2026-09-16", "shift")];
+  const worked = [attendance("2026-09-30"), attendance("2026-10-01"), attendance("2026-10-05"),
+    attendance("2026-10-06"), attendance("2026-10-16")];
+  const line = calculate(rates, worked, current);
+  assert.equal(line.daysWorked, 2);
+  assert.equal(line.advanceAmount, 357_142.86);
+  for (const records of [[], [attendance("2026-10-06")], [attendance("2026-10-01", { status: "leave" })]]) {
+    assert.equal(hasPayrollAdvanceEntitlement(current, records, rates, "2026-10-01", "2026-10-15"), false);
+    assert.equal(calculate(rates, records, current).advanceAmount, 0);
+  }
+  const endedBefore = { ...current, inactiveAt: "2026-09-30" };
+  assert.equal(hasPayrollAdvanceEntitlement(endedBefore, worked, rates, "2026-10-01", "2026-10-15"), false);
+  assert.equal(calculate(rates, worked, endedBefore).advanceAmount, 0);
 });
 
 test("daily shift pay does not need expected days, but monthly shift pay must never divide by a guessed one", () => {

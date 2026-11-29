@@ -427,7 +427,7 @@ export function calculatePayrollAdvanceLine(
   advancePeriodEnd?: string,
 ) {
   const attendedRecords = records.filter((record) =>
-    employee.status === "active" && record.employeeId === employee.id
+    record.employeeId === employee.id
     && ["present", "late"].includes(record.status)
     && String(record.date) >= employee.joinedAt
     && (!employee.inactiveAt || String(record.date) <= employee.inactiveAt)
