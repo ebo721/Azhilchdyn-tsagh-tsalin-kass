@@ -73,6 +73,33 @@ it("HTTP: historical attendance keeps inactive staff in both registers, excludin
       method: body ? "POST" : "GET", headers: { Cookie: cookie, "Content-Type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
+    await t.test("inactive worked employees are reachable before the first pull and individual final refresh calculates their earned salary", async () => {
+      statements.length = 0;
+      const initial = await request("/payroll?month=2024-01");
+      assert.equal(initial.status, 200, await initial.clone().text());
+      const initialPayroll = await initial.json() as { lines: Array<Line & { calculationReady: boolean }> };
+      assert.deepEqual(initialPayroll.lines.map(line => line.employeeId), [10, 11, 15]);
+      assert.equal(initialPayroll.lines.find(line => line.employeeId === 11)?.calculationReady, false);
+      assert.equal(initialPayroll.lines.find(line => line.employeeId === 15)?.calculationReady, false);
+      assert.equal(statements.some(text => /\b(insert into|update |delete from)\b/i.test(text)), false);
+
+      // This is the endpoint used for each row by the final register's “Цаг татах”.
+      const refreshed = await request("/payroll/2024-01/employees/11/refresh", {});
+      assert.equal(refreshed.status, 200, await refreshed.clone().text());
+      const result = await refreshed.json() as { payroll: { lines: Array<Line & { calculationReady: boolean }> } };
+      const employee = result.payroll.lines.find(line => line.employeeId === 11)!;
+      assert.equal(employee.calculationReady, true);
+      assert.equal(employee.daysWorked, 2);
+      assert.equal(employee.gross, 200);
+      assert.equal((await query("SELECT status FROM employees WHERE id=11")).rows[0].status, "inactive");
+      assert.equal(Number((await query("SELECT paid_amount FROM payroll_adjustments WHERE employee_id=10 AND month='2024-01'")).rows[0].paid_amount), 25);
+
+      const reopened = await request("/payroll?month=2024-01");
+      assert.equal(reopened.status, 200);
+      const saved = await reopened.json() as { lines: Line[] };
+      assert.equal(saved.lines.find(line => line.employeeId === 11)?.gross, 200);
+      assert.equal(saved.lines.find(line => line.employeeId === 11)?.daysWorked, 2);
+    });
     const pull = await request("/payroll/pull-attendance", { month: "2024-01" });
     assert.equal(pull.status, 200, await pull.clone().text());
     const calculated = await pull.json() as { payroll: { lines: Line[] }; advance: { lines: Line[] } };
