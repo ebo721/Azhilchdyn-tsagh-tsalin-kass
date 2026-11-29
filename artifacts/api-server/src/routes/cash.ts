@@ -1,6 +1,8 @@
 import { Router, type IRouter } from "express";
 import { createServer } from "node:http";
 import { notInternalTransfer } from "../lib/bank-internal-transfer.js";
+import { ListCashPayableSettlementsQueryParams, ListCashPayableSettlementsResponse } from "@workspace/api-zod";
+import { loadCashPayableSettlements } from "../lib/cash-payable-settlements.js";
 import {
   CreateAttendanceBody,
   CreateShiftBody,
@@ -340,6 +342,19 @@ async function loadCashTransactions(id?: number) {
       };
     }));
 }
+
+router.get("/cash/payable-settlements", async (req, res, next) => {
+  try {
+    const query = ListCashPayableSettlementsQueryParams.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: "Сарыг YYYY-MM хэлбэрээр оруулна уу" });
+      return;
+    }
+    res.json(ListCashPayableSettlementsResponse.parse(await loadCashPayableSettlements(query.data.month)));
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.get("/cash/transactions", async (_req, res, next) => {
   try {

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   getListBankTransactionJournalReviewQueryKey, getListBankTransactionsQueryKey,
   getListJournalReceivablesQueryKey, getListJournalPayablesQueryKey,
+  getListCashPayableSettlementsQueryKey,
   useGetAuthSession, useListChartOfAccounts, useListEmployees, useListJournalSuppliers, usePostBankTransactionJournal,
   useListJournalReceivables, useListJournalPayables,
 } from '@workspace/api-client-react';
@@ -60,6 +61,7 @@ function useAfterPosted(row: BankArApRow, onClose: () => void, onSaved?: () => v
     qc.setQueryData<{ id: number }[] | undefined>(getListBankTransactionJournalReviewQueryKey(), (cur) => cur?.filter((r) => r.id !== row.id));
     void qc.invalidateQueries({ queryKey: getListBankTransactionJournalReviewQueryKey() });
     void qc.invalidateQueries({ queryKey: getListBankTransactionsQueryKey() });
+    void qc.invalidateQueries({ queryKey: getListCashPayableSettlementsQueryKey() });
     void qc.invalidateQueries({ predicate: (query) => typeof query.queryKey[0] === 'string' && (query.queryKey[0] as string).startsWith('/api/journal') });
     onSaved?.();
     onClose();

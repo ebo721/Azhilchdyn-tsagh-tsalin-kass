@@ -2817,6 +2817,48 @@ export const GetCashSummaryResponse = zod.object({
 
 
 /**
+ * @summary Read bank payable settlements not already represented by cash records
+ */
+export const listCashPayableSettlementsQueryMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
+export const ListCashPayableSettlementsQueryParams = zod.object({
+  "month": zod.coerce.string().regex(listCashPayableSettlementsQueryMonthRegExp)
+})
+
+export const listCashPayableSettlementsResponseBankTransactionInternalTransferDefault = false;
+export const listCashPayableSettlementsResponseBankTransactionTransferPeerIdDefault = null;
+
+export const ListCashPayableSettlementsResponseItem = zod.object({
+  "bankTransaction": zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.coerce.date(),
+  "type": zod.enum(['income', 'expense']),
+  "amount": zod.number(),
+  "accountId": zod.number().int().nullable(),
+  "accountCode": zod.string().nullable(),
+  "accountName": zod.string().nullable(),
+  "account": zod.string(),
+  "counterparty": zod.string(),
+  "description": zod.string(),
+  "executedAt": zod.coerce.date().nullable(),
+  "balance": zod.number().nullable(),
+  "transferredAt": zod.coerce.date().nullable(),
+  "cashTransactionId": zod.number().int().nullable(),
+  "bankAccountId": zod.number().int().nullable(),
+  "bankName": zod.string().nullable(),
+  "bankAccountNumber": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "internalTransfer": zod.boolean().default(listCashPayableSettlementsResponseBankTransactionInternalTransferDefault),
+  "transferPeerId": zod.number().int().nullish().default(listCashPayableSettlementsResponseBankTransactionTransferPeerIdDefault)
+}),
+  "journalEntryId": zod.number().int(),
+  "date": zod.string()
+})
+export const ListCashPayableSettlementsResponse = zod.array(ListCashPayableSettlementsResponseItem)
+
+
+/**
  * @summary List cash transactions
  */
 export const listCashTransactionsResponseIncomeMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');

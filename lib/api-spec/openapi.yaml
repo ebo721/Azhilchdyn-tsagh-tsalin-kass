@@ -1253,6 +1253,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CashSummary"
+  /cash/payable-settlements:
+    get:
+      operationId: listCashPayableSettlements
+      tags: [cash]
+      summary: Read bank payable settlements not already represented by cash records
+      parameters:
+        - in: query
+          name: month
+          required: true
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+      responses:
+        "200":
+          description: One read-only row per fully allocated bank payment, without creating cash or journal records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CashPayableSettlement"
+        "400":
+          description: Invalid month
   /cash/transactions:
     get:
       operationId: listCashTransactions
@@ -4378,6 +4399,13 @@ components:
         createdAt: { type: string }
         editable: { type: boolean }
         transactionKind: { type: string, enum: [manual, payroll, payroll_advance, inventory_purchase, inventory_purchase_group, fixed_asset_purchase, operating_expense, bank_transaction] }
+    CashPayableSettlement:
+      type: object
+      required: [bankTransaction, journalEntryId, date]
+      properties:
+        bankTransaction: { $ref: "#/components/schemas/BankTransaction" }
+        journalEntryId: { type: integer }
+        date: { type: string }
     CashTransactionDetail:
       type: object
       required: [cashTransaction, bankTransaction]
