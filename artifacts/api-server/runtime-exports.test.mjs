@@ -5,9 +5,36 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { build } from "esbuild";
 
 const artifactDir = path.dirname(fileURLToPath(import.meta.url));
 const packageDir = path.resolve(artifactDir, "../../lib/api-zod");
+
+test("browser exports bundle from sources without an API build or dist files", async () => {
+  const temporaryDir = await mkdtemp(path.join(os.tmpdir(), "api-zod-browser-"));
+  try {
+    const installedDir = path.join(temporaryDir, "node_modules/@workspace/api-zod");
+    await mkdir(installedDir, { recursive: true });
+    await cp(path.join(packageDir, "src"), path.join(installedDir, "src"), { recursive: true });
+    await cp(path.join(packageDir, "package.json"), path.join(installedDir, "package.json"));
+    await symlink(path.join(packageDir, "node_modules"), path.join(installedDir, "node_modules"), "dir");
+    const manifest = JSON.parse(await readFile(path.join(installedDir, "package.json"), "utf8"));
+    const imports = Object.entries(manifest.exports).map(([subpath, entry], index) => {
+      assert.equal(entry.browser, entry.workspace, `${subpath} browser build must use sources`);
+      const specifier = subpath === "." ? manifest.name : `${manifest.name}/${subpath.slice(2)}`;
+      return `import * as entry${index} from ${JSON.stringify(specifier)}; console.log(entry${index});`;
+    });
+    await build({
+      stdin: { contents: imports.join("\n"), resolveDir: temporaryDir },
+      platform: "browser",
+      bundle: true,
+      write: false,
+      logLevel: "silent",
+    });
+  } finally {
+    await rm(temporaryDir, { recursive: true, force: true });
+  }
+});
 
 test("production api-zod exports load without TypeScript sources or workspace conditions", async () => {
   const temporaryDir = await mkdtemp(path.join(os.tmpdir(), "api-zod-runtime-"));

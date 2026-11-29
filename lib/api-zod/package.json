@@ -7,21 +7,25 @@
     ".": {
       "workspace": "./src/index.ts",
       "types": "./src/index.ts",
+      "browser": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./staff-menu-policy": {
       "workspace": "./src/staff-menu-policy.ts",
       "types": "./src/staff-menu-policy.ts",
+      "browser": "./src/staff-menu-policy.ts",
       "default": "./dist/staff-menu-policy.js"
     },
     "./employee-identity": {
       "workspace": "./src/employee-identity.ts",
       "types": "./src/employee-identity.ts",
+      "browser": "./src/employee-identity.ts",
       "default": "./dist/employee-identity.js"
     },
     "./bank-payable-fifo": {
       "workspace": "./src/bank-payable-fifo.ts",
       "types": "./src/bank-payable-fifo.ts",
+      "browser": "./src/bank-payable-fifo.ts",
       "default": "./dist/bank-payable-fifo.js"
     }
   },
