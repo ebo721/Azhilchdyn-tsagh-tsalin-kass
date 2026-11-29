@@ -172,6 +172,7 @@ import {
 import * as shared from "../lib/route-shared.js";
 import { bankSuggestionScore } from "../lib/bank-suggestion-score.js";
 import { bankTransactionResponse } from "../lib/bank-transaction-response.js";
+import { payrollOverpaymentBankId } from "../lib/bank-payroll-overpayment.js";
 import { lockCashDate } from "../lib/cash-date-lock.js";
 import type { SalaryHistoryRow, PayrollCalculationData, Tx } from "../lib/route-shared.js";
 
@@ -310,7 +311,8 @@ async function loadCashTransactions(id?: number) {
     const inventoryCategoryBySourceKey = new Map(inventoryPurchases.map((purchase) => [`purchase:${purchase.id}`, inventoryMaterialLabel(purchase.materialType)]));
     return ListCashTransactionsResponse.parse(rows.map((row) => {
       const transaction = row.transaction;
-      const category = transaction.sourceType === "bank_payable" ? "Өглөг" : transaction.type === "expense"
+      const category = transaction.sourceType === "payroll_overpayment" ? "Авлага"
+        : transaction.sourceType === "bank_payable" ? "Өглөг" : transaction.type === "expense"
         ? transaction.sourceType === "payroll" || transaction.sourceType === "payroll_advance"
           ? "Цалин"
           : transaction.sourceType === "inventory_purchase"
@@ -335,7 +337,7 @@ async function loadCashTransactions(id?: number) {
         : null,
       amount: Number(transaction.amount),
       date: String(transaction.date),
-      bankTransactionId: transaction.bankTransactionId,
+      bankTransactionId: transaction.bankTransactionId ?? payrollOverpaymentBankId(transaction),
       bankVerifiedAt: transaction.bankVerifiedAt?.toISOString() ?? null,
       journalEntryId: transaction.journalEntryId,
       createdAt: String(transaction.createdAt),

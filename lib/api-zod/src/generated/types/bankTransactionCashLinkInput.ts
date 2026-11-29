@@ -9,4 +9,6 @@
 export interface BankTransactionCashLinkInput {
   /** @minimum 1 */
   cashTransactionId: number;
+  /** Explicit confirmation to allocate a salary payment's bank excess to an employee receivable. */
+  overpaymentToReceivable?: boolean;
 }

@@ -4,6 +4,7 @@ import { lockCashDate } from "./cash-date-lock.js";
 import { postJournalEntry, voidJournalEntry } from "./journal-posting.js";
 import { inventoryPurchaseAccountCodes, type Tx } from "./route-shared.js";
 import { syncOperatingExpenseForBankCash } from "./operating-expense-sync.js";
+import { preparePayrollOverpayment, recordPayrollOverpayment, loadPayrollOverpayment, type PayrollOverpayment } from "./bank-payroll-overpayment.js";
 
 type Bank = typeof bankTransactionsTable.$inferSelect;
 type Cash = typeof cashTransactionsTable.$inferSelect;
@@ -21,8 +22,9 @@ async function assertAdvanceMonthOpen(tx: Tx, cash: Cash) {
 }
 
 /** Caller locks and validates the bank/cash rows before claiming either side. */
-export async function attachBankCash(tx: Tx, bank: Bank, cash: Cash) {
+export async function attachBankCash(tx: Tx, bank: Bank, cash: Cash, overpaymentToReceivable = false) {
   await assertAdvanceMonthOpen(tx, cash);
+  const overpayment = overpaymentToReceivable ? await preparePayrollOverpayment(tx, bank, cash) : undefined;
   const verifiedAt = new Date();
   const [linkedCash] = await tx.update(cashTransactionsTable).set({
     bankTransactionId: bank.id, bankVerifiedAt: verifiedAt,
@@ -40,7 +42,8 @@ export async function attachBankCash(tx: Tx, bank: Bank, cash: Cash) {
   const valid = mapped?.isActive && (cash.type === "income" ? mapped.type === "revenue" : ["expense", "asset"].includes(mapped.type));
   if (bank.accountId !== null && !valid) throw conflict("Банкны гүйлгээний данс идэвхгүй эсвэл төрөл тохирохгүй байна.");
   const counter = valid ? mapped! : await accountByCode(tx, cash.type === "income" ? "4900" : "6900", cash.type === "income" ? "revenue" : "expense");
-  const journalEntryId = await postBankCashJournal(tx, bank, linkedCash, counter);
+  const journalEntryId = await postBankCashJournal(tx, bank, linkedCash, counter, overpayment);
+  if (overpayment) await recordPayrollOverpayment(tx, bank, journalEntryId, overpayment);
   await tx.update(cashTransactionsTable).set({ journalEntryId, accountId: counter.id }).where(eq(cashTransactionsTable.id, cash.id));
   const [posted] = await tx.update(bankTransactionsTable).set({ journalEntryId }).where(eq(bankTransactionsTable.id, bank.id)).returning();
   await syncOperatingExpenseForBankCash(tx, bank.id, cash.id);
@@ -55,7 +58,7 @@ export async function accountByCode(tx: Tx, code: string, type: string) {
   return account;
 }
 
-export async function postBankCashJournal(tx: Tx, bank: Bank, cash: Cash, counter: Account) {
+export async function postBankCashJournal(tx: Tx, bank: Bank, cash: Cash, counter: Account, overpayment?: PayrollOverpayment) {
   const funding = await accountByCode(tx, "1010", "asset");
   const amount = Number(bank.amount);
   const result = await postJournalEntry(tx, {
@@ -64,7 +67,14 @@ export async function postBankCashJournal(tx: Tx, bank: Bank, cash: Cash, counte
     sourceType: "bank_transaction", sourceId: bank.id, createdBy: null,
     lines: cash.type === "income"
       ? [{ accountId: funding.id, debit: amount, credit: 0 }, { accountId: counter.id, debit: 0, credit: amount }]
-      : [{ accountId: counter.id, debit: amount, credit: 0 }, { accountId: funding.id, debit: 0, credit: amount }],
+      : [
+        { accountId: counter.id, debit: overpayment ? Number(cash.amount) : amount, credit: 0 },
+        ...(overpayment ? [{
+          accountId: overpayment.accountId, debit: overpayment.amount, credit: 0,
+          allocation: { kind: "create" as const, partyType: "employee" as const, employeeId: overpayment.employeeId },
+        }] : []),
+        { accountId: funding.id, debit: 0, credit: amount },
+      ],
   });
   if (result.status !== "posted") throw conflict("Bank cash journal entry must be balanced");
   return result.journalEntryId;
@@ -109,6 +119,7 @@ async function lockedPair(tx: Tx, id: number) {
 
 export async function unlinkBankCash(tx: Tx, id: number, userId: number | null, requireJournal = false) {
   const { bank, cash } = await lockedPair(tx, id);
+  const overpayment = await loadPayrollOverpayment(tx, bank, cash);
   const payableOrigin = cash.sourceType === "bank_payable";
   if (payableOrigin && (!requireJournal || cash.sourceKey !== `bank-payable:${id}`
     || bank.type !== cash.type || Number(bank.amount) !== Number(cash.amount))) {
@@ -129,6 +140,7 @@ export async function unlinkBankCash(tx: Tx, id: number, userId: number | null, 
     reversalJournalEntryId = (await voidJournalEntry(tx, { journalEntryId: entry.id, voidedBy: userId })).reversalEntryId;
   }
   await tx.update(bankTransactionsTable).set({ cashTransactionId: null, transferredAt: null, journalEntryId: null }).where(eq(bankTransactionsTable.id, id));
+  if (overpayment) await tx.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, overpayment.id));
   if (payableOrigin) {
     // Removing an origin with subsequent repayments is rejected by voidJournalEntry,
     // so the payable, bank, journal and cash mirror stay atomic on failure.
@@ -150,13 +162,15 @@ export async function restoreBankCashJournal(tx: Tx, id: number, accountId: numb
   if (cash.sourceType === "bank_payable") {
     throw conflict("Өглөгийн журналыг энгийн кассын журналаар солих боломжгүй. Эх банкны өглөгийг ашиглана уу.");
   }
+  const overpayment = await loadPayrollOverpayment(tx, bank, cash);
   const tolerance = ["payroll", "payroll_advance"].includes(cash.sourceType ?? "") ? 1 : 0;
-  if (bank.type !== cash.type || Math.abs(Number(bank.amount) - Number(cash.amount)) > tolerance) throw conflict("Холбогдсон гүйлгээний төрөл эсвэл дүн зөрсөн байна.");
+  if (bank.type !== cash.type || (!overpayment && Math.abs(Number(bank.amount) - Number(cash.amount)) > tolerance)) throw conflict("Холбогдсон гүйлгээний төрөл эсвэл дүн зөрсөн байна.");
   if (bank.journalEntryId !== null) {
     const [entry] = await tx.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, bank.journalEntryId));
     if (!entry || entry.status !== "posted" || entry.sourceType !== "bank_transaction" || entry.sourceId !== id) throw conflict("Одоогийн журнал өөр эх үүсвэртэй байна.");
     return { bankTransactionId: id, cashTransactionId: cash.id, journalEntryId: entry.id };
   }
+  if (overpayment) throw conflict("Илүү төлөлтийн журнал дутуу байна. Холбоосыг салгаж дахин холбоно уу.");
   const [account] = await tx.select().from(chartOfAccountsTable).where(eq(chartOfAccountsTable.id, accountId));
   if (!account?.isActive || ["1000", "1010", "1200"].includes(account.code)
     || !(cash.type === "income" ? account.type === "revenue" : ["expense", "asset"].includes(account.type))) {

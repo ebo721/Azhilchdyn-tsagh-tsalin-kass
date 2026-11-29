@@ -2,6 +2,7 @@ import { Router, raw, type IRouter, type Response, type NextFunction } from "exp
 import { ListBankAdvanceTargetsParams, ListBankAdvanceTargetsResponse, ListBankPayrollTargetsParams, ListBankPayrollTargetsResponse, LinkBankPayrollParams, LinkBankPayrollBody, LinkBankPayrollResponse } from "@workspace/api-zod";
 import { allocateBankPaymentFifo, matchesPayableFifoSettlements } from "@workspace/api-zod/bank-payable-fifo";
 import { listBankPayrollTargets, linkBankPayroll } from "../lib/bank-payroll.js";
+import { payrollOverpaymentAmount, payrollOverpaymentSource } from "../lib/bank-payroll-overpayment.js";
 import { PayrollSnapshotMissingError } from "../lib/payroll-attendance-snapshot.js";
 import { PayrollBalancesNotReadyError } from "../lib/payroll-balance-store.js";
 import { bankTransactionResponse as response } from "../lib/bank-transaction-response.js";
@@ -1213,6 +1214,9 @@ router.get("/bank-transactions/:id/cash-suggestions", async (req, res, next) => 
       return;
     }
     const bankDate = bank.transactionAt.toISOString().slice(0, 10);
+    const [suggestionAccount] = bank.accountId === null ? [] : await db.select({ code: chartOfAccountsTable.code })
+      .from(chartOfAccountsTable).where(eq(chartOfAccountsTable.id, bank.accountId));
+    const allowSalaryOverpayment = bank.type === "expense" && suggestionAccount?.code === "6000";
     const candidates = await db.select().from(cashTransactionsTable).where(and(
       eq(cashTransactionsTable.type, bank.type),
       isNull(cashTransactionsTable.bankTransactionId),
@@ -1225,11 +1229,15 @@ router.get("/bank-transactions/:id/cash-suggestions", async (req, res, next) => 
       lte(cashTransactionsTable.date, calendarDateOffset(bankDate, 7)),
     ));
     const suggestions = candidates
-      .filter((cash) => bankAndCashAmountsMatch(bank, cash))
+      .filter((cash) => bankAndCashAmountsMatch(bank, cash)
+        || (allowSalaryOverpayment && payrollOverpaymentAmount(bank, cash) > 0))
       .map((cash) => ({ cash, score: bankSuggestionScore(bank, cash) }))
       .sort((left, right) => right.score - left.score || left.cash.id - right.cash.id)
       .slice(0, 10)
-      .map(({ cash, score }) => cashSuggestionResponse(cash, score));
+      .map(({ cash, score }) => ({
+        ...cashSuggestionResponse(cash, score),
+        overpaymentAmount: allowSalaryOverpayment ? payrollOverpaymentAmount(bank, cash) : 0,
+      }));
     res.json(ListBankTransactionCashSuggestionsResponse.parse(suggestions));
   } catch (error) { next(error); }
 });
@@ -1237,7 +1245,7 @@ router.get("/bank-transactions/:id/cash-suggestions", async (req, res, next) => 
 router.post("/bank-transactions/:id/link-cash", async (req, res, next) => {
   try {
     const { id } = LinkBankTransactionToCashParams.parse(req.params);
-    const { cashTransactionId } = LinkBankTransactionToCashBody.parse(req.body);
+    const { cashTransactionId, overpaymentToReceivable } = LinkBankTransactionToCashBody.parse(req.body);
     const result = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(20260919)`);
       const [bank] = await tx.select().from(bankTransactionsTable)
@@ -1275,10 +1283,10 @@ router.post("/bank-transactions/:id/link-cash", async (req, res, next) => {
           return "fixed-asset-document-required" as const;
         }
       }
-      if (!bankAndCashAmountsMatch(bank, cash)) return "amount-mismatch" as const;
+      if (!bankAndCashAmountsMatch(bank, cash) && !overpaymentToReceivable) return "amount-mismatch" as const;
       if (cash.bankTransactionId !== null) return "cash-linked" as const;
       if (eligibility.closed) return "closed" as const;
-      return attachBankCash(tx, bank, cash);
+      return attachBankCash(tx, bank, cash, overpaymentToReceivable);
     });
     if (result === "missing-bank" || result === "missing-cash") {
       res.status(404).json({ error: result === "missing-bank" ? "Банкны гүйлгээ олдсонгүй" : "Кассын гүйлгээ олдсонгүй" });
@@ -1300,6 +1308,10 @@ router.post("/bank-transactions/:id/link-cash", async (req, res, next) => {
     }
     res.json(LinkBankTransactionToCashResponse.parse(await responseWithAccount(result)));
   } catch (error) {
+    if (error && typeof error === "object" && "status" in error && Number(error.status) === 409) {
+      res.status(409).json({ error: error instanceof Error ? error.message : "Холболтын нөхцөл хангагдаагүй байна." });
+      return;
+    }
     const databaseCode = (error as { code?: string; cause?: { code?: string } }).code
       ?? (error as { cause?: { code?: string } }).cause?.code;
     if (error instanceof BankCashLinkConflictError || databaseCode === "23505") {
@@ -1392,12 +1404,26 @@ router.post("/unclear-transactions/:source/:id", async (req, res, next) => {
     const { source, id } = MarkTransactionUnclearParams.parse(req.params);
     const table = source === "bank" ? bankTransactionsTable : cashTransactionsTable;
     const updated = await db.transaction(async tx => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(20260919)`);
       const [row] = await tx.select().from(table).where(eq(table.id, id)).for("update");
       if (!row) return null;
+      if ("sourceType" in row && row.sourceType === payrollOverpaymentSource) return "source-owned" as const;
+      const relatedBankId = source === "bank" ? id : "bankTransactionId" in row ? Number(row.bankTransactionId) || null : null;
+      if (relatedBankId !== null) {
+        const [excess] = await tx.select({ id: cashTransactionsTable.id }).from(cashTransactionsTable).where(and(
+          eq(cashTransactionsTable.sourceType, payrollOverpaymentSource),
+          eq(cashTransactionsTable.sourceKey, `bank:${relatedBankId}`),
+        )).limit(1);
+        if (excess) return "source-owned" as const;
+      }
       if (source === "bank") await assertNotInternalTransfer(tx, id);
       const [changed] = await tx.update(table).set({ unclearAt: new Date() }).where(eq(table.id, id)).returning({ id: table.id });
       return changed;
     });
+    if (updated === "source-owned") {
+      res.status(409).json({ error: "Цалингийн илүү төлөлттэй холбоотой гүйлгээг дангаар нуухгүй. Банкны холбоосыг шалгана уу." });
+      return;
+    }
     if (!updated) {
       res.status(404).json({ error: "Гүйлгээ олдсонгүй" });
       return;
