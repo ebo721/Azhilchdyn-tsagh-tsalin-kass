@@ -53,6 +53,8 @@ export function ArAp({ canCreate }: { canCreate: boolean }) {
   }, [rows, tab, payrollLines]);
   const filteredRows = rows.filter((row) => !party || `${row.partyType}:${row.partyId}` === party);
   const current = tab === 'receivables' ? receivables : payables;
+  const totalOriginal = filteredRows.reduce((sum, row) => sum + Math.round(row.originalAmount * 100), 0) / 100;
+  const totalRemaining = filteredRows.reduce((sum, row) => sum + Math.round(row.balance * 100), 0) / 100;
 
   return (
     <div className="page-enter space-y-6">
@@ -118,6 +120,19 @@ export function ArAp({ canCreate }: { canCreate: boolean }) {
             setSaved(`${row.partyLabel} - ${tab === 'receivables' ? 'авлага' : 'өглөг'} бүртгэгдлээ.`);
           }}
         />
+      )}
+
+      {tab !== 'ledger' && !current.isLoading && !current.isError && (
+        <section className="grid grid-cols-2 gap-3" aria-label="Шүүлтүүрт таарсан нийт дүн" data-testid="section-ar-ap-totals">
+          <div className="rounded-xl border bg-card p-4 shadow-sm">
+            <p className="text-xs font-semibold text-muted-foreground">Нийт анхны дүн</p>
+            <p className="mt-1 font-mono text-lg font-bold tabular-nums" data-testid="total-ar-ap-original">{money.format(totalOriginal)} ₮</p>
+          </div>
+          <div className="rounded-xl border bg-card p-4 shadow-sm">
+            <p className="text-xs font-semibold text-muted-foreground">Нийт үлдэгдэл</p>
+            <p className="mt-1 font-mono text-lg font-bold tabular-nums" data-testid="total-ar-ap-remaining">{money.format(totalRemaining)} ₮</p>
+          </div>
+        </section>
       )}
 
       {tab === 'ledger' && canLedger ? <div id="ar-ap-table" role="tabpanel"><PartyLedger /></div> : <div id="ar-ap-table" role="tabpanel" className="overflow-hidden rounded-xl border bg-card shadow-sm">

@@ -18,6 +18,11 @@
       "workspace": "./src/employee-identity.ts",
       "types": "./src/employee-identity.ts",
       "default": "./src/employee-identity.ts"
+    },
+    "./bank-payable-fifo": {
+      "workspace": "./src/bank-payable-fifo.ts",
+      "types": "./src/bank-payable-fifo.ts",
+      "default": "./src/bank-payable-fifo.ts"
     }
   },
   "dependencies": {
