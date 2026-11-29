@@ -23,6 +23,7 @@ import {
 import { cashAccountForCategory } from "../lib/cash-account.js";
 import { bankSuggestionScore } from "../lib/bank-suggestion-score.js";
 import { postJournalEntry, voidJournalEntry } from "../lib/journal-posting.js";
+import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import { isCashDateClosed, isValidCalendarDate, money, type Tx } from "../lib/route-shared.js";
 import { fixedAssetDetails, fixedAssetView } from "../lib/fixed-asset-details.js";
 
@@ -312,8 +313,7 @@ router.put("/fixed-assets/:id", async (req, res, next) => {
             amount: totalAmount,
             settlementAccountCode: linkedBank ? "1010" : "1000",
           });
-          await tx.update(cashTransactionsTable).set({ journalEntryId })
-            .where(eq(cashTransactionsTable.id, cash.id));
+          await linkSettlementJournal(tx, cash.id, journalEntryId);
         }
       } else {
         if (oldCash?.journalEntryId !== null && oldCash?.journalEntryId !== undefined) {

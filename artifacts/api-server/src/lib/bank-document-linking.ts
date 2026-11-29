@@ -14,6 +14,7 @@ import { pendingPurchaseKey } from "./pending-inventory-purchases.js";
 import { inventoryCustodian } from "./inventory-custodian.js";
 import type { CreateFixedAssetBody } from "@workspace/api-zod";
 import { fixedAssetDetails } from "./fixed-asset-details.js";
+import { linkSettlementJournal } from "./settlement-journal-link.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type PurchaseInput = { inventoryPurchaseId: number } | {
@@ -140,10 +141,7 @@ export async function linkBankPurchases(id: number, purchaseIds: number[]) {
       lines,
     });
     if (posting.status !== "posted") throw new Error("Grouped inventory purchase journal entry must be balanced");
-    await tx.update(cashTransactionsTable).set({ journalEntryId: posting.journalEntryId })
-      .where(eq(cashTransactionsTable.id, cash.id));
-    await tx.update(bankTransactionsTable).set({ journalEntryId: posting.journalEntryId })
-      .where(eq(bankTransactionsTable.id, id));
+    await linkSettlementJournal(tx, cash.id, posting.journalEntryId);
     const [group] = await tx.insert(inventoryPurchasePaymentGroupsTable).values({
       bankTransactionId: id,
       cashTransactionId: cash.id,
@@ -365,8 +363,7 @@ export async function linkBankPurchase(id: number, input: PurchaseInput, complet
         sourceType: "inventory_purchase", sourceKey: `purchase:${purchase.id}`, description: purchase.documentName,
       }).where(eq(cashTransactionsTable.id, pendingCash.id));
       await reassignJournalSource(tx, { journalEntryId: pendingCash.journalEntryId!, sourceType: "inventory_purchase", sourceId: purchase.id });
-      // Match the existing single-purchase lifecycle: the cash row owns its journal.
-      await tx.update(bankTransactionsTable).set({ journalEntryId: null }).where(eq(bankTransactionsTable.id, id));
+      await linkSettlementJournal(tx, pendingCash.id, pendingCash.journalEntryId!);
       await tx.update(inventoryPurchasesTable).set({ paymentDate: date, paymentAmount: amount })
         .where(eq(inventoryPurchasesTable.id, purchase.id));
       return { bankTransactionId: id, inventoryPurchaseId: purchase.id, cashTransactionId: pendingCash.id, journalEntryId: pendingCash.journalEntryId! };
@@ -383,7 +380,7 @@ export async function linkBankPurchase(id: number, input: PurchaseInput, complet
     if (!settlement || !inventory) throw new Error("Inventory or bank account is missing or inactive");
     const posting = await postJournalEntry(tx, { date, description: purchase.documentName, sourceType: "inventory_purchase", sourceId: purchase.id, createdBy: null, lines: [{ accountId: inventory.id, debit: amount, credit: 0 }, { accountId: settlement.id, debit: 0, credit: amount }] });
     if (posting.status !== "posted") throw new Error("Inventory purchase journal entry must be balanced");
-    await tx.update(cashTransactionsTable).set({ journalEntryId: posting.journalEntryId }).where(eq(cashTransactionsTable.id, cash.id));
+    await linkSettlementJournal(tx, cash.id, posting.journalEntryId);
     await tx.update(inventoryPurchasesTable).set({ paymentDate: date, paymentAmount: amount }).where(eq(inventoryPurchasesTable.id, purchase.id));
     return { bankTransactionId: id, inventoryPurchaseId: purchase.id, cashTransactionId: cash.id, journalEntryId: posting.journalEntryId };
   });
@@ -422,7 +419,7 @@ export async function linkBankExpense(id: number, input: ExpenseInput): Promise<
     if (!claimed) throw new Error("Bank transaction was claimed concurrently");
     const posting = await postJournalEntry(tx, { date, description: expense.description, sourceType: "cash", sourceId: cash.id, createdBy: null, lines: [{ accountId: expenseAccount.id, debit: amount, credit: 0 }, { accountId: settlement[0].id, debit: 0, credit: amount }] });
     if (posting.status !== "posted") throw new Error("Operating expense journal entry must be balanced");
-    await tx.update(cashTransactionsTable).set({ journalEntryId: posting.journalEntryId }).where(eq(cashTransactionsTable.id, cash.id));
+    await linkSettlementJournal(tx, cash.id, posting.journalEntryId);
     await tx.update(operatingExpensesTable).set({ paymentDate: date, paymentAmount: amount, bankTransactionId: id, cashTransactionId: cash.id }).where(eq(operatingExpensesTable.id, expense.id));
     return { bankTransactionId: id, operatingExpenseId: expense.id, cashTransactionId: cash.id, journalEntryId: posting.journalEntryId };
   });
@@ -574,9 +571,7 @@ export async function linkBankFixedAsset(id: number, input: FixedAssetInput): Pr
       ],
     });
     if (posting.status !== "posted") throw new Error("Fixed asset bank journal entry must be balanced");
-    await tx.update(cashTransactionsTable)
-      .set({ journalEntryId: posting.journalEntryId })
-      .where(eq(cashTransactionsTable.id, cash.id));
+    await linkSettlementJournal(tx, cash.id, posting.journalEntryId);
     if (!asset.purchased) {
       await tx.update(fixedAssetsTable).set({ purchased: true }).where(eq(fixedAssetsTable.id, asset.id));
     }
