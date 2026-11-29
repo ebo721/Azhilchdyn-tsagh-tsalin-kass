@@ -1,7 +1,7 @@
 import { useFormContext, type FieldPath, type FieldValues } from 'react-hook-form';
 import type { SocialInsuranceProfile } from '@workspace/api-client-react';
 import { IdCard } from 'lucide-react';
-import { normalizeEmployeePhone, normalizeEmployeeRegistration } from '@workspace/api-zod';
+import { normalizeEmployeePhone, normalizeEmployeeRegistration } from '@workspace/api-zod/employee-identity';
 
 export type EmployeeIdentityFormValues = { phone: string; identityReviewed: boolean; socialInsuranceProfile: SocialInsuranceProfile };
 

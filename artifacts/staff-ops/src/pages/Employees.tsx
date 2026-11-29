@@ -30,7 +30,7 @@ import { currentMonth, dateLabel, money, today } from '@/lib/app-shared';
 import { useQueueDeletion } from '@/hooks/useQueueDeletion';
 import { EmployeeInsuranceImport } from '@/components/EmployeeInsuranceImport';
 import { EmployeeIdentityFields } from '@/components/EmployeeIdentityFields';
-import { employeeIdentityDefaults, employeeIdentityErrors, employeeIdentityNeedsReview, normalizeEmployeeIdentityProfile, normalizeEmployeePhone } from '@workspace/api-zod';
+import { employeeIdentityDefaults, employeeIdentityErrors, employeeIdentityNeedsReview, normalizeEmployeeIdentityProfile, normalizeEmployeePhone } from '@workspace/api-zod/employee-identity';
 import type { EmployeeInsuranceImportResult } from '@workspace/api-client-react';
 type EmployeeForm = { identityReviewed: boolean; role: string; phone: string; bankAccountNumber: string; employeeType: 'shift' | 'office'; salaryType: 'daily' | 'monthly'; payFrequency: 'once' | 'twice'; baseSalary: string; socialInsuranceSalary: string; payrollTaxExempt: boolean; fullSalaryRegardlessAttendance: boolean; monthlyExpectedWorkDays: string; joinedAt: string; status?: 'active' | 'inactive'; inactiveAt: string; salaryEffectiveDate: string; socialInsuranceProfile: SocialInsuranceProfile };
 const normalizeBankAccount = (value: string) => value.replace(/\s/g, '').toUpperCase();

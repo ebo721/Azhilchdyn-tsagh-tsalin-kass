@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import type { Employee } from '@workspace/api-client-react';
-import { employeeIdentityDefaults } from '@workspace/api-zod';
+import { employeeIdentityDefaults } from '@workspace/api-zod/employee-identity';
 
 function registrationRows(employees: Employee[]) {
   const insuredEmployees = employees.filter(employee =>
