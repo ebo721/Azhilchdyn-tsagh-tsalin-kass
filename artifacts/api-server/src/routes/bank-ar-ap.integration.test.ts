@@ -448,10 +448,10 @@ describe("bank-sourced new receivables and payables", () => {
     settlements: rows.map(row => ({ amount: row.amount, ...(type === "income" ? { receivableId: row.id } : { payableId: row.id }) })),
   });
 
-  it("splits one bank across employee and supplier debts, retries order-independently, and cancels all lines without side effects", async () => {
+  it("splits one bank across eligible debts, retries order-independently, and cancels all lines without side effects", async () => {
     const payrollBefore = await db.select().from(payrollAdjustmentsTable).where(eq(payrollAdjustmentsTable.employeeId, employeeId));
     for (const type of ["income", "expense"] as const) {
-      const first = await newDebt(type), second = await newDebt(type, "supplier");
+      const first = await newDebt(type, type === "expense" ? "supplier" : "employee"), second = await newDebt(type, "supplier");
       const bank = await newBank(type, { amount: 140.5 });
       const data = splitData(type, [{ id: second.id, amount: 40.25 }, { id: first.id, amount: 100.25 }]);
       const responses = await Promise.all([data, { ...data, settlements: [...data.settlements].reverse() }]
@@ -489,7 +489,8 @@ describe("bank-sourced new receivables and payables", () => {
 
   it("rejects malformed splits and rolls back earlier lines when a later debt fails", async () => {
     for (const type of ["income", "expense"] as const) {
-      const first = await newDebt(type), second = await newDebt(type);
+      const partyType = type === "expense" ? "supplier" : "employee";
+      const first = await newDebt(type, partyType), second = await newDebt(type, partyType);
       const valid = splitData(type, [{ id: first.id, amount: 10 }, { id: second.id, amount: 10 }]);
       const key = type === "income" ? "receivableId" : "payableId";
       const opposite = type === "income" ? "payableId" : "receivableId";
@@ -524,7 +525,8 @@ describe("bank-sourced new receivables and payables", () => {
 
   it("serializes opposite-order overlapping splits and concurrent cancellation without partial updates or deadlocks", async () => {
     for (const type of ["income", "expense"] as const) {
-      const first = await newDebt(type), second = await newDebt(type);
+      const partyType = type === "expense" ? "supplier" : "employee";
+      const first = await newDebt(type, partyType), second = await newDebt(type, partyType);
       const banksPair = [await newBank(type, { amount: 140 }), await newBank(type, { amount: 140 })];
       const data = splitData(type, [{ id: first.id, amount: 70 }, { id: second.id, amount: 70 }]);
       const responses = await Promise.all(banksPair.map((bank, i) => call(`/bank-transactions/${bank.id}/post-journal`, "POST",
@@ -544,13 +546,16 @@ describe("bank-sourced new receivables and payables", () => {
   });
 
   it("keeps multi-debt settlement inside bank-only accountant permissions and source-document guards", async () => {
-    const first = await newDebt("expense"), second = await newDebt("expense");
+    const first = await newDebt("expense", "supplier"), second = await newDebt("expense", "supplier");
     const data = splitData("expense", [{ id: first.id, amount: 10 }, { id: second.id, amount: 10 }]);
     for (const code of ["1500", "1510", "1800"]) {
       const bank = await newBank("expense", { amount: 20, accountId: accounts.get(code) });
       assert.equal((await call(`/bank-transactions/${bank.id}/post-journal`, "POST", data)).status, 409);
     }
     const bank = await newBank("expense", { amount: 20 });
+    const employeeDebt = await newDebt("expense");
+    const mixed = splitData("expense", [{ id: employeeDebt.id, amount: 10 }, { id: first.id, amount: 10 }]);
+    assert.equal((await call(`/bank-transactions/${bank.id}/post-journal`, "POST", mixed)).status, 409);
     for (const suffix of ["", "/"]) {
       assert.equal((await call(`/bank-transactions/${bank.id}/post-journal${suffix}`, "POST", data, viewerCookie)).status, 403);
     }
