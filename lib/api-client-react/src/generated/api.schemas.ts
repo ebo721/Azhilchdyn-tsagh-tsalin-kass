@@ -848,22 +848,28 @@ export const EmployeeInputPayFrequency = {
   twice: 'twice',
 } as const;
 
-export type EmployeeIdentityProfileInput = SocialInsuranceProfile & {
+export interface EmployeeIdentityProfileInput {
   /**
      * @minLength 1
      * @maxLength 100
      * @pattern \S
      */
   givenName: string;
-  /**
-     * @minLength 1
-     * @maxLength 100
-     * @pattern \S
-     */
-  clanName: string;
   /** @pattern ^[А-ЯӨҮЁ]{2}[0-9]{8}$ */
   registrationNumber: string;
-};
+  /** @maxLength 100 */
+  clanName?: string;
+  /** @maxLength 100 */
+  parentName: string;
+  /** @maxLength 20 */
+  insuranceTypeCode: string;
+  /** @maxLength 30 */
+  occupationCode: string;
+  /** @maxLength 100 */
+  citizenship: string;
+  /** @maxLength 200 */
+  email: string;
+}
 
 export interface EmployeeInput {
   socialInsuranceProfile: EmployeeIdentityProfileInput;
