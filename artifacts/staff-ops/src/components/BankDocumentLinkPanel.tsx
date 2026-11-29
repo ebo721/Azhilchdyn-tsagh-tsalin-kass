@@ -23,6 +23,8 @@ import {
   type InventoryPurchaseItemInputUnit,
 } from '@workspace/api-client-react';
 import { money } from '@/lib/app-shared';
+import { FixedAssetDetailsFields } from './FixedAssetDetailsFields';
+import type { FixedAssetDetailsInput } from '@workspace/api-client-react';
 
 type LinkType = 'expense' | 'purchase' | 'fixed-asset';
 type PurchaseItem = { name: string; category: string; unit: string; quantity: string; unitPrice: string };
@@ -53,6 +55,7 @@ export function BankDocumentLinkPanel({
   const [assetName, setAssetName] = useState(row.description);
   const [assetQuantity, setAssetQuantity] = useState('1');
   const [assetUnitPrice, setAssetUnitPrice] = useState(String(row.amount));
+  const [assetDetails, setAssetDetails] = useState<FixedAssetDetailsInput>({ commissionedAt: row.date, depreciationEnabled: false });
   const [items, setItems] = useState<PurchaseItem[]>([
     { name: row.description, category: '', unit: 'ширхэг', quantity: '1', unitPrice: String(row.amount) },
   ]);
@@ -141,10 +144,12 @@ export function BankDocumentLinkPanel({
   };
   const submitFixedAsset = (event: FormEvent) => {
     event.preventDefault();
+    if (linkFixedAsset.isPending) return;
     linkFixedAsset.mutate({
       id: row.id,
       data: {
         name: assetName,
+        details: assetDetails,
         unitPrice: Number(assetUnitPrice),
         quantity: Number(assetQuantity),
         date: row.date,
@@ -268,6 +273,7 @@ export function BankDocumentLinkPanel({
                 <label className="text-xs font-semibold">Нэгж үнэ<input value={assetUnitPrice} onChange={(event) => setAssetUnitPrice(event.target.value)} required type="number" min="0" step="0.01" className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm" /></label>
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs"><label>Огноо<input value={row.date} readOnly className="mt-1 h-9 w-full rounded-md border border-input bg-muted px-2" /></label><label>Нийт дүн<input value={assetTotal} readOnly className="mt-1 h-9 w-full rounded-md border border-input bg-muted px-2" /></label></div>
+              <FixedAssetDetailsFields value={assetDetails} onChange={setAssetDetails} totalAmount={assetTotal} requireBasics />
               <p className={assetMatchesBank ? 'text-xs text-muted-foreground' : 'text-xs font-semibold text-destructive'}>Нийт: {money(assetTotal)} / Банкны дүн: {money(row.amount)}</p>
               <Button type="submit" size="sm" disabled={linkFixedAsset.isPending || !assetMatchesBank || !assetName.trim()}>Шинэ эд хөрөнгө үүсгэж холбох</Button>
             </form>

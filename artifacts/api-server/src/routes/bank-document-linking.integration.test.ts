@@ -422,11 +422,14 @@ describe("bank document linking", () => {
 
   it("creates a new fixed asset from a bank transaction without a duplicate cash journal", async () => {
     const bankId = await bank("2099-08-07", 360_000, "new-fixed-asset");
+    const details = { category: "Тоног төхөөрөмж", commissionedAt: "2099-08-07", location: "Оффис",
+      depreciationEnabled: true, usefulLifeMonths: 60, depreciationStartMonth: "2099-09", salvageValue: 60_000 };
     const response = await fetch(`${baseUrl}/api/bank-transactions/${bankId}/link-fixed-asset`, {
       method: "POST",
       headers: { cookie, "content-type": "application/json" },
       body: JSON.stringify({
         name: "New bank-paid asset",
+        details,
         unitPrice: 120_000,
         quantity: 3,
         date: "2099-08-07",
@@ -439,12 +442,58 @@ describe("bank document linking", () => {
     journalIds.push(result.journalEntryId);
     const [asset] = await db.select().from(fixedAssetsTable).where(eq(fixedAssetsTable.id, result.fixedAssetId));
     assert.equal(asset.purchased, true);
+    assert.deepEqual(asset.details, { ...details, responsibleName: null });
     const entries = await db.select().from(journalEntriesTable).where(and(
       eq(journalEntriesTable.sourceType, "fixed_asset"),
       eq(journalEntriesTable.sourceId, result.fixedAssetId),
     ));
     assert.equal(entries.length, 1);
     assert.equal(entries[0].id, result.journalEntryId);
+    const lines = await db.select({ code: chartOfAccountsTable.code, debit: journalLinesTable.debit, credit: journalLinesTable.credit })
+      .from(journalLinesTable).innerJoin(chartOfAccountsTable, eq(chartOfAccountsTable.id, journalLinesTable.accountId))
+      .where(eq(journalLinesTable.journalEntryId, result.journalEntryId));
+    assert.equal(Number(lines.find(line => line.code === "1800")?.debit), 360_000);
+    assert.equal(Number(lines.find(line => line.code === "1010")?.credit), 360_000);
+    assert.equal(lines.some(line => line.code === "1000"), false);
+    const read = async () => {
+      const response = await fetch(`${baseUrl}/api/fixed-assets`, { headers: { cookie } });
+      assert.equal(response.status, 200);
+      return (await response.json() as Array<{ id: number; assetCode: string; monthlyDepreciation: number; bookValue: number; details: typeof details }>).find(item => item.id === asset.id)!;
+    };
+    const displayed = await read();
+    assert.equal(displayed.assetCode, `FA-${String(asset.id).padStart(6, "0")}`);
+    assert.equal(displayed.monthlyDepreciation, 5000);
+    assert.equal(displayed.bookValue, 360000);
+    const legacyEdit = await fetch(`${baseUrl}/api/fixed-assets/${asset.id}`, {
+      method: "PUT", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: asset.name, unitPrice: asset.unitPrice, quantity: asset.quantity, date: asset.date, purchased: true }),
+    });
+    assert.equal(legacyEdit.status, 200);
+    assert.deepEqual((await read()).details, asset.details);
+    const metadataEdit = await fetch(`${baseUrl}/api/fixed-assets/${asset.id}`, {
+      method: "PUT", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: asset.name, unitPrice: asset.unitPrice, quantity: asset.quantity, date: asset.date, purchased: true, details: { location: "Шинэ байршил" } }),
+    });
+    assert.equal(metadataEdit.status, 200);
+    assert.equal((await read()).details.location, "Шинэ байршил");
+    assert.equal((await read()).details.usefulLifeMonths, 60);
+    const disable = await fetch(`${baseUrl}/api/fixed-assets/${asset.id}`, {
+      method: "PUT", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: asset.name, unitPrice: asset.unitPrice, quantity: asset.quantity, date: asset.date, purchased: true, details: { depreciationEnabled: false } }),
+    });
+    assert.equal(disable.status, 200);
+    assert.equal((await read()).details.depreciationEnabled, false);
+    assert.equal((await read()).details.usefulLifeMonths, null);
+    assert.equal((await read()).monthlyDepreciation, null);
+    const replay = await fetch(`${baseUrl}/api/bank-transactions/${bankId}/link-fixed-asset`, {
+      method: "POST", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: asset.name, unitPrice: asset.unitPrice, quantity: asset.quantity, date: asset.date, details }),
+    });
+    assert.equal(replay.status, 409);
+    const afterEntries = await db.select().from(journalEntriesTable).where(and(
+      eq(journalEntriesTable.sourceType, "fixed_asset"), eq(journalEntriesTable.sourceId, asset.id),
+    ));
+    assert.equal(afterEntries.length, 1, "metadata edits and replay must not add purchase journals");
 
     const mismatchBankId = await bank("2099-08-08", 50_000, "mismatched-fixed-asset");
     const mismatch = await fetch(`${baseUrl}/api/bank-transactions/${mismatchBankId}/link-fixed-asset`, {
@@ -455,6 +504,26 @@ describe("bank document linking", () => {
     assert.equal(mismatch.status, 400);
     const [unclaimed] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, mismatchBankId));
     assert.equal(unclaimed.cashTransactionId, null);
+  });
+
+  it("rejects invalid depreciation settings before creating a bank-funded asset or journal", async () => {
+    const date = "2099-08-28";
+    const bankId = await bank(date, 100_000, "invalid-asset-metadata");
+    const details = { category: "Тоног төхөөрөмж", commissionedAt: date, depreciationEnabled: true,
+      usefulLifeMonths: 12, depreciationStartMonth: "2099-09", salvageValue: 0 };
+    for (const changed of [{ usefulLifeMonths: null }, { depreciationStartMonth: "2099-07" },
+      { salvageValue: 100_000 }, { commissionedAt: "2099-02-30" }, { responsibleEmployeeId: 2147483647 }, { category: "" }]) {
+      const name = `Invalid bank asset ${randomUUID()}`;
+      const response = await fetch(`${baseUrl}/api/bank-transactions/${bankId}/link-fixed-asset`, {
+        method: "POST", headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ name, date, unitPrice: 100_000, quantity: 1, details: { ...details, ...changed } }),
+      });
+      assert.equal(response.status, 400, await response.text());
+      assert.deepEqual(await db.select().from(fixedAssetsTable).where(eq(fixedAssetsTable.name, name)), []);
+      const [unchanged] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId));
+      assert.equal(unchanged.cashTransactionId, null);
+      assert.equal(unchanged.transferredAt, null);
+    }
   });
 
   it("rejects a bank-funded fixed asset with a fractional-cent unit price atomically", async () => {

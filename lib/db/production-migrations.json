@@ -124,7 +124,11 @@
     {
       "filename": "20261024_employee_identity_given_name.sql",
       "releaseMode": "expand"
+    },
+    {
+      "filename": "20261025_fixed_asset_details.sql",
+      "releaseMode": "expand"
     }
   ],
-  "schemaFingerprint": "37e32463cd5efd9935828cc8f76156441a1aee284e75f1786d15bfda965a005f"
+  "schemaFingerprint": "824a3d88f06e2e636fa6506e0584aa5ed253e7dbe5e9fd6a62af32403ebb308d"
 }

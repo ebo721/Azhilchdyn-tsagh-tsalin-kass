@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { BriefcaseBusiness, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BriefcaseBusiness, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
 import { cn } from '@/lib/utils';
@@ -22,8 +22,11 @@ import {
 } from '@workspace/api-client-react';
 import { dateLabel, money, today } from '@/lib/app-shared';
 import { useQueueDeletion } from '@/hooks/useQueueDeletion';
+import { FixedAssetDetailsFields } from '@/components/FixedAssetDetailsFields';
+import { FixedAssetTable } from '@/components/FixedAssetTable';
+import type { FixedAssetDetailsInput } from '@workspace/api-client-react';
 
-type FixedAssetForm = { name: string; unitPrice: string; quantity: string; date: string; purchased: boolean };
+type FixedAssetForm = { name: string; unitPrice: string; quantity: string; date: string; purchased: boolean; details?: FixedAssetDetailsInput };
 
 export function FixedAssets() {
   const list = useListFixedAssets();
@@ -73,6 +76,7 @@ export function FixedAssets() {
       quantity: String(asset.quantity),
       date: asset.date,
       purchased: asset.purchased,
+      details: asset.details ?? {},
     });
     setOpen(true);
   };
@@ -83,7 +87,9 @@ export function FixedAssets() {
       quantity: Number(values.quantity),
       date: values.date,
       purchased: values.purchased,
+      details: values.details,
     };
+    const bankData = { name: data.name, unitPrice: data.unitPrice, quantity: data.quantity, date: data.date, details: data.details };
     if (selectedBankId !== null) {
       if (!selectedBank || !values.purchased) {
         form.setError('root', { message: 'Банкны саналаа дахин сонгоно уу.' });
@@ -92,8 +98,8 @@ export function FixedAssets() {
       linkBank.mutate({
         id: selectedBankId,
         data: editing
-          ? { fixedAssetId: editing.id, assetUpdate: { name: data.name, unitPrice: data.unitPrice, quantity: data.quantity, date: data.date } }
-          : { name: data.name, unitPrice: data.unitPrice, quantity: data.quantity, date: data.date },
+          ? { fixedAssetId: editing.id, assetUpdate: bankData }
+          : bankData,
       }, {
         onSuccess: () => {
           refresh();
@@ -126,7 +132,7 @@ export function FixedAssets() {
     <div className="mb-7 flex justify-end"><Button onClick={startCreate} data-testid="button-add-fixed-asset"><Plus className="size-4" />Шинээр нэмэх</Button></div>
     <section className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="border-b border-border px-5 py-4"><h2 className="text-base font-bold">Тоног төхөөрөмж, хөрөнгийн жагсаалт</h2><p className="mt-1 text-xs text-muted-foreground">“Худалдан авсан” нь кассын зарлагатай худалдан авалтыг, “Бүртгэсэн” нь кассын зарлага шинээр үүсгэхгүй хөрөнгийн бүртгэлийг тэмдэглэнэ. Банкны зарлагатай холбосон хөрөнгө банкны холбоосын төлөвтэй харагдана.</p></div>
-      {list.isLoading ? <div className="space-y-3 p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></div> : list.isError ? <ErrorBlock onRetry={() => list.refetch()} /> : !list.data?.length ? <EmptyState title="Эд хөрөнгө бүртгэгдээгүй" detail="Тоног төхөөрөмж эсвэл хөрөнгөө шинээр нэмнэ үү." icon={BriefcaseBusiness} /> : <div className="overflow-x-auto"><table className="w-full min-w-[960px] text-left"><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-5 py-3">Огноо</th><th className="px-5 py-3">Нэр</th><th className="px-5 py-3 text-right">Үнэ</th><th className="px-5 py-3 text-right">Тоо ширхэг</th><th className="px-5 py-3 text-right">Нийт дүн</th><th className="px-5 py-3">Төлөв</th><th className="px-5 py-3">Банкны холбоос</th><th className="px-5 py-3 text-right">Үйлдэл</th></tr></thead><tbody className="divide-y divide-border">{list.data.map((asset: FixedAsset) => <tr key={asset.id} data-testid={`row-fixed-asset-${asset.id}`}><td className="px-5 py-4 text-sm font-semibold">{dateLabel(asset.date)}</td><td className="px-5 py-4 text-sm font-semibold">{asset.name}</td><td className="px-5 py-4 text-right font-mono text-sm">{money(asset.unitPrice)}</td><td className="px-5 py-4 text-right font-mono text-sm font-bold">{asset.quantity}</td><td className="px-5 py-4 text-right font-mono text-sm font-bold">{money(asset.totalAmount)}</td><td className="px-5 py-4"><span className={cn('rounded-full border px-2 py-1 text-[10px] font-bold', asset.purchased ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-100 text-slate-700')}>{asset.purchased ? 'Худалдан авсан' : 'Бүртгэсэн'}</span></td><td className="px-5 py-4 text-xs" data-testid={`status-fixed-asset-bank-link-${asset.id}`}>{asset.bankTransactionId ? <span className="font-semibold text-emerald-700">Холбогдсон · банк #{asset.bankTransactionId}</span> : <span className="text-muted-foreground">Банкны холбоосгүй</span>}</td><td className="px-5 py-4"><div className="flex justify-end gap-1"><Button size="icon" variant="ghost" onClick={() => startEdit(asset)} data-testid={`button-edit-fixed-asset-${asset.id}`}><Pencil className="size-4" /></Button><Button size="icon" variant="ghost" disabled={deletion.isPending} onClick={() => deleteAsset(asset)} data-testid={`button-delete-fixed-asset-${asset.id}`}><Trash2 className="size-4" /></Button></div></td></tr>)}</tbody></table></div>}
+      {list.isLoading ? <div className="space-y-3 p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></div> : list.isError ? <ErrorBlock onRetry={() => list.refetch()} /> : !list.data?.length ? <EmptyState title="Эд хөрөнгө бүртгэгдээгүй" detail="Тоног төхөөрөмж эсвэл хөрөнгөө шинээр нэмнэ үү." icon={BriefcaseBusiness} /> : <FixedAssetTable assets={list.data} onEdit={startEdit} onDelete={deleteAsset} deleting={deletion.isPending} />}
     </section>
     {open && <Modal title={editing ? 'Эд хөрөнгө засах' : 'Эд хөрөнгө шинээр нэмэх'} detail="Тоног төхөөрөмж, хөрөнгийн мэдээллийг бүртгэнэ." onClose={() => setOpen(false)}>
       <Form {...form}><form onSubmit={form.handleSubmit(submit)} className="space-y-5" data-testid="form-fixed-asset">
@@ -152,7 +158,8 @@ export function FixedAssets() {
          )}
          {form.formState.errors.root?.message && <p className="text-xs font-semibold text-destructive">{form.formState.errors.root.message}</p>}
          {(create.isError || update.isError || linkBank.isError) && <p className="text-xs font-semibold text-destructive">Хадгалж чадсангүй. Банкны гүйлгээ өөр бичилтэд холбогдсон, дүн/огноо зөрсөн эсвэл кассын өдөр өндөрлөсөн байж болно.</p>}
-         <div className="flex justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={() => setOpen(false)}>Болих</Button><Button type="submit" disabled={create.isPending || update.isPending || linkBank.isPending || (selectedBankId !== null && !selectedBank)} data-testid="button-save-fixed-asset">{create.isPending || update.isPending || linkBank.isPending ? 'Хадгалж байна...' : 'Хадгалах'}</Button></div>
+        <FixedAssetDetailsFields value={values.details ?? {}} onChange={details => form.setValue('details', details, { shouldDirty: true })} totalAmount={amount} assetCode={editing?.assetCode} requireBasics={!editing} />
+        <div className="flex justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={() => setOpen(false)}>Болих</Button><Button type="submit" disabled={create.isPending || update.isPending || linkBank.isPending || (selectedBankId !== null && !selectedBank)} data-testid="button-save-fixed-asset">{create.isPending || update.isPending || linkBank.isPending ? 'Хадгалж байна...' : 'Хадгалах'}</Button></div>
       </form></Form>
     </Modal>}
   </div>;

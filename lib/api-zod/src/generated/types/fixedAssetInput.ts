@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { FixedAssetDetailsInput } from './fixedAssetDetailsInput';
 
 export interface FixedAssetInput {
   /** @minLength 1 */
@@ -16,4 +17,5 @@ export interface FixedAssetInput {
   /** @pattern ^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$ */
   date: string;
   purchased: boolean;
+  details?: FixedAssetDetailsInput;
 }

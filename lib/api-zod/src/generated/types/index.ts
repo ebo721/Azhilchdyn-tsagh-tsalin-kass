@@ -146,6 +146,7 @@ export * from './existingFixedAssetLink';
 export * from './existingInventoryPurchaseLink';
 export * from './existingOperatingExpenseLink';
 export * from './fixedAsset';
+export * from './fixedAssetDetailsInput';
 export * from './fixedAssetInput';
 export * from './getDashboardParams';
 export * from './getHourBalanceParams';

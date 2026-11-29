@@ -23,7 +23,7 @@ function fixture(): { data: PayrollCalculationData; schedules: Schedule[] } {
     monthlyExpectedWorkDays: 15, status: "active", joinedAt: "2016-01-01",
     inactiveAt: null,
     socialInsuranceProfile: {
-      registrationNumber: "ТТ00000001", clanName: "Fixture", parentName: "Example",
+      registrationNumber: "ТТ00000001", clanName: "Fixture", parentName: "Example", givenName: "History",
       insuranceTypeCode: "01001", occupationCode: "0000-00", citizenship: "Монгол", email: "",
     },
   };
@@ -135,6 +135,18 @@ function fakeDatabase(t: TestContext, data: PayrollCalculationData, schedules: S
 function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
+function historicalDigest(summary: ReturnType<typeof calculatePayrollMonth>) {
+  // Keep the approved numeric goldens unchanged. Check additive fields
+  // explicitly instead of letting response-shape changes obscure money diffs.
+  for (const line of summary.lines) {
+    assert.equal(line.bankAccountNumber, "");
+    assert.deepEqual(line.additionalPayments, []);
+    assert.equal(line.receivableDeduction, 0, "manual deductions without a journal are not receivable settlements");
+  }
+  return digest({ ...summary, lines: summary.lines.map(({
+    bankAccountNumber: _account, additionalPayments: _extras, receivableDeduction: _receivable, ...line
+  }) => line) });
+}
 after(() => pool.end());
 
 // Test-only historical oracle. Production never reconstructs history in a payroll GET.
@@ -162,9 +174,7 @@ it("preserves complete summaries across ten years, schedule versions and salary 
   const actual: Record<string, string> = {};
   for (const month of Object.keys(expected) as Array<keyof typeof expected>) {
     const summary = calculateThrough(month, data, schedules);
-    // Goldens predate recipient-account metadata and extra payment slots.
-    assert.ok(summary.lines.every(line => line.additionalPayments.length === 0));
-    actual[month] = digest({ ...summary, lines: summary.lines.map(({ bankAccountNumber: _account, additionalPayments: _extras, ...line }) => line) });
+    actual[month] = historicalDigest(summary);
     if (month === "2025-12") {
       assert.equal(summary.lines.find(line => line.employeeId === 3)?.carryoverAmount, 1190);
       assert.equal(summary.lines.find(line => line.employeeId === 3)?.balanceAmount, 1200);
@@ -176,7 +186,7 @@ it("preserves complete summaries across ten years, schedule versions and salary 
   assert.deepEqual(data, before, "calculation must not mutate payments or inputs");
   data.salaryHistory.find(row => row.id === 11)!.baseSalary = 2_100_000;
   const corrected = calculateThrough("2025-12", data, schedules);
-  assert.equal(digest({ ...corrected, lines: corrected.lines.map(({ bankAccountNumber: _account, additionalPayments: _extras, ...line }) => line) }),
+  assert.equal(historicalDigest(corrected),
     "329302a386916cc804fa9cf4da23710586d3588dd401b047dc483cab40881d76");
   assert.equal(corrected.lines[0].paidAmount, 1_920_000);
   assert.equal(corrected.lines[0].secondPaidAmount, 20_000);

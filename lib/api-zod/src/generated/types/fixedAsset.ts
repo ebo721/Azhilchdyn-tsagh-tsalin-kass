@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { FixedAssetDetailsInput } from './fixedAssetDetailsInput';
 
 export interface FixedAsset {
   id: number;
@@ -20,4 +21,9 @@ export interface FixedAsset {
      */
   bankTransactionId: number | null;
   createdAt: string;
+  assetCode?: string;
+  details?: FixedAssetDetailsInput;
+  bookValue?: number;
+  /** @nullable */
+  monthlyDepreciation?: number | null;
 }

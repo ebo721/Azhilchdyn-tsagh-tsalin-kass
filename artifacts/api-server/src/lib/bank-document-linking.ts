@@ -12,6 +12,8 @@ import { inventoryMaterialLabel, inventoryPurchaseAccount, money } from "./route
 import { postJournalEntry, reassignJournalSource, voidJournalEntry } from "./journal-posting.js";
 import { pendingPurchaseKey } from "./pending-inventory-purchases.js";
 import { inventoryCustodian } from "./inventory-custodian.js";
+import type { CreateFixedAssetBody } from "@workspace/api-zod";
+import { fixedAssetDetails } from "./fixed-asset-details.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type PurchaseInput = { inventoryPurchaseId: number } | {
@@ -20,7 +22,8 @@ type PurchaseInput = { inventoryPurchaseId: number } | {
   items: Array<{ inventoryItemId?: number; name: string; category: string; unit: string; quantity: number; unitPrice: number }>;
 };
 type ExpenseInput = { operatingExpenseId: number } | { description: string; accountId: number; date: string; amount: number };
-type FixedAssetDetails = { name: string; unitPrice: number; quantity: number; date: string };
+type FixedAssetDetails = { name: string; unitPrice: number; quantity: number; date: string;
+  details?: ReturnType<typeof CreateFixedAssetBody.parse>["details"] };
 type FixedAssetInput = { fixedAssetId: number; assetUpdate?: FixedAssetDetails } | FixedAssetDetails;
 export type LinkResult = { bankTransactionId: number; inventoryPurchaseId: number; cashTransactionId: number; journalEntryId: number }
   | { bankTransactionId: number; operatingExpenseId: number; cashTransactionId: number; journalEntryId: number }
@@ -471,6 +474,7 @@ export async function linkBankFixedAsset(id: number, input: FixedAssetInput): Pr
       const total = money(input.unitPrice * input.quantity);
       if (!name || input.date !== date || total !== amount) return "bank_mismatch";
       [asset] = await tx.insert(fixedAssetsTable).values({
+        details: await fixedAssetDetails(tx, input.details, total),
         name,
         unitPrice: money(input.unitPrice),
         quantity: input.quantity,
@@ -508,6 +512,7 @@ export async function linkBankFixedAsset(id: number, input: FixedAssetInput): Pr
 
     if (assetUpdate) {
       [asset] = await tx.update(fixedAssetsTable).set({
+        details: await fixedAssetDetails(tx, assetUpdate.details, amount, asset.details),
         name: assetUpdate.name.trim(),
         unitPrice: money(assetUpdate.unitPrice),
         quantity: assetUpdate.quantity,

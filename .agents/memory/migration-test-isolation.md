@@ -14,3 +14,9 @@ Exercise forward/rollback DDL in a temporary schema with fixture parent tables, 
 **Why:** Isolated dashboard fixtures failed on omitted accounting metadata, repeated empty document numbers, and incomplete saved schedule metadata before reaching their assertions.
 
 **How to apply:** Build schema-valid fixtures up front, assign explicit unique document numbers when cloning purchase tables without their numbering trigger, and validate saved JSON using the API schema before testing the reader.
+
+Cloned serial defaults still reference the original schema's sequences. A separate table schema alone does not isolate generated IDs.
+
+**Why:** PostgreSQL copies the `nextval` default rather than creating a new owned sequence; an otherwise isolated fixture can therefore advance a real sequence.
+
+**How to apply:** Give cloned serial columns schema-local owned sequences before inserting fixtures, or supply every generated ID explicitly. Verify that teardown removed the fixture schema.

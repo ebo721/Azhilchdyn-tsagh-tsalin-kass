@@ -24,6 +24,7 @@ import { cashAccountForCategory } from "../lib/cash-account.js";
 import { bankSuggestionScore } from "../lib/bank-suggestion-score.js";
 import { postJournalEntry, voidJournalEntry } from "../lib/journal-posting.js";
 import { isCashDateClosed, isValidCalendarDate, money, type Tx } from "../lib/route-shared.js";
+import { fixedAssetDetails, fixedAssetView } from "../lib/fixed-asset-details.js";
 
 const router: IRouter = Router();
 
@@ -82,7 +83,7 @@ router.get("/fixed-assets", async (_req, res, next) => {
       purchaseCashRows.map((cash) => [cash.sourceKey, cash.bankTransactionId]),
     );
     res.json(ListFixedAssetsResponse.parse(rows.map((asset) => ({
-      ...asset,
+      ...fixedAssetView(asset),
       unitPrice: Number(asset.unitPrice),
       quantity: Number(asset.quantity),
       totalAmount: money(Number(asset.unitPrice) * Number(asset.quantity)),
@@ -163,7 +164,9 @@ router.post("/fixed-assets", async (req, res, next) => {
     }
     const totalAmount = money(input.unitPrice * input.quantity);
     const asset = await db.transaction(async (tx) => {
+      const details = await fixedAssetDetails(tx, input.details, totalAmount);
       const [created] = await tx.insert(fixedAssetsTable).values({
+        details,
         name,
         unitPrice: input.unitPrice,
         quantity: input.quantity,
@@ -195,7 +198,7 @@ router.post("/fixed-assets", async (req, res, next) => {
       return created;
     });
     res.status(201).json(CreateFixedAssetResponse.parse({
-      ...asset,
+      ...fixedAssetView(asset),
       unitPrice: Number(asset.unitPrice),
       quantity: Number(asset.quantity),
       totalAmount,
@@ -264,7 +267,9 @@ router.put("/fixed-assets/:id", async (req, res, next) => {
       const oldDescription = oldCash?.description;
       const oldAmount = oldCash ? Number(oldCash.amount) : null;
       const oldDate = oldCash?.date;
+      const details = await fixedAssetDetails(tx, input.details, totalAmount, lockedExisting.details);
       const [updated] = await tx.update(fixedAssetsTable).set({
+        details,
         name,
         unitPrice: input.unitPrice,
         quantity: input.quantity,
@@ -338,7 +343,7 @@ router.put("/fixed-assets/:id", async (req, res, next) => {
       return;
     }
     res.json(UpdateFixedAssetResponse.parse({
-      ...result.asset,
+      ...fixedAssetView(result.asset),
       unitPrice: Number(result.asset.unitPrice),
       quantity: Number(result.asset.quantity),
       totalAmount,
