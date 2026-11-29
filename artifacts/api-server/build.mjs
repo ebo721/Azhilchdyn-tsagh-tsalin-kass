@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import esbuildPluginPino from "esbuild-plugin-pino";
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 
 // Plugins (e.g. 'esbuild-plugin-pino') may use `require` to resolve dependencies
 globalThis.require = createRequire(import.meta.url);
@@ -13,12 +13,20 @@ const artifactDir = path.dirname(fileURLToPath(import.meta.url));
 async function buildAll() {
   const distDir = path.resolve(artifactDir, "dist");
   await rm(distDir, { recursive: true, force: true });
+  const apiZodDir = path.resolve(artifactDir, "../../lib/api-zod");
+  const apiZodPackage = JSON.parse(await readFile(path.join(apiZodDir, "package.json"), "utf8"));
+  // Build every public entry before Vercel traces the function. Development's
+  // workspace condition hides missing runtime subpath files from local bundles.
+  const apiZodEntries = Object.fromEntries(
+    Object.entries(apiZodPackage.exports).map(([subpath, entry]) => [
+      subpath === "." ? "index" : subpath.slice(2),
+      path.resolve(apiZodDir, entry.workspace),
+    ]),
+  );
 
   await Promise.all([
     esbuild({
-      entryPoints: {
-        index: path.resolve(artifactDir, "../../lib/api-zod/src/index.ts"),
-      },
+      entryPoints: apiZodEntries,
       platform: "node",
       packages: "external",
       bundle: true,
