@@ -30,6 +30,14 @@ test("new employee requires name, registration and phone while clan name is opti
   const writes = await mockEmployees(page);
   await page.goto("/employees");
   await page.getByTestId("button-add-employee").click();
+  const form = page.getByTestId("form-employee");
+  for (const copy of [
+    "Цалин, ирц, НДШ тайланд нэг л бүртгэл ашиглана.",
+    "Ажилтны төрлөөс хамаарч өдрийн эсвэл сарын цалинг оруулна.",
+    "Ажилтны хүлээн авах данс. Дугаарыг бүтнээр нь хадгална.",
+    "Ажилласан хугацаанд ирц, таслалт, чөлөөнөөс үл хамааран сарын үндсэн цалинг бүтнээр тооцно.",
+    "Ажиллах ёстой өдрийг тухайн сарын Даваа–Баасан гарагаар автоматаар тооцно.",
+  ]) await expect(form).not.toContainText(copy);
   await page.getByTestId("button-save-employee").click();
   for (const id of ["input-employee-name", "input-employee-insurance-registrationNumber", "input-employee-phone"]) {
     await expect(page.getByTestId(`error-${id}`)).toBeVisible();

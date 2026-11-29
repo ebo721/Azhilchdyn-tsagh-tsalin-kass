@@ -53,7 +53,6 @@ export function EmployeeIdentityFields({ legacyLabel, missingGivenName, needsRev
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><IdCard className="size-4" /></span>
       <div className="min-w-0">
         <h3 className="text-sm font-bold">Хувийн мэдээлэл</h3>
-        <p className="text-[11px] text-muted-foreground">Цалин, ирц, НДШ тайланд нэг л бүртгэл ашиглана. <span className="text-destructive">*</span> заавал.</p>
       </div>
     </header>
     <div className="space-y-4 p-4">
