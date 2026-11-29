@@ -57,7 +57,7 @@ for (const width of [1440, 402]) {
     await expect(page.getByTestId('link-nav-inventory-requests')).toHaveAttribute('aria-current', 'page');
     await page.goBack();
     await expect(page.getByTestId('link-nav-inventory-purchases')).toHaveAttribute('aria-current', 'page');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
     await page.screenshot({ path: `../../generated-artifacts/grouped-navigation-${width}.png`, fullPage: true });
   });
 }
