@@ -5,18 +5,25 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { EmployeeIdentityProfileInput } from './employeeIdentityProfileInput';
 import type { EmployeeUpdateEmployeeType } from './employeeUpdateEmployeeType';
 import type { EmployeeUpdatePayFrequency } from './employeeUpdatePayFrequency';
 import type { EmployeeUpdateSalaryType } from './employeeUpdateSalaryType';
 import type { EmployeeUpdateStatus } from './employeeUpdateStatus';
-import type { SocialInsuranceProfile } from './socialInsuranceProfile';
 
 export interface EmployeeUpdate {
-  socialInsuranceProfile?: SocialInsuranceProfile;
+  socialInsuranceProfile?: EmployeeIdentityProfileInput;
+  /** Explicit acknowledgement when the canonical given name conflicts with the preserved legacy display label. */
+  identityReviewed?: boolean;
   /** @minLength 1 */
   name?: string;
   /** @minLength 1 */
   role?: string;
+  /**
+     * @minLength 8
+     * @maxLength 8
+     * @pattern ^[0-9]{8}$
+     */
   phone?: string;
   /**
      * @maxLength 34

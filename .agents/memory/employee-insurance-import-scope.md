@@ -26,3 +26,9 @@ For the insurance-system employee registration template, the column “Овог�
 **Why:** The user clarified that this is how their insurance system labels the employee's parent name.
 
 **How to apply:** Populate the registration template's “Овог” column from `parentName`; keep `clanName` separate.
+
+Ажилтны таних мэдээлэлд “Ургийн овог” болон “Эцэг/эхийн нэр”-ийг “Хоёуланг тусад нь” хадгална. Ургийн овог, нэр, регистрийн дугаар, утас заавал бөглөгдөнө.
+
+**Why:** The user explicitly chose both surname types separately and required these four identity/contact fields.
+
+**How to apply:** Keep parent-name and clan-name distinct in employee forms and official reporting; never collapse them into one ambiguous “Овог” input.

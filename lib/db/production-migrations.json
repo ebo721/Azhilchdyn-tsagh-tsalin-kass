@@ -120,6 +120,10 @@
     {
       "filename": "20261023_payroll_additional_payments.sql",
       "releaseMode": "expand"
+    },
+    {
+      "filename": "20261024_employee_identity_given_name.sql",
+      "releaseMode": "expand"
     }
   ],
   "schemaFingerprint": "37e32463cd5efd9935828cc8f76156441a1aee284e75f1786d15bfda965a005f"

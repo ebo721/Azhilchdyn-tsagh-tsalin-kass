@@ -82,7 +82,8 @@ test("missing profile fields and history remain blank with warnings, never inven
   assert.equal(sheet.getCell("D5").value, employee.name);
 });
 test("does not interpret formula-like employee text as a spreadsheet formula", async () => {
-  const workbook = await load(summary({ employeeName: "=1+1", role: "+SUM(A1)" }));
+  const workbook = await load(summary({ employeeName: "Unchanged historical display", role: "+SUM(A1)" }),
+    [{ ...employee, socialInsuranceProfile: { ...employee.socialInsuranceProfile!, givenName: "=1+1" } }]);
   assert.equal(workbook.worksheets[0].getCell("D5").type, ExcelJS.ValueType.String);
   assert.equal(workbook.worksheets[0].getCell("D5").value, "=1+1");
   assert.equal(workbook.worksheets[0].getCell("F5").value, "+SUM(A1)");

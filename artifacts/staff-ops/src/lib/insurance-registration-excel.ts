@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import type { Employee } from '@workspace/api-client-react';
+import { employeeIdentityDefaults } from '@workspace/api-zod';
 
 function registrationRows(employees: Employee[]) {
   const insuredEmployees = employees.filter(employee =>
@@ -7,10 +8,10 @@ function registrationRows(employees: Employee[]) {
   if (!insuredEmployees.length) throw new Error('НДШ төлөх идэвхтэй ажилтан алга.');
 
   const missing = insuredEmployees.flatMap(employee => {
-    const profile = employee.socialInsuranceProfile;
+    const profile = employeeIdentityDefaults(employee);
     const fields = [
       !profile?.registrationNumber?.trim() && 'регистрийн дугаар',
-      !profile?.givenName?.trim() && 'НДШ-ийн нэр',
+      !profile?.givenName?.trim() && 'нэр',
       !profile?.parentName?.trim() && 'эцэг/эхийн нэр',
     ].filter((field): field is string => Boolean(field));
     return fields.length ? [`${employee.name}: ${fields.join(', ')}`] : [];
@@ -22,11 +23,10 @@ function registrationRows(employees: Employee[]) {
     throw new Error(`НДШ Excel бэлтгэхэд шаардлагатай мэдээлэл дутуу байна:\n${sample}${remaining}`);
   }
 
-  return insuredEmployees.map(employee => ({
-    registrationNumber: employee.socialInsuranceProfile!.registrationNumber.trim(),
-    givenName: employee.socialInsuranceProfile!.givenName!.trim(),
-    parentName: employee.socialInsuranceProfile!.parentName.trim(),
-  }));
+  return insuredEmployees.map(employee => {
+    const profile = employeeIdentityDefaults(employee);
+    return { registrationNumber: profile.registrationNumber.trim(), givenName: profile.givenName!.trim(), parentName: profile.parentName.trim() };
+  });
 }
 
 /** Build the exact three-column employee-registration template used by the insurance system. */

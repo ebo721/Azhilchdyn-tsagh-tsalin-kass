@@ -3892,12 +3892,12 @@ components:
         monthlyExpectedWorkDays: { type: integer, minimum: 0, maximum: 31 }
     EmployeeInput:
       type: object
-      required: [name, role, phone, employeeType, baseSalary, socialInsuranceSalary, payrollTaxExempt, payFrequency, monthlyExpectedWorkDays, joinedAt]
+      required: [socialInsuranceProfile, role, phone, employeeType, baseSalary, socialInsuranceSalary, payrollTaxExempt, payFrequency, monthlyExpectedWorkDays, joinedAt]
       properties:
-        socialInsuranceProfile: { $ref: "#/components/schemas/SocialInsuranceProfile" }
-        name: { type: string, minLength: 1 }
+        socialInsuranceProfile: { $ref: "#/components/schemas/EmployeeIdentityProfileInput" }
+        name: { type: string, minLength: 1, deprecated: true, description: "Legacy display label. New employees use the canonical givenName; existing labels are preserved." }
         role: { type: string, minLength: 1 }
-        phone: { type: string }
+        phone: { type: string, minLength: 8, maxLength: 8, pattern: '^[0-9]{8}$' }
         bankAccountNumber: { type: string, maxLength: 34, pattern: '^(|[0-9]{6,34}|MN[0-9]{18})$' }
         employeeType: { type: string, enum: [shift, office] }
         salaryType: { type: string, enum: [daily, monthly] }
@@ -3911,10 +3911,11 @@ components:
     EmployeeUpdate:
       type: object
       properties:
-        socialInsuranceProfile: { $ref: "#/components/schemas/SocialInsuranceProfile" }
+        socialInsuranceProfile: { $ref: "#/components/schemas/EmployeeIdentityProfileInput" }
+        identityReviewed: { type: boolean, description: "Explicit acknowledgement when the canonical given name conflicts with the preserved legacy display label." }
         name: { type: string, minLength: 1 }
         role: { type: string, minLength: 1 }
-        phone: { type: string }
+        phone: { type: string, minLength: 8, maxLength: 8, pattern: '^[0-9]{8}$' }
         bankAccountNumber: { type: string, maxLength: 34, pattern: '^(|[0-9]{6,34}|MN[0-9]{18})$' }
         employeeType: { type: string, enum: [shift, office] }
         salaryType: { type: string, enum: [daily, monthly] }
@@ -3928,6 +3929,15 @@ components:
         joinedAt: { type: string, format: date }
         inactiveAt: { type: [string, "null"] }
         salaryEffectiveDate: { type: string, format: date }
+    EmployeeIdentityProfileInput:
+      allOf:
+        - { $ref: "#/components/schemas/SocialInsuranceProfile" }
+        - type: object
+          required: [givenName, clanName, registrationNumber]
+          properties:
+            givenName: { type: string, minLength: 1, maxLength: 100, pattern: '\S' }
+            clanName: { type: string, minLength: 1, maxLength: 100, pattern: '\S' }
+            registrationNumber: { type: string, pattern: '^[А-ЯӨҮЁ]{2}[0-9]{8}$' }
     AttendanceClosure:
       type: object
       required: [month, periodStart, periodEnd, closedAt]
