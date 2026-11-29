@@ -1,5 +1,6 @@
 import { Router, raw, type IRouter, type Response, type NextFunction } from "express";
 import { ListBankAdvanceTargetsParams, ListBankAdvanceTargetsResponse, ListBankPayrollTargetsParams, ListBankPayrollTargetsResponse, LinkBankPayrollParams, LinkBankPayrollBody, LinkBankPayrollResponse } from "@workspace/api-zod";
+import { allocateBankPaymentFifo, matchesPayableFifoSettlements } from "@workspace/api-zod/bank-payable-fifo";
 import { listBankPayrollTargets, linkBankPayroll } from "../lib/bank-payroll.js";
 import { PayrollSnapshotMissingError } from "../lib/payroll-attendance-snapshot.js";
 import { PayrollBalancesNotReadyError } from "../lib/payroll-balance-store.js";
@@ -62,7 +63,7 @@ import {
   UpdateBankTransactionAccountParams,
   UpdateBankTransactionAccountResponse,
 } from "@workspace/api-zod";
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { bankInternalTransfersTable, bankAccountsTable, bankTransactionsTable, cashClosuresTable, cashTransactionsTable, chartOfAccountsTable, db, deletionRequestsTable, employeesTable, inventorySuppliersTable, journalEntriesTable, journalLinesTable, operatingExpensesTable, payablesTable, receivablesTable } from "@workspace/db";
 import { getStaffSession } from "../lib/hr-session.js";
 import { syncOperatingExpenseForBankCash } from "../lib/operating-expense-sync.js";
@@ -606,6 +607,44 @@ router.post("/bank-transactions/:id/post-journal", async (req, res, next) => {
         }
         return { id: bank.id, journalEntryId: bank.journalEntryId };
       }
+      if (bank.type === "expense" && settlements?.some(item => item.payableId !== undefined)) {
+        const selectedPayableIds = settlements.flatMap(item => item.payableId === undefined ? [] : [item.payableId]);
+        const selectedPayables = await tx.select({
+          id: payablesTable.id,
+          partyType: payablesTable.partyType,
+          partyId: payablesTable.partyId,
+        }).from(payablesTable).where(inArray(payablesTable.id, selectedPayableIds));
+        const employeeSeed = selectedPayables.find(payable => payable.partyType === "employee");
+        if (employeeSeed) {
+          if (selectedPayables.length !== selectedPayableIds.length || selectedPayables.some(payable =>
+            payable.partyType !== "employee" || payable.partyId !== employeeSeed.partyId)) {
+            return "payable-fifo-conflict" as const;
+          }
+          const openPayables = await tx.select({
+            id: payablesTable.id,
+            date: journalEntriesTable.date,
+            remainingBalance: payablesTable.remainingBalance,
+          }).from(payablesTable)
+            .innerJoin(journalEntriesTable, eq(journalEntriesTable.id, payablesTable.journalEntryId))
+            .where(and(
+              eq(payablesTable.partyType, "employee"),
+              eq(payablesTable.partyId, employeeSeed.partyId),
+              eq(payablesTable.status, "open"),
+            ))
+            .orderBy(asc(payablesTable.id))
+            .for("update");
+          const expected = allocateBankPaymentFifo(openPayables.map(payable => ({
+            id: payable.id,
+            date: payable.date,
+            remainingBalance: Number(payable.remainingBalance),
+          })), Number(bank.amount), bank.transactionAt.toISOString().slice(0, 10));
+          const actual = settlements.flatMap(item => item.payableId === undefined
+            ? [] : [{ payableId: item.payableId, amount: item.amount }]);
+          if (expected.unallocatedAmount !== 0 || !matchesPayableFifoSettlements(actual, expected.settlements)) {
+            return "payable-fifo-conflict" as const;
+          }
+        }
+      }
       if (bank.cashTransactionId !== null || bank.transferredAt !== null || bank.unclearAt !== null) {
         return "resolved" as const;
       }
@@ -696,6 +735,10 @@ router.post("/bank-transactions/:id/post-journal", async (req, res, next) => {
     }
     if (result === "balance-conflict") {
       res.status(409).json({ error: "Гүйлгээ өөр журнал, авлага/өглөг эсвэл төлөлтөд бүртгэгдсэн байна" });
+      return;
+    }
+    if (result === "payable-fifo-conflict") {
+      res.status(409).json({ error: "Сонгосон ажилтны хамгийн хуучин өглөгүүдийн үлдэгдлийг шинэчилж дахин оролдоно уу. Банкны дүн нийт үлдэгдлээс их байж болохгүй." });
       return;
     }
     if (result === "invalid_account") {
