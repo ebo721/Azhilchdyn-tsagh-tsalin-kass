@@ -73,7 +73,7 @@ function Router() {
   if (session.isLoading) return <div className="grid min-h-[100dvh] place-items-center"><LoadingBlock className="size-12" /></div>;
   if (!role) return <HrLogin />;
   const signOut = () => logout.mutate(undefined, { onSuccess: () => { queryClient.clear(); navigate('/'); } });
-  if (!visible.length) return <AppShell role={role} menuPaths={menuPaths} onLogout={signOut}>
+  if (!visible.length) return <AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}>
     <div className="rounded-2xl border border-border bg-card p-6" data-testid="no-accessible-menus">
       <h1 className="text-lg font-bold">Танд нээсэн цэс байхгүй байна</h1>
       <p className="mt-2 text-sm text-muted-foreground">Админд хандаж шаардлагатай цэсээ нээлгэнэ үү. Системээс гарах боломжтой.</p>
@@ -81,14 +81,14 @@ function Router() {
   </AppShell>;
   if (currentMenu && !pageAllowed) return <LoadingBlock className="h-32" />;
   if (location === '/ar-ap' && (role === 'admin' || role === 'accountant' || role === 'viewer')) {
-    return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} onLogout={signOut}><ArAp canCreate={role !== 'viewer'} /></AppShell></ErrorBoundary>;
+    return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}><ArAp canCreate={role !== 'viewer'} /></AppShell></ErrorBoundary>;
   }
   if (location === '/journal/new' && (role === 'admin' || role === 'accountant')) {
     const account = new URLSearchParams(search).get('account');
     const initialAccountCode = account === '1200' || account === '2000' ? account : undefined;
-    return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} onLogout={signOut}><JournalNew initialAccountCode={initialAccountCode} onClose={() => navigate('/journal')} /></AppShell></ErrorBoundary>;
+    return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}><JournalNew initialAccountCode={initialAccountCode} onClose={() => navigate('/journal')} /></AppShell></ErrorBoundary>;
   }
-  return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} onLogout={signOut}>
+  return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}>
     <Switch>
       <Route path="/" component={Dashboard} />
       <Route path="/employees" component={Employees} />

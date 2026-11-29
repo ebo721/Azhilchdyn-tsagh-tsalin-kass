@@ -21,7 +21,7 @@ for (const width of [402, 1440]) {
       await page.getByTestId("button-toggle-nav-inventory").click();
       await expect(page.getByTestId("nav-inventory-children")).toHaveCount(0);
       await page.getByTestId("button-toggle-nav-inventory").click();
-      await expect(page.getByTestId("nav-inventory-children").getByRole("link")).toHaveCount(5);
+      await expect(page.getByTestId("nav-inventory-children").getByRole("link")).toHaveCount(6);
     }
   });
 
