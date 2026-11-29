@@ -35,4 +35,33 @@ uri = "file://generated-artifacts/bank-duplicate-cleanup-result.html"
 type = "html"
 title = "Давхардал цэвэрлэсэн эцсийн тайлан"
 description = "99 буруу импорт устсан, 2 журнал зөв банкны мөрт холбогдсон, бүх санхүүгийн холбоос хадгалагдсаныг дахин шалгасан үр дүн."
+logical_id = "96378fab-961e-449b-ac22-2a9c61be3b06"
 content_type = "text/html"
+
+[[outputs]]
+id = "RsVrF3k4MnWKcAykECiAR"
+uri = "file://generated-artifacts/financial-repair-proposal.csv"
+type = "table"
+title = "Банк–касс–журнал: ID бүрийн засварын санал"
+description = "113 холбоос нөхөх, 2 хуучин холбоос цэвэрлэх, 1 давхар журналын буцаалтын санал, 8 тусад нь шалгах тохиолдол. Production-д өөрчлөлт хийгээгүй."
+logical_id = "21852ac8-14bf-4381-a12a-dfea8025185e"
+content_hash = "sha256:f5d119d4858bdeb70a4e4766ed6fedecdcd8b312d1e4e2f958adfd7b2c7c8d17"
+size = 50819
+mtime_ms = 1795956535539
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:77f87a0b-bb9f-4789-b0be-b97d1f1a7945/21852ac8-14bf-4381-a12a-dfea8025185e/86e0081a-488d-4265-a875-6f1beae27dc0"
+storage_version_token = "1795956664444694"
+content_type = "text/csv"
+
+[[outputs]]
+id = "_JDgLs2i1wzKv673LpeNW"
+uri = "file://generated-artifacts/financial-repair-final-plan.json"
+type = "unspecified"
+title = "Засварын баталгаажуулах manifest"
+description = "Хуучин/шинэ утга, нотолгооны hash, санхүүгийн нөлөө болон тусад нь шийдэх бичлэгүүд. Шууд гүйцэтгэх зөвшөөрөл биш."
+logical_id = "a97ab94f-4aa7-4026-b099-1e0af29574ff"
+content_hash = "sha256:2a9c32f0444c58d4d3244f3a876f9af21172ebba4fa516e942e0dd0157aa095a"
+size = 100480
+mtime_ms = 1795956436599
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:77f87a0b-bb9f-4789-b0be-b97d1f1a7945/a97ab94f-4aa7-4026-b099-1e0af29574ff/853832f9-dfea-4c05-bc8c-39828eec2992"
+storage_version_token = "1795956665811134"
+content_type = "application/octet-stream"
