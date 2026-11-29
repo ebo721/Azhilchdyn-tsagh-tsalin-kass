@@ -79,6 +79,15 @@ describe("social insurance upload workbook", () => {
     await assert.rejects(buildInsuranceWorkbook([line], [{ ...employee, name: "Д.Бат",
       socialInsuranceProfile: { ...employee.socialInsuranceProfile!, givenName: "" } }]), /Нэр/);
   });
+  it("allows an empty clan name and keeps its report cell blank", async () => {
+    const data = await buildInsuranceWorkbook([line], [{ ...employee, socialInsuranceProfile: {
+      ...employee.socialInsuranceProfile!, clanName: "",
+    } }]);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(data as never);
+    assert.equal(workbook.worksheets[0].getCell("B2").value, "");
+    assert.equal(workbook.worksheets[0].getCell("C2").value, "Example");
+  });
   it("reports empty periods and missing employee records clearly", async () => {
     await assert.rejects(buildInsuranceWorkbook([], []), InsuranceReportValidationError);
     await assert.rejects(buildInsuranceWorkbook([line], []), /бүртгэл олдсонгүй/);

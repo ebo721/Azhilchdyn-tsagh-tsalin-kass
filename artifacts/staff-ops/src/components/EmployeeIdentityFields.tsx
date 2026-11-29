@@ -64,7 +64,7 @@ export function EmployeeIdentityFields({ legacyLabel, missingGivenName, needsRev
       </div>}
       {missingGivenName && <p role="status" className="rounded-lg border border-accent/60 bg-accent/15 px-3 py-2 text-[11px] font-medium" data-testid="message-employee-missing-given-name">Албан ёсны нэр бүртгэгдээгүй байна. Иргэний үнэмлэхийн дагуу «Нэр» талбарыг бөглөнө үү.</p>}
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-        <Field path="socialInsuranceProfile.clanName" label="Ургийн овог" required testId="input-employee-insurance-clanName" maxLength={100} autoComplete="off" />
+        <Field path="socialInsuranceProfile.clanName" label="Ургийн овог" optionalNote="заавал биш" testId="input-employee-insurance-clanName" maxLength={100} autoComplete="off" />
         <Field path="socialInsuranceProfile.parentName" label="Эцэг/эхийн нэр" optionalNote="заавал биш" testId="input-employee-insurance-parentName" maxLength={100} autoComplete="off" />
         <Field path="socialInsuranceProfile.givenName" label="Нэр" required testId="input-employee-name" maxLength={100} autoComplete="off" />
         <Field path="socialInsuranceProfile.registrationNumber" label="Регистрийн дугаар" required testId="input-employee-insurance-registrationNumber" maxLength={12} placeholder="УБ12345678" hint="2 кирилл үсэг, 8 цифр" mono />

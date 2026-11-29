@@ -5,21 +5,26 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { SocialInsuranceProfile } from './socialInsuranceProfile';
 
-export type EmployeeIdentityProfileInput = SocialInsuranceProfile & {
+export interface EmployeeIdentityProfileInput {
   /**
      * @minLength 1
      * @maxLength 100
      * @pattern \S
      */
   givenName: string;
-  /**
-     * @minLength 1
-     * @maxLength 100
-     * @pattern \S
-     */
-  clanName: string;
   /** @pattern ^[А-ЯӨҮЁ]{2}[0-9]{8}$ */
   registrationNumber: string;
-};
+  /** @maxLength 100 */
+  clanName?: string;
+  /** @maxLength 100 */
+  parentName: string;
+  /** @maxLength 20 */
+  insuranceTypeCode: string;
+  /** @maxLength 30 */
+  occupationCode: string;
+  /** @maxLength 100 */
+  citizenship: string;
+  /** @maxLength 200 */
+  email: string;
+}

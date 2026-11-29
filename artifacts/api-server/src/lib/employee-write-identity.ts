@@ -4,7 +4,8 @@ import {
   type SocialInsuranceProfile,
 } from "@workspace/api-zod";
 
-type IdentityInput = { name?: string; phone?: string; socialInsuranceProfile?: SocialInsuranceProfile; identityReviewed?: boolean };
+type IdentityProfileInput = Omit<SocialInsuranceProfile, "clanName"> & { clanName?: string };
+type IdentityInput = { name?: string; phone?: string; socialInsuranceProfile?: IdentityProfileInput; identityReviewed?: boolean };
 type ExistingIdentity = { name: string; phone: string; socialInsuranceProfile: SocialInsuranceProfile | null };
 
 export class EmployeeIdentityError extends Error {
@@ -16,7 +17,7 @@ export class EmployeeIdentityError extends Error {
 /** The existing name is a compatibility display label, never a second editable official name. */
 export function employeeIdentityWrite(input: IdentityInput, current?: ExistingIdentity) {
   const profile = input.socialInsuranceProfile
-    ? normalizeEmployeeIdentityProfile(input.socialInsuranceProfile)
+    ? normalizeEmployeeIdentityProfile({ ...input.socialInsuranceProfile, clanName: input.socialInsuranceProfile.clanName ?? "" })
     : current?.socialInsuranceProfile;
   const phone = normalizeEmployeePhone(input.phone ?? current?.phone ?? "");
   const fields = employeeIdentityErrors(profile, phone);

@@ -29,7 +29,7 @@ export async function buildInsuranceWorkbook(lines: InsuredPayrollLine[], employ
     if (employee.status !== "active") continue;
     const profile = employeeIdentityDefaults(employee);
     const missing = [
-      ["registrationNumber", "Регистр"], ["clanName", "Ургийн овог"],
+      ["registrationNumber", "Регистр"],
       ["parentName", "Эцэг/эхийн нэр"], ["insuranceTypeCode", "Даатгуулагчийн төрөл"],
       ["occupationCode", "Ажил мэргэжлийн код"], ["citizenship", "Иргэншил"],
     ].filter(([key]) => !profile?.[key as keyof NonNullable<typeof profile>]?.trim()).map(([, label]) => label);

@@ -18,8 +18,8 @@ test("new identity has a single canonical given name and derives its display lab
   assert.notEqual(result.socialInsuranceProfile.clanName, result.socialInsuranceProfile.parentName);
 });
 
-test("required identity and phone constraints are in both API request contracts", () => {
-  for (const key of ["clanName", "givenName", "registrationNumber"] as const) {
+test("given name and registration are required in the profile; clan name is optional", () => {
+  for (const key of ["givenName", "registrationNumber"] as const) {
     for (const value of ["", "   "]) {
       const bad = { ...input, socialInsuranceProfile: { ...profile, [key]: value } };
       assert.equal(CreateEmployeeBody.safeParse(bad).success, false);
@@ -27,6 +27,9 @@ test("required identity and phone constraints are in both API request contracts"
     }
   }
   assert.equal(CreateEmployeeBody.safeParse({ ...input, socialInsuranceProfile: undefined }).success, false);
+  const { clanName: _clanName, ...withoutClan } = profile;
+  assert.equal(CreateEmployeeBody.safeParse({ ...input, socialInsuranceProfile: withoutClan }).success, true);
+  assert.equal(UpdateEmployeeBody.safeParse({ socialInsuranceProfile: withoutClan }).success, true);
   for (const phone of ["", "123", "1234567x", "123456789"]) {
     assert.equal(CreateEmployeeBody.safeParse({ ...input, phone }).success, false);
     assert.equal(UpdateEmployeeBody.safeParse({ phone }).success, false);
@@ -57,7 +60,7 @@ test("conflicting names require an explicit acknowledgement and cannot rewrite a
 
 test("a partial employee save cannot leave a legacy record with missing required identity", () => {
   assert.throws(() => employeeIdentityWrite({ phone: "99112233" },
-    { name: "Д.Бат", phone: "", socialInsuranceProfile: null }), /Ургийн овог/);
+    { name: "Д.Бат", phone: "", socialInsuranceProfile: null }), /Нэр/);
 });
 
 test("normalizing a migration-marked profile strips private metadata without treating it as text", () => {

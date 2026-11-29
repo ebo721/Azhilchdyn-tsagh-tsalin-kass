@@ -26,17 +26,16 @@ async function mockEmployees(page: Page, employees = [structuredClone(fixture)],
   return writes;
 }
 
-test("new employee has one identity editor and requires all four fields inline", async ({ page }) => {
+test("new employee requires name, registration and phone while clan name is optional", async ({ page }) => {
   const writes = await mockEmployees(page);
   await page.goto("/employees");
   await page.getByTestId("button-add-employee").click();
   await page.getByTestId("button-save-employee").click();
-  for (const id of ["input-employee-name", "input-employee-insurance-clanName", "input-employee-insurance-registrationNumber", "input-employee-phone"]) {
+  for (const id of ["input-employee-name", "input-employee-insurance-registrationNumber", "input-employee-phone"]) {
     await expect(page.getByTestId(`error-${id}`)).toBeVisible();
   }
   await expect(page.getByTestId("input-employee-insurance-givenName")).toHaveCount(0);
   await page.getByTestId("input-employee-name").fill("Бат");
-  await page.getByTestId("input-employee-insurance-clanName").fill("Боржигон");
   await page.getByTestId("input-employee-insurance-parentName").fill("Дорж");
   await page.getByTestId("input-employee-insurance-registrationNumber").fill("уб00123456");
   await page.getByTestId("input-employee-phone").fill("00123456");
@@ -47,9 +46,9 @@ test("new employee has one identity editor and requires all four fields inline",
   await expect(page.getByTestId("form-employee")).toHaveCount(0);
   expect(writes).toHaveLength(1);
   expect(writes[0].name).toBeUndefined();
-  expect(writes[0].socialInsuranceProfile).toMatchObject({ givenName: "Бат", clanName: "Боржигон", parentName: "Дорж", registrationNumber: "УБ00123456" });
+  expect(writes[0].socialInsuranceProfile).toMatchObject({ givenName: "Бат", clanName: "", parentName: "Дорж", registrationNumber: "УБ00123456" });
   expect(writes[0].phone).toBe("00123456");
-  await expect(page.getByTestId("row-employee-903")).toContainText("Боржигон");
+  await expect(page.getByTestId("row-employee-903")).toContainText("Бат");
 });
 
 test("editing a conflicting official name requires confirmation and preserves the legacy label after reopen", async ({ page }) => {

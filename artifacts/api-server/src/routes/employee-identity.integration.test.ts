@@ -36,10 +36,14 @@ test("employee create/edit HTTP boundary enforces canonical identity without rew
     const input = { role: "Ажилтан", phone: "00123456", socialInsuranceProfile: profile, employeeType: "office",
       baseSalary: 2000000, socialInsuranceSalary: 1000000, payrollTaxExempt: false, payFrequency: "twice",
       monthlyExpectedWorkDays: 0, joinedAt: "2026-01-01" };
-    for (const key of ["givenName", "clanName", "registrationNumber"]) {
+    for (const key of ["givenName", "registrationNumber"]) {
       const response = await request("", "POST", { ...input, socialInsuranceProfile: { ...profile, [key]: "" } });
       assert.equal(response.status, 400);
     }
+    const { clanName: _clanName, ...withoutClan } = profile;
+    const noClan = await request("", "POST", { ...input, socialInsuranceProfile: { ...withoutClan, registrationNumber: "УБ00123457" } });
+    assert.equal(noClan.status, 201, await noClan.clone().text());
+    assert.equal(((await noClan.json() as { socialInsuranceProfile: { clanName?: string } }).socialInsuranceProfile.clanName ?? ""), "");
     assert.equal((await request("", "POST", { ...input, phone: "" })).status, 400);
     assert.equal((await request("", "POST", { ...input, socialInsuranceProfile: undefined })).status, 400);
     const created = await request("", "POST", { ...input, name: "Old caller's label" });

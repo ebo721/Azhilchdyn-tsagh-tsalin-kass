@@ -28,7 +28,7 @@ export function employeeIdentityNeedsReview(displayName: string, profile: Social
     (compareName(parts[0]).length === 1 && parent.startsWith(compareName(parts[0]))));
 }
 
-export function normalizeEmployeeIdentityProfile(profile: SocialInsuranceProfile): SocialInsuranceProfile {
+export function normalizeEmployeeIdentityProfile(profile: Omit<SocialInsuranceProfile, "clanName"> & { clanName?: string }): SocialInsuranceProfile {
   const result = { ...emptyEmployeeIdentityProfile };
   // Read only the public fields; a data migration may carry private rollback metadata.
   for (const key of Object.keys(result) as Array<keyof SocialInsuranceProfile>) result[key] = (profile[key] ?? "").trim();
@@ -38,7 +38,6 @@ export function normalizeEmployeeIdentityProfile(profile: SocialInsuranceProfile
 
 export function employeeIdentityErrors(profile: SocialInsuranceProfile | null | undefined, phone: string) {
   const errors: Record<string, string> = {};
-  if (!profile?.clanName?.trim()) errors["socialInsuranceProfile.clanName"] = "Ургийн овог оруулна уу.";
   if (!profile?.givenName?.trim()) errors["socialInsuranceProfile.givenName"] = "Нэр оруулна уу.";
   if (!/^[А-ЯӨҮЁ]{2}[0-9]{8}$/u.test(profile?.registrationNumber ?? "")) {
     errors["socialInsuranceProfile.registrationNumber"] = "Регистр 2 кирилл үсэг, 8 цифр байх ёстой.";

@@ -3930,14 +3930,17 @@ components:
         inactiveAt: { type: [string, "null"] }
         salaryEffectiveDate: { type: string, format: date }
     EmployeeIdentityProfileInput:
-      allOf:
-        - { $ref: "#/components/schemas/SocialInsuranceProfile" }
-        - type: object
-          required: [givenName, clanName, registrationNumber]
-          properties:
-            givenName: { type: string, minLength: 1, maxLength: 100, pattern: '\S' }
-            clanName: { type: string, minLength: 1, maxLength: 100, pattern: '\S' }
-            registrationNumber: { type: string, pattern: '^[А-ЯӨҮЁ]{2}[0-9]{8}$' }
+      type: object
+      required: [givenName, registrationNumber, parentName, insuranceTypeCode, occupationCode, citizenship, email]
+      properties:
+        givenName: { type: string, minLength: 1, maxLength: 100, pattern: '\S' }
+        registrationNumber: { type: string, pattern: '^[А-ЯӨҮЁ]{2}[0-9]{8}$' }
+        clanName: { type: string, maxLength: 100 }
+        parentName: { type: string, maxLength: 100 }
+        insuranceTypeCode: { type: string, maxLength: 20 }
+        occupationCode: { type: string, maxLength: 30 }
+        citizenship: { type: string, maxLength: 100 }
+        email: { type: string, maxLength: 200 }
     AttendanceClosure:
       type: object
       required: [month, periodStart, periodEnd, closedAt]

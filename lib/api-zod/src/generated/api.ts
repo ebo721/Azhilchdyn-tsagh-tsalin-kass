@@ -461,31 +461,23 @@ export const ListEmployeesResponse = zod.array(ListEmployeesResponseItem)
 /**
  * @summary Create an employee
  */
-export const createEmployeeBodySocialInsuranceProfileOneGivenNameMax = 100;
-
-export const createEmployeeBodySocialInsuranceProfileOneRegistrationNumberMax = 30;
-
-export const createEmployeeBodySocialInsuranceProfileOneClanNameMax = 100;
-
-export const createEmployeeBodySocialInsuranceProfileOneParentNameMax = 100;
-
-export const createEmployeeBodySocialInsuranceProfileOneInsuranceTypeCodeMax = 20;
-
-export const createEmployeeBodySocialInsuranceProfileOneOccupationCodeMax = 30;
-
-export const createEmployeeBodySocialInsuranceProfileOneCitizenshipMax = 100;
-
-export const createEmployeeBodySocialInsuranceProfileOneEmailMax = 200;
-
-export const createEmployeeBodySocialInsuranceProfileTwoGivenNameMax = 100;
+export const createEmployeeBodySocialInsuranceProfileGivenNameMax = 100;
 
 
-export const createEmployeeBodySocialInsuranceProfileTwoGivenNameRegExp = new RegExp('\\S');
-export const createEmployeeBodySocialInsuranceProfileTwoClanNameMax = 100;
+export const createEmployeeBodySocialInsuranceProfileGivenNameRegExp = new RegExp('\\S');
+export const createEmployeeBodySocialInsuranceProfileRegistrationNumberRegExp = new RegExp('^[А-ЯӨҮЁ]{2}[0-9]{8}$');
+export const createEmployeeBodySocialInsuranceProfileClanNameMax = 100;
 
+export const createEmployeeBodySocialInsuranceProfileParentNameMax = 100;
 
-export const createEmployeeBodySocialInsuranceProfileTwoClanNameRegExp = new RegExp('\\S');
-export const createEmployeeBodySocialInsuranceProfileTwoRegistrationNumberRegExp = new RegExp('^[А-ЯӨҮЁ]{2}[0-9]{8}$');
+export const createEmployeeBodySocialInsuranceProfileInsuranceTypeCodeMax = 20;
+
+export const createEmployeeBodySocialInsuranceProfileOccupationCodeMax = 30;
+
+export const createEmployeeBodySocialInsuranceProfileCitizenshipMax = 100;
+
+export const createEmployeeBodySocialInsuranceProfileEmailMax = 200;
+
 
 
 export const createEmployeeBodyPhoneMin = 8;
@@ -508,19 +500,15 @@ export const createEmployeeBodyMonthlyExpectedWorkDaysMax = 31;
 
 export const CreateEmployeeBody = zod.object({
   "socialInsuranceProfile": zod.object({
-  "givenName": zod.string().max(createEmployeeBodySocialInsuranceProfileOneGivenNameMax),
-  "registrationNumber": zod.string().max(createEmployeeBodySocialInsuranceProfileOneRegistrationNumberMax),
-  "clanName": zod.string().max(createEmployeeBodySocialInsuranceProfileOneClanNameMax),
-  "parentName": zod.string().max(createEmployeeBodySocialInsuranceProfileOneParentNameMax),
-  "insuranceTypeCode": zod.string().max(createEmployeeBodySocialInsuranceProfileOneInsuranceTypeCodeMax),
-  "occupationCode": zod.string().max(createEmployeeBodySocialInsuranceProfileOneOccupationCodeMax),
-  "citizenship": zod.string().max(createEmployeeBodySocialInsuranceProfileOneCitizenshipMax),
-  "email": zod.string().max(createEmployeeBodySocialInsuranceProfileOneEmailMax)
-}).and(zod.object({
-  "givenName": zod.string().min(1).max(createEmployeeBodySocialInsuranceProfileTwoGivenNameMax).regex(createEmployeeBodySocialInsuranceProfileTwoGivenNameRegExp),
-  "clanName": zod.string().min(1).max(createEmployeeBodySocialInsuranceProfileTwoClanNameMax).regex(createEmployeeBodySocialInsuranceProfileTwoClanNameRegExp),
-  "registrationNumber": zod.string().regex(createEmployeeBodySocialInsuranceProfileTwoRegistrationNumberRegExp)
-})),
+  "givenName": zod.string().min(1).max(createEmployeeBodySocialInsuranceProfileGivenNameMax).regex(createEmployeeBodySocialInsuranceProfileGivenNameRegExp),
+  "registrationNumber": zod.string().regex(createEmployeeBodySocialInsuranceProfileRegistrationNumberRegExp),
+  "clanName": zod.string().max(createEmployeeBodySocialInsuranceProfileClanNameMax).optional(),
+  "parentName": zod.string().max(createEmployeeBodySocialInsuranceProfileParentNameMax),
+  "insuranceTypeCode": zod.string().max(createEmployeeBodySocialInsuranceProfileInsuranceTypeCodeMax),
+  "occupationCode": zod.string().max(createEmployeeBodySocialInsuranceProfileOccupationCodeMax),
+  "citizenship": zod.string().max(createEmployeeBodySocialInsuranceProfileCitizenshipMax),
+  "email": zod.string().max(createEmployeeBodySocialInsuranceProfileEmailMax)
+}),
   "name": zod.string().min(1).optional().describe('Legacy display label. New employees use the canonical givenName; existing labels are preserved.'),
   "role": zod.string().min(1),
   "phone": zod.string().min(createEmployeeBodyPhoneMin).max(createEmployeeBodyPhoneMax).regex(createEmployeeBodyPhoneRegExp),
@@ -591,31 +579,23 @@ export const UpdateEmployeeParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
-export const updateEmployeeBodySocialInsuranceProfileOneGivenNameMax = 100;
-
-export const updateEmployeeBodySocialInsuranceProfileOneRegistrationNumberMax = 30;
-
-export const updateEmployeeBodySocialInsuranceProfileOneClanNameMax = 100;
-
-export const updateEmployeeBodySocialInsuranceProfileOneParentNameMax = 100;
-
-export const updateEmployeeBodySocialInsuranceProfileOneInsuranceTypeCodeMax = 20;
-
-export const updateEmployeeBodySocialInsuranceProfileOneOccupationCodeMax = 30;
-
-export const updateEmployeeBodySocialInsuranceProfileOneCitizenshipMax = 100;
-
-export const updateEmployeeBodySocialInsuranceProfileOneEmailMax = 200;
-
-export const updateEmployeeBodySocialInsuranceProfileTwoGivenNameMax = 100;
+export const updateEmployeeBodySocialInsuranceProfileGivenNameMax = 100;
 
 
-export const updateEmployeeBodySocialInsuranceProfileTwoGivenNameRegExp = new RegExp('\\S');
-export const updateEmployeeBodySocialInsuranceProfileTwoClanNameMax = 100;
+export const updateEmployeeBodySocialInsuranceProfileGivenNameRegExp = new RegExp('\\S');
+export const updateEmployeeBodySocialInsuranceProfileRegistrationNumberRegExp = new RegExp('^[А-ЯӨҮЁ]{2}[0-9]{8}$');
+export const updateEmployeeBodySocialInsuranceProfileClanNameMax = 100;
 
+export const updateEmployeeBodySocialInsuranceProfileParentNameMax = 100;
 
-export const updateEmployeeBodySocialInsuranceProfileTwoClanNameRegExp = new RegExp('\\S');
-export const updateEmployeeBodySocialInsuranceProfileTwoRegistrationNumberRegExp = new RegExp('^[А-ЯӨҮЁ]{2}[0-9]{8}$');
+export const updateEmployeeBodySocialInsuranceProfileInsuranceTypeCodeMax = 20;
+
+export const updateEmployeeBodySocialInsuranceProfileOccupationCodeMax = 30;
+
+export const updateEmployeeBodySocialInsuranceProfileCitizenshipMax = 100;
+
+export const updateEmployeeBodySocialInsuranceProfileEmailMax = 200;
+
 
 
 export const updateEmployeeBodyPhoneMin = 8;
@@ -638,19 +618,15 @@ export const updateEmployeeBodySocialInsuranceSalaryMin = 0;
 
 export const UpdateEmployeeBody = zod.object({
   "socialInsuranceProfile": zod.object({
-  "givenName": zod.string().max(updateEmployeeBodySocialInsuranceProfileOneGivenNameMax),
-  "registrationNumber": zod.string().max(updateEmployeeBodySocialInsuranceProfileOneRegistrationNumberMax),
-  "clanName": zod.string().max(updateEmployeeBodySocialInsuranceProfileOneClanNameMax),
-  "parentName": zod.string().max(updateEmployeeBodySocialInsuranceProfileOneParentNameMax),
-  "insuranceTypeCode": zod.string().max(updateEmployeeBodySocialInsuranceProfileOneInsuranceTypeCodeMax),
-  "occupationCode": zod.string().max(updateEmployeeBodySocialInsuranceProfileOneOccupationCodeMax),
-  "citizenship": zod.string().max(updateEmployeeBodySocialInsuranceProfileOneCitizenshipMax),
-  "email": zod.string().max(updateEmployeeBodySocialInsuranceProfileOneEmailMax)
-}).and(zod.object({
-  "givenName": zod.string().min(1).max(updateEmployeeBodySocialInsuranceProfileTwoGivenNameMax).regex(updateEmployeeBodySocialInsuranceProfileTwoGivenNameRegExp),
-  "clanName": zod.string().min(1).max(updateEmployeeBodySocialInsuranceProfileTwoClanNameMax).regex(updateEmployeeBodySocialInsuranceProfileTwoClanNameRegExp),
-  "registrationNumber": zod.string().regex(updateEmployeeBodySocialInsuranceProfileTwoRegistrationNumberRegExp)
-})).optional(),
+  "givenName": zod.string().min(1).max(updateEmployeeBodySocialInsuranceProfileGivenNameMax).regex(updateEmployeeBodySocialInsuranceProfileGivenNameRegExp),
+  "registrationNumber": zod.string().regex(updateEmployeeBodySocialInsuranceProfileRegistrationNumberRegExp),
+  "clanName": zod.string().max(updateEmployeeBodySocialInsuranceProfileClanNameMax).optional(),
+  "parentName": zod.string().max(updateEmployeeBodySocialInsuranceProfileParentNameMax),
+  "insuranceTypeCode": zod.string().max(updateEmployeeBodySocialInsuranceProfileInsuranceTypeCodeMax),
+  "occupationCode": zod.string().max(updateEmployeeBodySocialInsuranceProfileOccupationCodeMax),
+  "citizenship": zod.string().max(updateEmployeeBodySocialInsuranceProfileCitizenshipMax),
+  "email": zod.string().max(updateEmployeeBodySocialInsuranceProfileEmailMax)
+}).optional(),
   "identityReviewed": zod.boolean().optional().describe('Explicit acknowledgement when the canonical given name conflicts with the preserved legacy display label.'),
   "name": zod.string().min(1).optional(),
   "role": zod.string().min(1).optional(),
