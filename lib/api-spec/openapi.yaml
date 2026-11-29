@@ -1253,6 +1253,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CashSummary"
+  /cash/bank-payables/backfill:
+    get:
+      operationId: previewBankPayableCashBackfill
+      tags: [cash]
+      summary: Preview missing bank payable cash mirrors, including closed dates, for administrators
+      parameters:
+        - in: query
+          name: month
+          required: false
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+      responses:
+        "200":
+          description: Read-only plan and cash total changes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BankPayableCashBackfillPreview" }
+        "403":
+          description: Administrator required
+    post:
+      operationId: applyBankPayableCashBackfill
+      tags: [cash]
+      summary: Apply the reviewed cash backfill atomically without new journals or debt allocations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankPayableCashBackfillInput"
+      responses:
+        "200":
+          description: Backfill applied
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [createdCount]
+                properties:
+                  createdCount: { type: integer }
+        "403":
+          description: Administrator required
+        "409":
+          description: Plan changed, conflicting links, or closed dates not explicitly confirmed
   /cash/payable-settlements:
     get:
       operationId: listCashPayableSettlements
@@ -4399,6 +4441,39 @@ components:
         createdAt: { type: string }
         editable: { type: boolean }
         transactionKind: { type: string, enum: [manual, payroll, payroll_advance, inventory_purchase, inventory_purchase_group, fixed_asset_purchase, operating_expense, bank_transaction, bank_payable] }
+    BankPayableCashBackfillInput:
+      type: object
+      required: [previewToken, includeClosedDays]
+      properties:
+        previewToken: { type: string, minLength: 64, maxLength: 64 }
+        includeClosedDays: { type: boolean }
+        month: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+    BankPayableCashBackfillPreview:
+      type: object
+      required: [previewToken, readyCount, existingCount, conflictCount, income, expense, closedDates, rows]
+      properties:
+        previewToken: { type: string }
+        readyCount: { type: integer }
+        existingCount: { type: integer }
+        conflictCount: { type: integer }
+        income: { type: number }
+        expense: { type: number }
+        closedDates:
+          type: array
+          items: { type: string }
+        rows:
+          type: array
+          items:
+            type: object
+            required: [bankTransactionId, date, type, amount, status, closed, reason]
+            properties:
+              bankTransactionId: { type: integer }
+              date: { type: string }
+              type: { type: string, enum: [income, expense] }
+              amount: { type: number }
+              status: { type: string, enum: [ready, existing, conflict] }
+              closed: { type: boolean }
+              reason: { type: string }
     CashPayableSettlement:
       type: object
       required: [bankTransaction, journalEntryId, date]

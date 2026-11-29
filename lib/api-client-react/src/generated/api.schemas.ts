@@ -1585,6 +1585,55 @@ export interface CashTransaction {
   transactionKind: CashTransactionTransactionKind;
 }
 
+export interface BankPayableCashBackfillInput {
+  /**
+     * @minLength 64
+     * @maxLength 64
+     */
+  previewToken: string;
+  includeClosedDays: boolean;
+  /** @pattern ^\d{4}-(0[1-9]|1[0-2])$ */
+  month?: string;
+}
+
+export type BankPayableCashBackfillPreviewRowsItemType = typeof BankPayableCashBackfillPreviewRowsItemType[keyof typeof BankPayableCashBackfillPreviewRowsItemType];
+
+
+export const BankPayableCashBackfillPreviewRowsItemType = {
+  income: 'income',
+  expense: 'expense',
+} as const;
+
+export type BankPayableCashBackfillPreviewRowsItemStatus = typeof BankPayableCashBackfillPreviewRowsItemStatus[keyof typeof BankPayableCashBackfillPreviewRowsItemStatus];
+
+
+export const BankPayableCashBackfillPreviewRowsItemStatus = {
+  ready: 'ready',
+  existing: 'existing',
+  conflict: 'conflict',
+} as const;
+
+export type BankPayableCashBackfillPreviewRowsItem = {
+  bankTransactionId: number;
+  date: string;
+  type: BankPayableCashBackfillPreviewRowsItemType;
+  amount: number;
+  status: BankPayableCashBackfillPreviewRowsItemStatus;
+  closed: boolean;
+  reason: string;
+};
+
+export interface BankPayableCashBackfillPreview {
+  previewToken: string;
+  readyCount: number;
+  existingCount: number;
+  conflictCount: number;
+  income: number;
+  expense: number;
+  closedDates: string[];
+  rows: BankPayableCashBackfillPreviewRowsItem[];
+}
+
 export type BankTransactionType = typeof BankTransactionType[keyof typeof BankTransactionType];
 
 
@@ -3293,6 +3342,17 @@ export type GetHourBalanceParams = {
  * @pattern ^\d{4}-(0[1-9]|1[0-2])$
  */
 month?: string;
+};
+
+export type PreviewBankPayableCashBackfillParams = {
+/**
+ * @pattern ^\d{4}-(0[1-9]|1[0-2])$
+ */
+month?: string;
+};
+
+export type ApplyBankPayableCashBackfill200 = {
+  createdCount: number;
 };
 
 export type ListCashPayableSettlementsParams = {

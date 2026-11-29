@@ -88,7 +88,11 @@ describe("bank-sourced new receivables and payables", () => {
   after(async () => {
     const entries = await db.select({ id: journalEntriesTable.id }).from(journalEntriesTable).where(inArray(journalEntriesTable.createdBy, users));
     const ids = entries.map(e => e.id);
-    if (banks.length) await db.delete(bankTransactionsTable).where(inArray(bankTransactionsTable.id, banks));
+    if (banks.length) {
+      await db.update(bankTransactionsTable).set({ cashTransactionId: null }).where(inArray(bankTransactionsTable.id, banks));
+      await db.delete(cashTransactionsTable).where(inArray(cashTransactionsTable.bankTransactionId, banks));
+      await db.delete(bankTransactionsTable).where(inArray(bankTransactionsTable.id, banks));
+    }
     if (ids.length) {
       await db.delete(receivableAllocationsTable).where(inArray(receivableAllocationsTable.settlementJournalEntryId, ids));
       await db.delete(payableAllocationsTable).where(inArray(payableAllocationsTable.settlementJournalEntryId, ids));
@@ -177,8 +181,13 @@ describe("bank-sourced new receivables and payables", () => {
       }
       const [saved] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bank.id));
       assert.equal(saved.journalEntryId, entry.id);
-      assert.equal(saved.cashTransactionId, null);
-      assert.equal(saved.transferredAt, null);
+      if (type === "income") {
+        assert.notEqual(saved.cashTransactionId, null);
+        assert.notEqual(saved.transferredAt, null);
+      } else {
+        assert.equal(saved.cashTransactionId, null);
+        assert.equal(saved.transferredAt, null);
+      }
     }
   });
 
@@ -293,7 +302,7 @@ describe("bank-sourced new receivables and payables", () => {
     assert.equal(saved.journalEntryId, journalEntryId);
   });
 
-  it("settles employee/supplier receivables and payables partially using authoritative bank values, without expenses or cash mirrors", async () => {
+  it("settles debts using bank values, mirroring payable payments once without expenses", async () => {
     for (const type of ["income", "expense"] as const) for (const partyType of ["employee", "supplier"] as const) {
       const debt = await newDebt(type, partyType);
       const bank = await newBank(type, { amount: 40.25 });
@@ -317,10 +326,15 @@ describe("bank-sourced new receivables and payables", () => {
       assert.deepEqual(debtLine.allocation, debt.data.allocation);
       const [saved] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bank.id));
       assert.equal(saved.journalEntryId, journalEntryId);
-      assert.equal(saved.cashTransactionId, null);
-      assert.equal(saved.transferredAt, null);
+      if (type === "expense") {
+        assert.notEqual(saved.cashTransactionId, null);
+        assert.notEqual(saved.transferredAt, null);
+      } else {
+        assert.equal(saved.cashTransactionId, null);
+        assert.equal(saved.transferredAt, null);
+      }
       assert.equal((await db.select().from(operatingExpensesTable).where(eq(operatingExpensesTable.bankTransactionId, bank.id))).length, 0);
-      assert.equal((await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bank.id))).length, 0);
+      assert.equal((await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bank.id))).length, type === "expense" ? 1 : 0);
     }
   });
 

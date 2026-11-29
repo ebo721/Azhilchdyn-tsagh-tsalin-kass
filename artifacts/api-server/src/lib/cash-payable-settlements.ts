@@ -7,11 +7,11 @@ import { notInternalTransfer } from "./bank-internal-transfer.js";
 import { bankTransactionResponse } from "./bank-transaction-response.js";
 
 /** A read-only projection, not a second payment, cash posting, or journal. */
-export async function loadCashPayableSettlements(month: string) {
-  const from = new Date(`${month}-01T00:00:00Z`);
-  const until = new Date(from);
-  until.setUTCMonth(until.getUTCMonth() + 1);
-  const rows = await db.select({
+export async function loadBankPayableCashRows(executor: Pick<typeof db, "select"> = db, options: { month?: string; includeMirrored?: boolean } = {}) {
+  const from = options.month ? new Date(`${options.month}-01T00:00:00Z`) : undefined;
+  const until = from ? new Date(from) : undefined;
+  if (until) until.setUTCMonth(until.getUTCMonth() + 1);
+  return executor.select({
     bank: bankTransactionsTable,
     journalEntryId: journalEntriesTable.id,
     date: journalEntriesTable.date,
@@ -27,11 +27,11 @@ export async function loadCashPayableSettlements(month: string) {
     ))
     .leftJoin(chartOfAccountsTable, eq(chartOfAccountsTable.id, bankTransactionsTable.accountId))
     .where(and(
-      gte(bankTransactionsTable.transactionAt, from),
-      lt(bankTransactionsTable.transactionAt, until),
+      from ? gte(bankTransactionsTable.transactionAt, from) : undefined,
+      until ? lt(bankTransactionsTable.transactionAt, until) : undefined,
       isNull(bankTransactionsTable.unclearAt),
-      isNull(bankTransactionsTable.cashTransactionId),
-      isNull(bankTransactionsTable.transferredAt),
+      options.includeMirrored ? undefined : isNull(bankTransactionsTable.cashTransactionId),
+      options.includeMirrored ? undefined : isNull(bankTransactionsTable.transferredAt),
       notInternalTransfer,
       // Full, persisted allocation evidence, not merely a 2000 GL classification.
       // A multi-payable bank payment still appears exactly once.
@@ -46,12 +46,16 @@ export async function loadCashPayableSettlements(month: string) {
             = ${bankTransactionsTable.amount}`),
       ),
       // Also guard one-sided/legacy links and cash rows sharing the same journal.
-      notExists(db.select({ id: cashTransactionsTable.id }).from(cashTransactionsTable).where(or(
+      options.includeMirrored ? undefined : notExists(executor.select({ id: cashTransactionsTable.id }).from(cashTransactionsTable).where(or(
         eq(cashTransactionsTable.bankTransactionId, bankTransactionsTable.id),
         eq(cashTransactionsTable.journalEntryId, journalEntriesTable.id),
       ))),
     ))
     .orderBy(desc(bankTransactionsTable.transactionAt), desc(bankTransactionsTable.id));
+}
+
+export async function loadCashPayableSettlements(month: string) {
+  const rows = await loadBankPayableCashRows(db, { month });
   return rows.map(({ bank, journalEntryId, date, accountCode, accountName }) => ({
     bankTransaction: bankTransactionResponse(bank, accountCode, accountName),
     journalEntryId,

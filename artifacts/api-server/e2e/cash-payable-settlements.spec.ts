@@ -86,6 +86,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (banks.length) await db.update(bankTransactionsTable).set({ cashTransactionId: null }).where(inArray(bankTransactionsTable.id, banks));
+  if (banks.length) await db.delete(cashTransactionsTable).where(inArray(cashTransactionsTable.bankTransactionId, banks));
   if (cashIds.length) await db.delete(cashTransactionsTable).where(inArray(cashTransactionsTable.id, cashIds));
   if (banks.length) await db.delete(bankTransactionsTable).where(inArray(bankTransactionsTable.id, banks));
   if (entries.length) await db.delete(payableAllocationsTable).where(inArray(payableAllocationsTable.settlementJournalEntryId, entries));
@@ -162,7 +163,7 @@ test("cash-only viewer sees historical payments, filters, totals and read-only d
   expect((await page.request.get(`/api/cash/payable-settlements?month=${month}`)).status()).toBe(403);
 });
 
-test("a new bank repayment becomes visible and cancellation removes it without a cash posting", async ({ page }) => {
+test("a new bank repayment creates one real cash posting and cancellation removes it", async ({ page }) => {
   const [bank] = await db.insert(bankTransactionsTable).values({
     type: "expense", amount: 5, transactionAt: new Date("2098-07-20T09:00:00Z"),
     accountId: payableAccountId, description: `${prefix} new`, fingerprint: randomUUID(),
@@ -176,10 +177,12 @@ test("a new bank repayment becomes visible and cancellation removes it without a
   entries.push(journalEntryId);
   const visible = await page.request.get(`/api/cash/payable-settlements?month=${month}`);
   expect(visible.status()).toBe(200);
-  expect((await visible.json()).some((r: { bankTransaction: { id: number } }) => r.bankTransaction.id === bank.id)).toBe(true);
+  expect((await visible.json()).some((r: { bankTransaction: { id: number } }) => r.bankTransaction.id === bank.id)).toBe(false);
   const [debt] = await db.select().from(payablesTable).where(eq(payablesTable.id, debts[0]));
   expect(Number(debt.remainingBalance)).toBe(35);
-  expect(await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bank.id))).toHaveLength(0);
+  const cash = await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bank.id));
+  expect(cash).toHaveLength(1);
+  expect(cash[0]).toMatchObject({ type: "expense", category: "Өглөг", amount: 5, journalEntryId });
   // Exercise the actual cancellation lifecycle rather than removing projection data.
   expect((await page.request.delete(`/api/bank-transactions/${bank.id}/journal`)).status()).toBe(403);
   expect((await page.request.post("/api/auth/login", { data: { username: `${prefix}-3`, password } })).status()).toBe(200);
