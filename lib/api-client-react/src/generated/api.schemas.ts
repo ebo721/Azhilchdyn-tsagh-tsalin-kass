@@ -2087,6 +2087,39 @@ export interface BankExpenseLinkResult {
   journalEntryId: number;
 }
 
+export interface FixedAssetDetailsInput {
+  /** @maxLength 100 */
+  category?: string;
+  /**
+     * @nullable
+     * @pattern ^[1-9]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$
+     */
+  commissionedAt?: string | null;
+  /** @maxLength 200 */
+  location?: string;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  responsibleEmployeeId?: number | null;
+  /** @nullable */
+  readonly responsibleName?: string | null;
+  depreciationEnabled?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 1200
+     * @nullable
+     */
+  usefulLifeMonths?: number | null;
+  /**
+     * @nullable
+     * @pattern ^[1-9]\d{3}-(0[1-9]|1[0-2])$
+     */
+  depreciationStartMonth?: string | null;
+  /** @minimum 0 */
+  salvageValue?: number;
+}
+
 export interface NewFixedAssetBankPurchaseInput {
   /** @minLength 1 */
   name: string;
@@ -2096,6 +2129,7 @@ export interface NewFixedAssetBankPurchaseInput {
   quantity: number;
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   date: string;
+  details?: FixedAssetDetailsInput;
 }
 
 export interface ExistingFixedAssetLink {
@@ -2954,6 +2988,11 @@ export interface FixedAsset {
      */
   bankTransactionId: number | null;
   createdAt: string;
+  assetCode?: string;
+  details?: FixedAssetDetailsInput;
+  bookValue?: number;
+  /** @nullable */
+  monthlyDepreciation?: number | null;
 }
 
 export interface FixedAssetInput {
@@ -2966,6 +3005,7 @@ export interface FixedAssetInput {
   /** @pattern ^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$ */
   date: string;
   purchased: boolean;
+  details?: FixedAssetDetailsInput;
 }
 
 export type DeletionRequestRequesterRole = typeof DeletionRequestRequesterRole[keyof typeof DeletionRequestRequesterRole];

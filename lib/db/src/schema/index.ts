@@ -693,6 +693,17 @@ export const fixedAssetsTable = pgTable("fixed_assets", {
   quantity: integer("quantity").notNull(),
   date: date("date", { mode: "string" }).notNull(),
   purchased: boolean("purchased").notNull().default(false),
+  details: jsonb("details").$type<{
+    category?: string;
+    commissionedAt?: string | null;
+    location?: string;
+    responsibleEmployeeId?: number | null;
+    responsibleName?: string | null;
+    depreciationEnabled?: boolean;
+    usefulLifeMonths?: number | null;
+    depreciationStartMonth?: string | null;
+    salvageValue?: number;
+  }>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

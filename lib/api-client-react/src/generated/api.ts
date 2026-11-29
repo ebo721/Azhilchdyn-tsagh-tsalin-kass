@@ -224,6 +224,33 @@ import type {
 import { customFetch } from '../custom-fetch';
 import type { ErrorType , BodyType } from '../custom-fetch';
 
+// https://stackoverflow.com/questions/49579094/typescript-conditional-types-filter-out-readonly-properties-pick-only-requir/49579497#49579497
+type IfEquals<X, Y, A = X, B = never> = (<T>() => T extends X ? 1 : 2) extends <
+T,
+>() => T extends Y ? 1 : 2
+? A
+: B;
+
+type WritableKeys<T> = {
+[P in keyof T]-?: IfEquals<
+  { [Q in P]: T[P] },
+  { -readonly [Q in P]: T[P] },
+  P
+>;
+}[keyof T];
+
+type UnionToIntersection<U> =
+  (U extends any ? (k: U)=>void : never) extends ((k: infer I)=>void) ? I : never;
+type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
+
+type Writable<T> = Pick<T, WritableKeys<T>>;
+type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends object
+    ? NonReadonly<NonNullable<T[P]>>
+    : T[P];
+} : DistributeReadOnlyOverUnions<T>;
+
+
 type AwaitedInput<T> = PromiseLike<T> | T;
 
       type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
@@ -7367,7 +7394,7 @@ export const getLinkBankTransactionFixedAssetUrl = (id: number,) => {
  * @summary Link a pending bank expense to an existing or newly created fixed asset purchase
  */
 export const linkBankTransactionFixedAsset = async (id: number,
-    bankFixedAssetLinkInput: BankFixedAssetLinkInput, options?: Parameters<typeof customFetch>[1]): Promise<BankFixedAssetLinkResult> => {
+    bankFixedAssetLinkInput: NonReadonly<BankFixedAssetLinkInput>, options?: Parameters<typeof customFetch>[1]): Promise<BankFixedAssetLinkResult> => {
 
   return customFetch<BankFixedAssetLinkResult>(getLinkBankTransactionFixedAssetUrl(id),
   {
@@ -7383,8 +7410,8 @@ export const linkBankTransactionFixedAsset = async (id: number,
 
 
 export const getLinkBankTransactionFixedAssetMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkBankTransactionFixedAsset>>, TError,{id: number;data: BodyType<BankFixedAssetLinkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof linkBankTransactionFixedAsset>>, TError,{id: number;data: BodyType<BankFixedAssetLinkInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkBankTransactionFixedAsset>>, TError,{id: number;data: BodyType<NonReadonly<BankFixedAssetLinkInput>>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof linkBankTransactionFixedAsset>>, TError,{id: number;data: BodyType<NonReadonly<BankFixedAssetLinkInput>>}, TContext> => {
 
 const mutationKey = ['linkBankTransactionFixedAsset'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -7396,7 +7423,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof linkBankTransactionFixedAsset>>, {id: number;data: BodyType<BankFixedAssetLinkInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof linkBankTransactionFixedAsset>>, {id: number;data: BodyType<NonReadonly<BankFixedAssetLinkInput>>}> = (props) => {
           const {id,data} = props ?? {};
 
           return  linkBankTransactionFixedAsset(id,data,requestOptions)
@@ -7410,18 +7437,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type LinkBankTransactionFixedAssetMutationResult = NonNullable<Awaited<ReturnType<typeof linkBankTransactionFixedAsset>>>
-    export type LinkBankTransactionFixedAssetMutationBody = BodyType<BankFixedAssetLinkInput>
+    export type LinkBankTransactionFixedAssetMutationBody = BodyType<NonReadonly<BankFixedAssetLinkInput>>
     export type LinkBankTransactionFixedAssetMutationError = ErrorType<void>
 
     /**
  * @summary Link a pending bank expense to an existing or newly created fixed asset purchase
  */
 export const useLinkBankTransactionFixedAsset = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkBankTransactionFixedAsset>>, TError,{id: number;data: BodyType<BankFixedAssetLinkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkBankTransactionFixedAsset>>, TError,{id: number;data: BodyType<NonReadonly<BankFixedAssetLinkInput>>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof linkBankTransactionFixedAsset>>,
         TError,
-        {id: number;data: BodyType<BankFixedAssetLinkInput>},
+        {id: number;data: BodyType<NonReadonly<BankFixedAssetLinkInput>>},
         TContext
       > => {
       return useMutation(getLinkBankTransactionFixedAssetMutationOptions(options));
@@ -12896,7 +12923,7 @@ export const getCreateFixedAssetUrl = () => {
 /**
  * @summary Register equipment or fixed asset
  */
-export const createFixedAsset = async (fixedAssetInput: FixedAssetInput, options?: Parameters<typeof customFetch>[1]): Promise<FixedAsset> => {
+export const createFixedAsset = async (fixedAssetInput: NonReadonly<FixedAssetInput>, options?: Parameters<typeof customFetch>[1]): Promise<FixedAsset> => {
 
   return customFetch<FixedAsset>(getCreateFixedAssetUrl(),
   {
@@ -12912,8 +12939,8 @@ export const createFixedAsset = async (fixedAssetInput: FixedAssetInput, options
 
 
 export const getCreateFixedAssetMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createFixedAsset>>, TError,{data: BodyType<FixedAssetInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createFixedAsset>>, TError,{data: BodyType<FixedAssetInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createFixedAsset>>, TError,{data: BodyType<NonReadonly<FixedAssetInput>>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createFixedAsset>>, TError,{data: BodyType<NonReadonly<FixedAssetInput>>}, TContext> => {
 
 const mutationKey = ['createFixedAsset'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -12925,7 +12952,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createFixedAsset>>, {data: BodyType<FixedAssetInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createFixedAsset>>, {data: BodyType<NonReadonly<FixedAssetInput>>}> = (props) => {
           const {data} = props ?? {};
 
           return  createFixedAsset(data,requestOptions)
@@ -12939,18 +12966,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateFixedAssetMutationResult = NonNullable<Awaited<ReturnType<typeof createFixedAsset>>>
-    export type CreateFixedAssetMutationBody = BodyType<FixedAssetInput>
+    export type CreateFixedAssetMutationBody = BodyType<NonReadonly<FixedAssetInput>>
     export type CreateFixedAssetMutationError = ErrorType<unknown>
 
     /**
  * @summary Register equipment or fixed asset
  */
 export const useCreateFixedAsset = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createFixedAsset>>, TError,{data: BodyType<FixedAssetInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createFixedAsset>>, TError,{data: BodyType<NonReadonly<FixedAssetInput>>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createFixedAsset>>,
         TError,
-        {data: BodyType<FixedAssetInput>},
+        {data: BodyType<NonReadonly<FixedAssetInput>>},
         TContext
       > => {
       return useMutation(getCreateFixedAssetMutationOptions(options));
@@ -13052,7 +13079,7 @@ export const getUpdateFixedAssetUrl = (id: number,) => {
  * @summary Update equipment or fixed asset and its linked cash transaction
  */
 export const updateFixedAsset = async (id: number,
-    fixedAssetInput: FixedAssetInput, options?: Parameters<typeof customFetch>[1]): Promise<FixedAsset> => {
+    fixedAssetInput: NonReadonly<FixedAssetInput>, options?: Parameters<typeof customFetch>[1]): Promise<FixedAsset> => {
 
   return customFetch<FixedAsset>(getUpdateFixedAssetUrl(id),
   {
@@ -13068,8 +13095,8 @@ export const updateFixedAsset = async (id: number,
 
 
 export const getUpdateFixedAssetMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateFixedAsset>>, TError,{id: number;data: BodyType<FixedAssetInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof updateFixedAsset>>, TError,{id: number;data: BodyType<FixedAssetInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateFixedAsset>>, TError,{id: number;data: BodyType<NonReadonly<FixedAssetInput>>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateFixedAsset>>, TError,{id: number;data: BodyType<NonReadonly<FixedAssetInput>>}, TContext> => {
 
 const mutationKey = ['updateFixedAsset'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -13081,7 +13108,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateFixedAsset>>, {id: number;data: BodyType<FixedAssetInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateFixedAsset>>, {id: number;data: BodyType<NonReadonly<FixedAssetInput>>}> = (props) => {
           const {id,data} = props ?? {};
 
           return  updateFixedAsset(id,data,requestOptions)
@@ -13095,18 +13122,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type UpdateFixedAssetMutationResult = NonNullable<Awaited<ReturnType<typeof updateFixedAsset>>>
-    export type UpdateFixedAssetMutationBody = BodyType<FixedAssetInput>
+    export type UpdateFixedAssetMutationBody = BodyType<NonReadonly<FixedAssetInput>>
     export type UpdateFixedAssetMutationError = ErrorType<unknown>
 
     /**
  * @summary Update equipment or fixed asset and its linked cash transaction
  */
 export const useUpdateFixedAsset = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateFixedAsset>>, TError,{id: number;data: BodyType<FixedAssetInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateFixedAsset>>, TError,{id: number;data: BodyType<NonReadonly<FixedAssetInput>>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof updateFixedAsset>>,
         TError,
-        {id: number;data: BodyType<FixedAssetInput>},
+        {id: number;data: BodyType<NonReadonly<FixedAssetInput>>},
         TContext
       > => {
       return useMutation(getUpdateFixedAssetMutationOptions(options));

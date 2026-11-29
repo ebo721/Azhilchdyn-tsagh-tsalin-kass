@@ -517,7 +517,7 @@ router.post("/bank-transactions/:id/link-fixed-asset", async (req, res, next) =>
     const { id } = LinkBankTransactionFixedAssetParams.parse(req.params);
     const body = req.body as Record<string, unknown> | null;
     if (body && typeof body === "object" && (
-      ("fixedAssetId" in body && ["name", "unitPrice", "quantity", "date"].some((key) => key in body))
+      ("fixedAssetId" in body && ["name", "unitPrice", "quantity", "date", "details"].some((key) => key in body))
       || (!("fixedAssetId" in body) && "assetUpdate" in body)
     )) {
       return res.status(400).json({ error: "Хөрөнгө үүсгэх ба засварлах мэдээллийг нэг хүсэлтэд хольж болохгүй" });

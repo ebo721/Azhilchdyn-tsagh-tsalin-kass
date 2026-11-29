@@ -1,4 +1,5 @@
 - [OpenAPI calendar-date validation](openapi-calendar-date-validation.md) — Orval cannot combine string date format and pattern; keep shape in schema and calendar checks at the route boundary.
+- [Request validation Zod version](request-validation-zod-version.md) — Match generated schemas’ Zod entry point; mixed-major errors can turn expected HTTP 400 responses into 500.
 - [Historical salary coverage](historical-salary-coverage.md) — Gaps before known salary history must not use current tax settings or imply retroactive exemptions.
 - [Orval parameter collisions](orval-delete-parameter-collisions.md) — Mixed path and query parameters can generate duplicate exports on GET too; prefer path-only or separate resource endpoints.
 - [Effective-dated payroll](effective-dated-payroll.md) — Prorate monthly salary by Mon–Fri workdays; employment end dates are inclusive and paid months stay immutable.

@@ -13,4 +13,16 @@ Use the fixed-asset registration as the source record for a bank-funded purchase
 
 **Why:** The user plans asset coding and depreciation later. Those must attach to the durable asset identity, not a bank statement row or replaceable cash/journal posting. Reusing the current asset register avoids a competing purchase source while keeping account classification consistent.
 
-**How to apply:** Keep bank settlement dependent on a fixed-asset record and retain its ID when reconciling cash and journal entries. Do not infer or implement depreciation or asset codes as part of the initial bank link.
+**How to apply:** Keep bank settlement dependent on a fixed-asset record and retain its ID when reconciling cash and journal entries.
+
+Банкнаас хөрөнгө бүртгэхэд код, ангилал, ашиглалтад орсон огноо, байршил,
+хариуцагч болон элэгдлийн тохиргоо хадгална. “Журнал давхар” гэдэг нь нэг
+худалдан авалтын журналыг автоматаар үүсгэхийг хэлсэн, хоёр дахин бичихийг биш.
+
+**Why:** Хэрэглэгч эдгээр талбар, элэгдэл тооцох/тооцохгүй сонголтыг хэрэгжүүлэхийг
+зөвшөөрсөн. Сарын элэгдэл бодож журналдах нь зөвшөөрсөн бүртгэлийн өөрчлөлтөөс
+тусдаа ажил.
+
+**How to apply:** Элэгдлийн тохиргоог хадгалснаар өнгөрсөн саруудад автоматаар
+элэгдэл бодсон мэт үлдэгдэл өртөг бууруулахгүй. Төлөвлөсөн сарын элэгдэл,
+ашиглалтын эцсийн үлдэх үнэ, бодит балансын үлдэгдэл өртгийг ялгаж харуулна.

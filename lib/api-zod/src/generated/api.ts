@@ -3530,11 +3530,33 @@ export const linkBankTransactionFixedAssetBodyOneAssetUpdateUnitPriceExclusiveMi
 
 
 export const linkBankTransactionFixedAssetBodyOneAssetUpdateDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsCategoryMax = 100;
+
+export const linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsLocationMax = 200;
+
+
+export const linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsUsefulLifeMonthsMax = 1200;
+
+export const linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
+export const linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsSalvageValueMin = 0;
+
 
 export const linkBankTransactionFixedAssetBodyTwoUnitPriceExclusiveMin = 0;
 
 
 export const linkBankTransactionFixedAssetBodyTwoDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const linkBankTransactionFixedAssetBodyTwoDetailsCategoryMax = 100;
+
+export const linkBankTransactionFixedAssetBodyTwoDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const linkBankTransactionFixedAssetBodyTwoDetailsLocationMax = 200;
+
+
+export const linkBankTransactionFixedAssetBodyTwoDetailsUsefulLifeMonthsMax = 1200;
+
+export const linkBankTransactionFixedAssetBodyTwoDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
+export const linkBankTransactionFixedAssetBodyTwoDetailsSalvageValueMin = 0;
+
 
 
 export const LinkBankTransactionFixedAssetBody = zod.union([zod.object({
@@ -3543,13 +3565,35 @@ export const LinkBankTransactionFixedAssetBody = zod.union([zod.object({
   "name": zod.string().min(1),
   "unitPrice": zod.number().gt(linkBankTransactionFixedAssetBodyOneAssetUpdateUnitPriceExclusiveMin),
   "quantity": zod.number().int().min(1),
-  "date": zod.string().regex(linkBankTransactionFixedAssetBodyOneAssetUpdateDateRegExp)
+  "date": zod.string().regex(linkBankTransactionFixedAssetBodyOneAssetUpdateDateRegExp),
+  "details": zod.object({
+  "category": zod.string().max(linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsCategoryMax).optional(),
+  "commissionedAt": zod.string().regex(linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsCommissionedAtRegExp).nullish(),
+  "location": zod.string().max(linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsLocationMax).optional(),
+  "responsibleEmployeeId": zod.number().int().min(1).nullish(),
+  "responsibleName": zod.string().nullish(),
+  "depreciationEnabled": zod.boolean().optional(),
+  "usefulLifeMonths": zod.number().int().min(1).max(linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsUsefulLifeMonthsMax).nullish(),
+  "depreciationStartMonth": zod.string().regex(linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsDepreciationStartMonthRegExp).nullish(),
+  "salvageValue": zod.number().min(linkBankTransactionFixedAssetBodyOneAssetUpdateDetailsSalvageValueMin).optional()
+}).optional()
 }).optional()
 }),zod.object({
   "name": zod.string().min(1),
   "unitPrice": zod.number().gt(linkBankTransactionFixedAssetBodyTwoUnitPriceExclusiveMin),
   "quantity": zod.number().int().min(1),
-  "date": zod.string().regex(linkBankTransactionFixedAssetBodyTwoDateRegExp)
+  "date": zod.string().regex(linkBankTransactionFixedAssetBodyTwoDateRegExp),
+  "details": zod.object({
+  "category": zod.string().max(linkBankTransactionFixedAssetBodyTwoDetailsCategoryMax).optional(),
+  "commissionedAt": zod.string().regex(linkBankTransactionFixedAssetBodyTwoDetailsCommissionedAtRegExp).nullish(),
+  "location": zod.string().max(linkBankTransactionFixedAssetBodyTwoDetailsLocationMax).optional(),
+  "responsibleEmployeeId": zod.number().int().min(1).nullish(),
+  "responsibleName": zod.string().nullish(),
+  "depreciationEnabled": zod.boolean().optional(),
+  "usefulLifeMonths": zod.number().int().min(1).max(linkBankTransactionFixedAssetBodyTwoDetailsUsefulLifeMonthsMax).nullish(),
+  "depreciationStartMonth": zod.string().regex(linkBankTransactionFixedAssetBodyTwoDetailsDepreciationStartMonthRegExp).nullish(),
+  "salvageValue": zod.number().min(linkBankTransactionFixedAssetBodyTwoDetailsSalvageValueMin).optional()
+}).optional()
 })])
 
 
@@ -5763,6 +5807,17 @@ export const DeleteInventoryIssueResponse = zod.void()
  * @summary List equipment and fixed assets
  */
 
+export const listFixedAssetsResponseDetailsCategoryMax = 100;
+
+export const listFixedAssetsResponseDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const listFixedAssetsResponseDetailsLocationMax = 200;
+
+
+export const listFixedAssetsResponseDetailsUsefulLifeMonthsMax = 1200;
+
+export const listFixedAssetsResponseDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
+export const listFixedAssetsResponseDetailsSalvageValueMin = 0;
+
 
 
 export const ListFixedAssetsResponseItem = zod.object({
@@ -5774,7 +5829,21 @@ export const ListFixedAssetsResponseItem = zod.object({
   "date": zod.string(),
   "purchased": zod.boolean(),
   "bankTransactionId": zod.number().int().min(1).nullable(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "assetCode": zod.string().optional(),
+  "details": zod.object({
+  "category": zod.string().max(listFixedAssetsResponseDetailsCategoryMax).optional(),
+  "commissionedAt": zod.string().regex(listFixedAssetsResponseDetailsCommissionedAtRegExp).nullish(),
+  "location": zod.string().max(listFixedAssetsResponseDetailsLocationMax).optional(),
+  "responsibleEmployeeId": zod.number().int().min(1).nullish(),
+  "responsibleName": zod.string().nullish(),
+  "depreciationEnabled": zod.boolean().optional(),
+  "usefulLifeMonths": zod.number().int().min(1).max(listFixedAssetsResponseDetailsUsefulLifeMonthsMax).nullish(),
+  "depreciationStartMonth": zod.string().regex(listFixedAssetsResponseDetailsDepreciationStartMonthRegExp).nullish(),
+  "salvageValue": zod.number().min(listFixedAssetsResponseDetailsSalvageValueMin).optional()
+}).optional(),
+  "bookValue": zod.number().optional(),
+  "monthlyDepreciation": zod.number().nullish()
 })
 export const ListFixedAssetsResponse = zod.array(ListFixedAssetsResponseItem)
 
@@ -5787,6 +5856,17 @@ export const createFixedAssetBodyUnitPriceExclusiveMin = 0;
 
 
 export const createFixedAssetBodyDateRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const createFixedAssetBodyDetailsCategoryMax = 100;
+
+export const createFixedAssetBodyDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const createFixedAssetBodyDetailsLocationMax = 200;
+
+
+export const createFixedAssetBodyDetailsUsefulLifeMonthsMax = 1200;
+
+export const createFixedAssetBodyDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
+export const createFixedAssetBodyDetailsSalvageValueMin = 0;
+
 
 
 export const CreateFixedAssetBody = zod.object({
@@ -5794,9 +5874,31 @@ export const CreateFixedAssetBody = zod.object({
   "unitPrice": zod.number().gt(createFixedAssetBodyUnitPriceExclusiveMin),
   "quantity": zod.number().int().min(1),
   "date": zod.string().regex(createFixedAssetBodyDateRegExp),
-  "purchased": zod.boolean()
+  "purchased": zod.boolean(),
+  "details": zod.object({
+  "category": zod.string().max(createFixedAssetBodyDetailsCategoryMax).optional(),
+  "commissionedAt": zod.string().regex(createFixedAssetBodyDetailsCommissionedAtRegExp).nullish(),
+  "location": zod.string().max(createFixedAssetBodyDetailsLocationMax).optional(),
+  "responsibleEmployeeId": zod.number().int().min(1).nullish(),
+  "responsibleName": zod.string().nullish(),
+  "depreciationEnabled": zod.boolean().optional(),
+  "usefulLifeMonths": zod.number().int().min(1).max(createFixedAssetBodyDetailsUsefulLifeMonthsMax).nullish(),
+  "depreciationStartMonth": zod.string().regex(createFixedAssetBodyDetailsDepreciationStartMonthRegExp).nullish(),
+  "salvageValue": zod.number().min(createFixedAssetBodyDetailsSalvageValueMin).optional()
+}).optional()
 })
 
+
+export const createFixedAssetResponseDetailsCategoryMax = 100;
+
+export const createFixedAssetResponseDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const createFixedAssetResponseDetailsLocationMax = 200;
+
+
+export const createFixedAssetResponseDetailsUsefulLifeMonthsMax = 1200;
+
+export const createFixedAssetResponseDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
+export const createFixedAssetResponseDetailsSalvageValueMin = 0;
 
 
 
@@ -5809,7 +5911,21 @@ export const CreateFixedAssetResponse = zod.object({
   "date": zod.string(),
   "purchased": zod.boolean(),
   "bankTransactionId": zod.number().int().min(1).nullable(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "assetCode": zod.string().optional(),
+  "details": zod.object({
+  "category": zod.string().max(createFixedAssetResponseDetailsCategoryMax).optional(),
+  "commissionedAt": zod.string().regex(createFixedAssetResponseDetailsCommissionedAtRegExp).nullish(),
+  "location": zod.string().max(createFixedAssetResponseDetailsLocationMax).optional(),
+  "responsibleEmployeeId": zod.number().int().min(1).nullish(),
+  "responsibleName": zod.string().nullish(),
+  "depreciationEnabled": zod.boolean().optional(),
+  "usefulLifeMonths": zod.number().int().min(1).max(createFixedAssetResponseDetailsUsefulLifeMonthsMax).nullish(),
+  "depreciationStartMonth": zod.string().regex(createFixedAssetResponseDetailsDepreciationStartMonthRegExp).nullish(),
+  "salvageValue": zod.number().min(createFixedAssetResponseDetailsSalvageValueMin).optional()
+}).optional(),
+  "bookValue": zod.number().optional(),
+  "monthlyDepreciation": zod.number().nullish()
 })
 
 
@@ -5850,6 +5966,17 @@ export const updateFixedAssetBodyUnitPriceExclusiveMin = 0;
 
 
 export const updateFixedAssetBodyDateRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const updateFixedAssetBodyDetailsCategoryMax = 100;
+
+export const updateFixedAssetBodyDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const updateFixedAssetBodyDetailsLocationMax = 200;
+
+
+export const updateFixedAssetBodyDetailsUsefulLifeMonthsMax = 1200;
+
+export const updateFixedAssetBodyDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
+export const updateFixedAssetBodyDetailsSalvageValueMin = 0;
+
 
 
 export const UpdateFixedAssetBody = zod.object({
@@ -5857,9 +5984,31 @@ export const UpdateFixedAssetBody = zod.object({
   "unitPrice": zod.number().gt(updateFixedAssetBodyUnitPriceExclusiveMin),
   "quantity": zod.number().int().min(1),
   "date": zod.string().regex(updateFixedAssetBodyDateRegExp),
-  "purchased": zod.boolean()
+  "purchased": zod.boolean(),
+  "details": zod.object({
+  "category": zod.string().max(updateFixedAssetBodyDetailsCategoryMax).optional(),
+  "commissionedAt": zod.string().regex(updateFixedAssetBodyDetailsCommissionedAtRegExp).nullish(),
+  "location": zod.string().max(updateFixedAssetBodyDetailsLocationMax).optional(),
+  "responsibleEmployeeId": zod.number().int().min(1).nullish(),
+  "responsibleName": zod.string().nullish(),
+  "depreciationEnabled": zod.boolean().optional(),
+  "usefulLifeMonths": zod.number().int().min(1).max(updateFixedAssetBodyDetailsUsefulLifeMonthsMax).nullish(),
+  "depreciationStartMonth": zod.string().regex(updateFixedAssetBodyDetailsDepreciationStartMonthRegExp).nullish(),
+  "salvageValue": zod.number().min(updateFixedAssetBodyDetailsSalvageValueMin).optional()
+}).optional()
 })
 
+
+export const updateFixedAssetResponseDetailsCategoryMax = 100;
+
+export const updateFixedAssetResponseDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const updateFixedAssetResponseDetailsLocationMax = 200;
+
+
+export const updateFixedAssetResponseDetailsUsefulLifeMonthsMax = 1200;
+
+export const updateFixedAssetResponseDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
+export const updateFixedAssetResponseDetailsSalvageValueMin = 0;
 
 
 
@@ -5872,7 +6021,21 @@ export const UpdateFixedAssetResponse = zod.object({
   "date": zod.string(),
   "purchased": zod.boolean(),
   "bankTransactionId": zod.number().int().min(1).nullable(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "assetCode": zod.string().optional(),
+  "details": zod.object({
+  "category": zod.string().max(updateFixedAssetResponseDetailsCategoryMax).optional(),
+  "commissionedAt": zod.string().regex(updateFixedAssetResponseDetailsCommissionedAtRegExp).nullish(),
+  "location": zod.string().max(updateFixedAssetResponseDetailsLocationMax).optional(),
+  "responsibleEmployeeId": zod.number().int().min(1).nullish(),
+  "responsibleName": zod.string().nullish(),
+  "depreciationEnabled": zod.boolean().optional(),
+  "usefulLifeMonths": zod.number().int().min(1).max(updateFixedAssetResponseDetailsUsefulLifeMonthsMax).nullish(),
+  "depreciationStartMonth": zod.string().regex(updateFixedAssetResponseDetailsDepreciationStartMonthRegExp).nullish(),
+  "salvageValue": zod.number().min(updateFixedAssetResponseDetailsSalvageValueMin).optional()
+}).optional(),
+  "bookValue": zod.number().optional(),
+  "monthlyDepreciation": zod.number().nullish()
 })
 
 
