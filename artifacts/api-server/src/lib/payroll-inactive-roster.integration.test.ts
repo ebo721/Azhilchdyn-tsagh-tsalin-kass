@@ -21,7 +21,9 @@ it("HTTP: historical attendance keeps inactive staff in both registers, excludin
   try {
     for (const table of ["users", "employees", "employee_salary_history", "attendance",
       "payroll_adjustments", "payroll_advance_approvals", "payroll_schedule_settings"]) {
-      await query(`CREATE TABLE ${schema}.${table} (LIKE public.${table} INCLUDING ALL)`);
+      await query(`CREATE TABLE ${schema}.${table} (LIKE public.${table} INCLUDING ALL);
+        CREATE SEQUENCE ${schema}.${table}_id_seq OWNED BY ${schema}.${table}.id;
+        ALTER TABLE ${schema}.${table} ALTER COLUMN id SET DEFAULT nextval('${schema}.${table}_id_seq')`);
     }
     for (const migration of ["20261008_payroll_month_balances.sql", "20261010_payroll_attendance_snapshots.sql",
       "20261019_payroll_month_closures.sql", "20261022_payroll_opening_selective.sql"]) {
@@ -223,6 +225,7 @@ it("HTTP: historical attendance keeps inactive staff in both registers, excludin
     t.mock.restoreAll();
     await query("RESET search_path");
     await query(`DROP SCHEMA ${schema} CASCADE`);
+    assert.equal((await query("SELECT 1 FROM pg_namespace WHERE nspname=$1", [schema])).rowCount, 0, "fixture schema must be removed");
     client.release();
   }
 });
