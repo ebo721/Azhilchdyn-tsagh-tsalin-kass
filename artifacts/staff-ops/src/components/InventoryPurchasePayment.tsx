@@ -5,6 +5,7 @@ import {
   useConfirmInventoryPurchasePayment, useListInventoryPurchasePaymentBankSuggestions,
   useListInventoryPurchaseReceivableOptions, useSettleInventoryPurchaseReceivable,
   getListInventoryPurchaseReceivableOptionsQueryKey,
+  getListInventoryPurchasePaymentBankSuggestionsQueryKey,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Modal, ErrorBlock, LoadingBlock } from '@/components/ui-primitives';
@@ -34,7 +35,9 @@ export function InventoryPurchasePayment({ purchase, onClose, onCancel, cancelli
   const [localError, setLocalError] = useState('');
   const bankMutation = useConfirmInventoryPurchasePayment();
   const receivableMutation = useSettleInventoryPurchaseReceivable();
-  const bankOptions = useListInventoryPurchasePaymentBankSuggestions(purchase.id);
+  const bankOptions = useListInventoryPurchasePaymentBankSuggestions(purchase.id, {
+    query: { queryKey: getListInventoryPurchasePaymentBankSuggestionsQueryKey(purchase.id), staleTime: 0, refetchOnMount: 'always' },
+  });
   const receivables = useListInventoryPurchaseReceivableOptions(purchase.id, {
     query: { queryKey: getListInventoryPurchaseReceivableOptionsQueryKey(purchase.id), enabled: method === 'receivable', staleTime: 0, refetchOnMount: 'always' },
   });
@@ -94,7 +97,7 @@ export function InventoryPurchasePayment({ purchase, onClose, onCancel, cancelli
         </div>
         {method === 'bank' ? <section>
           <h3 className="text-sm font-bold">Тохирох банкны гүйлгээ</h3>
-          <p className="mt-1 text-xs text-muted-foreground">Бүх сарын бараа материал, хангамжийн материалаар ангилсан гүйлгээнүүд. Үлдэгдэл {money(remaining)}-тэй тэнцүү дүнг сонгоно.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Бүх сарын бараа материал, хангамжийн материалаар ангилсан, өөр худалдан авалтад ашиглаагүй гүйлгээнүүд. Бүртгэл хүлээгдэж буй төлбөр мөн багтана. Үлдэгдэл {money(remaining)}-тэй тэнцүү дүнг сонгоно.</p>
           <div className="mt-3 max-h-56 space-y-2 overflow-y-auto" data-testid="inventory-payment-bank-suggestions">
             {bankOptions.isLoading ? <LoadingBlock className="h-20" /> : bankOptions.isError ? <ErrorBlock onRetry={() => bankOptions.refetch()} />
               : !bankOptions.data?.length ? <p className="py-3 text-sm text-muted-foreground">Тохирох банкны гүйлгээ олдсонгүй.</p>

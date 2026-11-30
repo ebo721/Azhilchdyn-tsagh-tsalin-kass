@@ -14,3 +14,9 @@ description: Employee-funded inventory and supply purchases reduce existing rece
 **Why:** The user explicitly removed the date/month restriction and limited this picker to inventory-classified bank transactions.
 
 **How to apply:** Filter by the assigned inventory/supply GL account, not words in the bank description. Do not silently restrict the picker to a date window or its ten highest-ranked results.
+
+An inventory-classified bank payment awaiting purchase registration is still available for purchase payment linking, even though its cash and journal have already posted.
+
+**Why:** Excluding every journaled or cash-linked bank row hid valid pending payments. Pending financial recognition is not evidence that another purchase has consumed the payment.
+
+**How to apply:** Distinguish pending-registration provenance from a payment already assigned to a purchase. Reuse and reassign the pending cash and journal atomically, including when paying the remainder after receivable clearing; never issue a second disbursement or journal.

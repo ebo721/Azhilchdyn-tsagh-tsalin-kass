@@ -9,8 +9,8 @@ import { cashAccountForCategory } from "./cash-account.js";
 import { checkBankLinkEligibility } from "./bank-link-eligibility.js";
 import { lockCashDate } from "./cash-date-lock.js";
 import { inventoryMaterialLabel, inventoryPurchaseAccount, money } from "./route-shared.js";
-import { postJournalEntry, reassignJournalSource, voidJournalEntry } from "./journal-posting.js";
-import { pendingPurchaseKey } from "./pending-inventory-purchases.js";
+import { postJournalEntry, voidJournalEntry } from "./journal-posting.js";
+import { adoptPendingInventoryPayment, pendingPurchaseKey } from "./pending-inventory-purchases.js";
 import { inventoryCustodian } from "./inventory-custodian.js";
 import type { CreateFixedAssetBody } from "@workspace/api-zod";
 import { fixedAssetDetails } from "./fixed-asset-details.js";
@@ -362,14 +362,7 @@ export async function linkBankPurchase(id: number, input: PurchaseInput, complet
     }
     const amount = money(Number(bank.amount));
     if (completePending && pendingCash) {
-      // Change provenance only; preserve the already posted cash amount and journal lines.
-      await tx.update(cashTransactionsTable).set({
-        sourceType: "inventory_purchase", sourceKey: `purchase:${purchase.id}`, description: purchase.documentName,
-      }).where(eq(cashTransactionsTable.id, pendingCash.id));
-      await reassignJournalSource(tx, { journalEntryId: pendingCash.journalEntryId!, sourceType: "inventory_purchase", sourceId: purchase.id });
-      await linkSettlementJournal(tx, pendingCash.id, pendingCash.journalEntryId!);
-      await tx.update(inventoryPurchasesTable).set({ paymentDate: date, paymentAmount: amount })
-        .where(eq(inventoryPurchasesTable.id, purchase.id));
+      if (!await adoptPendingInventoryPayment(tx, bank, purchase)) throw new Error("Pending inventory payment changed while linking");
       return { bankTransactionId: id, inventoryPurchaseId: purchase.id, cashTransactionId: pendingCash.id, journalEntryId: pendingCash.journalEntryId! };
     }
     const canonicalPurchaseAccount = await inventoryPurchaseAccount(tx, purchase.materialType);
