@@ -7,6 +7,7 @@
  */
 import type { InventoryPurchaseItem } from './inventoryPurchaseItem';
 import type { InventoryPurchaseMaterialType } from './inventoryPurchaseMaterialType';
+import type { InventoryReceivableSettlement } from './inventoryReceivableSettlement';
 import type { PurchaseBankConnection } from './purchaseBankConnection';
 
 export interface InventoryPurchase {
@@ -31,6 +32,9 @@ export interface InventoryPurchase {
   paid: boolean;
   paymentDate?: string | null;
   paymentAmount?: number | null;
+  /** @minimum 0 */
+  remainingAmount?: number;
+  receivableSettlements?: InventoryReceivableSettlement[];
   /**
      * @minimum 1
      * @nullable

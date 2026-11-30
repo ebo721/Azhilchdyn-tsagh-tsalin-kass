@@ -2549,6 +2549,15 @@ export const InventoryPurchaseMaterialType = {
   supply: 'supply',
 } as const;
 
+export interface InventoryReceivableSettlement {
+  journalEntryId: number;
+  receivableId: number;
+  employeeId: number;
+  employeeName: string;
+  date: string;
+  amount: number;
+}
+
 export interface InventoryPurchase {
   id: number;
   /** Daily purchase document number based on the selected date, formatted YYYY/MM/DD/001. */
@@ -2571,6 +2580,9 @@ export interface InventoryPurchase {
   paid: boolean;
   paymentDate?: string | null;
   paymentAmount?: number | null;
+  /** @minimum 0 */
+  remainingAmount?: number;
+  receivableSettlements?: InventoryReceivableSettlement[];
   /**
      * @minimum 1
      * @nullable
@@ -2624,6 +2636,32 @@ export interface PendingInventoryPurchase {
   accountCode: string;
   accountName: string;
   materialType: PendingInventoryPurchaseMaterialType;
+}
+
+export interface InventoryReceivablePaymentInput {
+  /** @pattern ^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$ */
+  date: string;
+  /** @exclusiveMinimum 0 */
+  amount: number;
+  /** @minimum 1 */
+  receivableId: number;
+  /** @minimum 1 */
+  employeeId: number;
+  /**
+     * @minLength 8
+     * @maxLength 100
+     * @pattern ^[A-Za-z0-9_-]+$
+     */
+  requestKey: string;
+}
+
+export interface InventoryReceivableOption {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  date: string;
+  description: string;
+  openAmount: number;
 }
 
 export interface InventoryPurchasePaymentInput {

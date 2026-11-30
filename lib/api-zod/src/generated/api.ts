@@ -4688,6 +4688,8 @@ export const ListPendingPurchaseSuggestionsResponse = zod.array(ListPendingPurch
 /**
  * @summary List inventory purchases
  */
+export const listInventoryPurchasesResponseRemainingAmountMin = 0;
+
 
 
 
@@ -4709,6 +4711,15 @@ export const ListInventoryPurchasesResponseItem = zod.object({
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),
   "paymentAmount": zod.number().nullish(),
+  "remainingAmount": zod.number().min(listInventoryPurchasesResponseRemainingAmountMin).optional(),
+  "receivableSettlements": zod.array(zod.object({
+  "journalEntryId": zod.number().int(),
+  "receivableId": zod.number().int(),
+  "employeeId": zod.number().int(),
+  "employeeName": zod.string(),
+  "date": zod.string(),
+  "amount": zod.number()
+})).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),
@@ -4767,6 +4778,8 @@ export const CreateInventoryPurchaseBody = zod.object({
 })).min(1)
 })
 
+export const createInventoryPurchaseResponseRemainingAmountMin = 0;
+
 
 
 
@@ -4788,6 +4801,15 @@ export const CreateInventoryPurchaseResponse = zod.object({
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),
   "paymentAmount": zod.number().nullish(),
+  "remainingAmount": zod.number().min(createInventoryPurchaseResponseRemainingAmountMin).optional(),
+  "receivableSettlements": zod.array(zod.object({
+  "journalEntryId": zod.number().int(),
+  "receivableId": zod.number().int(),
+  "employeeId": zod.number().int(),
+  "employeeName": zod.string(),
+  "date": zod.string(),
+  "amount": zod.number()
+})).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),
@@ -4849,6 +4871,8 @@ export const UpdateInventoryPurchaseBody = zod.object({
 })).min(1)
 })
 
+export const updateInventoryPurchaseResponseRemainingAmountMin = 0;
+
 
 
 
@@ -4870,6 +4894,15 @@ export const UpdateInventoryPurchaseResponse = zod.object({
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),
   "paymentAmount": zod.number().nullish(),
+  "remainingAmount": zod.number().min(updateInventoryPurchaseResponseRemainingAmountMin).optional(),
+  "receivableSettlements": zod.array(zod.object({
+  "journalEntryId": zod.number().int(),
+  "receivableId": zod.number().int(),
+  "employeeId": zod.number().int(),
+  "employeeName": zod.string(),
+  "date": zod.string(),
+  "amount": zod.number()
+})).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),
@@ -4923,6 +4956,8 @@ export const ConfirmInventoryPurchasePaymentBody = zod.object({
   "bankTransactionId": zod.number().int().min(1)
 })
 
+export const confirmInventoryPurchasePaymentResponseRemainingAmountMin = 0;
+
 
 
 
@@ -4944,6 +4979,15 @@ export const ConfirmInventoryPurchasePaymentResponse = zod.object({
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),
   "paymentAmount": zod.number().nullish(),
+  "remainingAmount": zod.number().min(confirmInventoryPurchasePaymentResponseRemainingAmountMin).optional(),
+  "receivableSettlements": zod.array(zod.object({
+  "journalEntryId": zod.number().int(),
+  "receivableId": zod.number().int(),
+  "employeeId": zod.number().int(),
+  "employeeName": zod.string(),
+  "date": zod.string(),
+  "amount": zod.number()
+})).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),
@@ -4975,6 +5019,8 @@ export const CancelInventoryPurchasePaymentParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const cancelInventoryPurchasePaymentResponseRemainingAmountMin = 0;
+
 
 
 
@@ -4996,6 +5042,116 @@ export const CancelInventoryPurchasePaymentResponse = zod.object({
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),
   "paymentAmount": zod.number().nullish(),
+  "remainingAmount": zod.number().min(cancelInventoryPurchasePaymentResponseRemainingAmountMin).optional(),
+  "receivableSettlements": zod.array(zod.object({
+  "journalEntryId": zod.number().int(),
+  "receivableId": zod.number().int(),
+  "employeeId": zod.number().int(),
+  "employeeName": zod.string(),
+  "date": zod.string(),
+  "amount": zod.number()
+})).optional(),
+  "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
+  "bankConnection": zod.union([zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "account": zod.string(),
+  "kind": zod.enum(['single', 'group'])
+}),zod.null()]).optional().describe('Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status.'),
+  "createdAt": zod.string(),
+  "editable": zod.boolean(),
+  "items": zod.array(zod.object({
+  "id": zod.number().int(),
+  "inventoryItemId": zod.number().int(),
+  "name": zod.string(),
+  "category": zod.string(),
+  "unit": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "totalAmount": zod.number()
+}))
+})
+
+
+/**
+ * @summary List employee receivables eligible for purchase settlement
+ */
+export const ListInventoryPurchaseReceivableOptionsParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ListInventoryPurchaseReceivableOptionsResponseItem = zod.object({
+  "id": zod.number().int(),
+  "employeeId": zod.number().int(),
+  "employeeName": zod.string(),
+  "date": zod.string(),
+  "description": zod.string(),
+  "openAmount": zod.number()
+})
+export const ListInventoryPurchaseReceivableOptionsResponse = zod.array(ListInventoryPurchaseReceivableOptionsResponseItem)
+
+
+/**
+ * @summary Settle part or all of a purchase from an employee receivable without a cash movement
+ */
+export const SettleInventoryPurchaseReceivableParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const settleInventoryPurchaseReceivableBodyDateRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const settleInventoryPurchaseReceivableBodyAmountExclusiveMin = 0;
+
+
+
+export const settleInventoryPurchaseReceivableBodyRequestKeyMin = 8;
+export const settleInventoryPurchaseReceivableBodyRequestKeyMax = 100;
+
+
+export const settleInventoryPurchaseReceivableBodyRequestKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+
+export const SettleInventoryPurchaseReceivableBody = zod.object({
+  "date": zod.string().regex(settleInventoryPurchaseReceivableBodyDateRegExp),
+  "amount": zod.number().gt(settleInventoryPurchaseReceivableBodyAmountExclusiveMin),
+  "receivableId": zod.number().int().min(1),
+  "employeeId": zod.number().int().min(1),
+  "requestKey": zod.string().min(settleInventoryPurchaseReceivableBodyRequestKeyMin).max(settleInventoryPurchaseReceivableBodyRequestKeyMax).regex(settleInventoryPurchaseReceivableBodyRequestKeyRegExp)
+})
+
+export const settleInventoryPurchaseReceivableResponseRemainingAmountMin = 0;
+
+
+
+
+export const SettleInventoryPurchaseReceivableResponse = zod.object({
+  "id": zod.number().int(),
+  "documentNumber": zod.string().describe('Daily purchase document number based on the selected date, formatted YYYY\/MM\/DD\/001.'),
+  "documentName": zod.string().optional(),
+  "materialType": zod.enum(['food', 'supply']),
+  "accountId": zod.number().int().nullable(),
+  "accountCode": zod.string().nullable(),
+  "accountName": zod.string().nullable(),
+  "supplierName": zod.string(),
+  "responsibleUserId": zod.number().int().nullish(),
+  "responsibleEmployeeId": zod.number().int().nullish(),
+  "responsibleName": zod.string().nullish(),
+  "hasReceipt": zod.boolean(),
+  "date": zod.string(),
+  "totalAmount": zod.number(),
+  "paid": zod.boolean(),
+  "paymentDate": zod.string().nullish(),
+  "paymentAmount": zod.number().nullish(),
+  "remainingAmount": zod.number().min(settleInventoryPurchaseReceivableResponseRemainingAmountMin).optional(),
+  "receivableSettlements": zod.array(zod.object({
+  "journalEntryId": zod.number().int(),
+  "receivableId": zod.number().int(),
+  "employeeId": zod.number().int(),
+  "employeeName": zod.string(),
+  "date": zod.string(),
+  "amount": zod.number()
+})).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),

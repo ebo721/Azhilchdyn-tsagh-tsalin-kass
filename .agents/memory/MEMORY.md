@@ -55,3 +55,4 @@
 - [Payroll and attendance closure](payroll-attendance-closure-scope.md) — Payroll closes attendance for the same effective period; only administrators may close or reopen.
 - [Payroll navigation design](payroll-navigation-design.md) — Two compact submenus; no dashboards or explanatory panels; controls share one desktop toolbar.
 - [Single login policy](single-login-policy.md) — Нэг нэрээр шинэ төхөөрөмжөөс нэвтрэхэд хуучин нэвтрэлтийг хүчингүй болгоно; ижил эрхтэй бусад нэрд нөлөөлөхгүй.
+- [Employee-funded purchases](inventory-receivable-payment-scope.md) — Inventory and supply purchases can partly clear employee receivables; pay the remainder later without duplicating cash.

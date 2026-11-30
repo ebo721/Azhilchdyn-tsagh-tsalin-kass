@@ -16,6 +16,7 @@ import {
 import { money } from "./date-utils.js";
 import type { Tx } from "./route-shared.js";
 import { planInventoryLots, stockQuantity, type InventoryConsumption } from "./inventory-lot-plan.js";
+import { inventoryReceivableSettlements, inventoryPurchasePaymentView } from "./inventory-receivable-settlement.js";
 
 export class InventoryBankPaymentConflictError extends Error {}
 export class OperatingExpenseBankPaymentConflictError extends Error {}
@@ -134,9 +135,10 @@ export async function inventoryPurchaseResponse(id: number) {
     .where(eq(inventoryPurchasesTable.id, id));
   if (!row) return null;
   const purchase = row.purchase;
-  const [items, closure] = await Promise.all([
+  const [items, closure, settlements] = await Promise.all([
     db.select().from(inventoryPurchaseItemsTable).where(eq(inventoryPurchaseItemsTable.purchaseId, id)),
     db.select({ id: cashClosuresTable.id }).from(cashClosuresTable).where(eq(cashClosuresTable.date, purchase.date)),
+    inventoryReceivableSettlements(db, [id]),
   ]);
   const [paymentGroup] = await db.select({
     bankTransactionId: inventoryPurchasePaymentGroupsTable.bankTransactionId,
@@ -163,12 +165,10 @@ export async function inventoryPurchaseResponse(id: number) {
     hasReceipt: purchase.hasReceipt,
     date: purchase.date,
     totalAmount: Number(purchase.totalAmount),
-    paid: purchase.paymentDate !== null,
-    paymentDate: purchase.paymentDate,
-    paymentAmount: purchase.paymentAmount === null ? null : Number(purchase.paymentAmount),
+    ...inventoryPurchasePaymentView(purchase, settlements),
     paymentGroupBankTransactionId: paymentGroup?.bankTransactionId ?? null,
     createdAt: purchase.createdAt.toISOString(),
-    editable: closure.length === 0,
+    editable: closure.length === 0 && settlements.length === 0,
     items: items.map((item) => ({
       id: item.id,
       inventoryItemId: item.inventoryItemId,
