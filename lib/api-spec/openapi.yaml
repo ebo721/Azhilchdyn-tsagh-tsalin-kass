@@ -114,6 +114,48 @@ paths:
       responses:
         "204":
           description: Logged out
+  /auth/connection-proof:
+    get:
+      operationId: getConnectionProof
+      tags: [auth]
+      summary: Short-lived signed connection metadata from the direct API edge
+      responses:
+        "200":
+          description: Connection metadata proof
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proof]
+                properties:
+                  proof: { type: [string, "null"] }
+  /users/login-sessions:
+    get:
+      operationId: listLoginSessions
+      tags: [users]
+      summary: Admin-only paginated login history
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: role
+          schema: { type: string, enum: [admin, hr, accountant, warehouse, viewer, technologist] }
+        - in: query
+          name: status
+          schema: { type: string, enum: [active, ended] }
+        - in: query
+          name: username
+          schema: { type: string, maxLength: 80 }
+      responses:
+        "200":
+          description: Login sessions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginSessionPage" }
+        "400": { description: Invalid filters }
+        "401": { description: Authentication required }
+        "403": { description: Administrator required }
   /users:
     post:
       operationId: createUser
@@ -3678,6 +3720,34 @@ components:
         menuPaths:
           type: [array, "null"]
           items: { type: string }
+    LoginSessionPage:
+      type: object
+      required: [items, page, pageSize, total, serverTime]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LoginSessionRecord" }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        serverTime: { type: string }
+    LoginSessionRecord:
+      type: object
+      required: [id, username, role, ip, device, browser, country, city, loggedInAt, lastSeenAt, expiresAt, endedAt, status]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        role: { type: string }
+        ip: { type: [string, "null"] }
+        device: { type: string }
+        browser: { type: string }
+        country: { type: [string, "null"] }
+        city: { type: [string, "null"] }
+        loggedInAt: { type: string }
+        lastSeenAt: { type: string }
+        expiresAt: { type: string }
+        endedAt: { type: [string, "null"] }
+        status: { type: string, enum: [active, logged_out, expired, revoked] }
     User:
       type: object
       required: [id, username, role]
@@ -3748,6 +3818,7 @@ components:
       type: object
       required: [username, password]
       properties:
+        connectionProof: { type: string, maxLength: 4096 }
         username: { type: string }
         password: { type: string }
     HealthStatus:

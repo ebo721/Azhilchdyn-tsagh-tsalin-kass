@@ -108,6 +108,7 @@ import type {
   ErrorResponse,
   FixedAsset,
   FixedAssetInput,
+  GetConnectionProof200,
   GetDashboardParams,
   GetHourBalanceParams,
   GetInventoryClosingQuoteParams,
@@ -157,10 +158,12 @@ import type {
   ListJournalEntriesParams,
   ListJournalPayablesParams,
   ListJournalReceivablesParams,
+  ListLoginSessionsParams,
   ListMealCountsParams,
   ListMealScheduleParams,
   ListShiftPlansParams,
   LoginInput,
+  LoginSessionPage,
   MaterialRequestCatalogItem,
   Meal,
   MealCount,
@@ -748,6 +751,167 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getLogoutHrManagerMutationOptions(options));
     }
+
+export const getGetConnectionProofUrl = () => {
+
+
+
+
+  return `/api/auth/connection-proof`
+}
+
+/**
+ * @summary Short-lived signed connection metadata from the direct API edge
+ */
+export const getConnectionProof = async ( options?: Parameters<typeof customFetch>[1]): Promise<GetConnectionProof200> => {
+
+  return customFetch<GetConnectionProof200>(getGetConnectionProofUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetConnectionProofQueryKey = () => {
+    return [
+    `/api/auth/connection-proof`
+    ] as const;
+    }
+
+
+export const getGetConnectionProofQueryOptions = <TData = Awaited<ReturnType<typeof getConnectionProof>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getConnectionProof>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetConnectionProofQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getConnectionProof>>> = ({ signal }) => getConnectionProof({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getConnectionProof>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetConnectionProofQueryResult = NonNullable<Awaited<ReturnType<typeof getConnectionProof>>>
+export type GetConnectionProofQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Short-lived signed connection metadata from the direct API edge
+ */
+
+export function useGetConnectionProof<TData = Awaited<ReturnType<typeof getConnectionProof>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getConnectionProof>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetConnectionProofQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListLoginSessionsUrl = (params?: ListLoginSessionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/users/login-sessions?${stringifiedParams}` : `/api/users/login-sessions`
+}
+
+/**
+ * @summary Admin-only paginated login history
+ */
+export const listLoginSessions = async (params?: ListLoginSessionsParams, options?: Parameters<typeof customFetch>[1]): Promise<LoginSessionPage> => {
+
+  return customFetch<LoginSessionPage>(getListLoginSessionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListLoginSessionsQueryKey = (params?: ListLoginSessionsParams,) => {
+    return [
+    `/api/users/login-sessions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListLoginSessionsQueryOptions = <TData = Awaited<ReturnType<typeof listLoginSessions>>, TError = ErrorType<void>>(params?: ListLoginSessionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listLoginSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListLoginSessionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listLoginSessions>>> = ({ signal }) => listLoginSessions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listLoginSessions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListLoginSessionsQueryResult = NonNullable<Awaited<ReturnType<typeof listLoginSessions>>>
+export type ListLoginSessionsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Admin-only paginated login history
+ */
+
+export function useListLoginSessions<TData = Awaited<ReturnType<typeof listLoginSessions>>, TError = ErrorType<void>>(
+ params?: ListLoginSessionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listLoginSessions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListLoginSessionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getCreateUserUrl = () => {
 

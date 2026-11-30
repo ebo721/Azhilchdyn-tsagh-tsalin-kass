@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import officeAttendanceRouter from "./office-attendance.js";
 import healthRouter from "./health.js";
 import authRouter from "./auth.js";
+import loginSessionsRouter from "./login-sessions.js";
 import bankTransactionsRouter from "./bank-transactions.js";
 import requireStaffAuth from "../middlewares/require-staff-auth.js";
 import employeesRouter from "./employees.js";
@@ -27,6 +28,7 @@ const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(authRouter);
+router.use(loginSessionsRouter);
 router.use(officeAttendanceRouter);
 router.use(requireStaffAuth);
 router.use(bankTransactionsRouter);
