@@ -27,6 +27,12 @@ description: Business expectations for salary paid in smaller amounts across thr
 
 **How to apply:** Require an explicit split confirmation, reuse the existing salary cash entry unchanged, and reconcile the full bank amount with salary plus canonical employee receivable in one journal. Represent only the excess as additional cash outflow, not another payroll payment. Unlinking must reverse the receivable and remove its ancillary cash atomically, refusing if the receivable has settlements. Never silently assign an excess on an ordinary matching request.
 
+Цалингийн гүйлгээг илүү дүнтэй банкны гүйлгээтэй холбоход журнал: Дт Цалингийн зардал 2,500,000₮, Дт Авлага 686,000₮, Кт Мөнгөн хөрөнгө 3,186,000₮. Касс: Цалин 2,500,000₮, Авлага 686,000₮; банкны зарлага нийт 3,186,000₮. Цаашид ч энэ зарчмыг мөрдөнө.
+
+**Why:** The user explicitly specified this accounting and cash split as the standing rule.
+
+**How to apply:** Treat the amounts as the user's example of salary plus excess receivable, not fixed constants. Do not classify the excess as salary expense or add a third cash expense for the full bank amount.
+
 Урьдчилгаа олгохдоо «Авлага» хэсэгт бүртгэсэн тухайн ажилтны авлагаас сонгож суутгана; цалингийн илүү олголтын авлага энэ хүсэлтийн хүрээнд хамаарахгүй.
 
 **Why:** The user explicitly selected registered receivables when asked which employee debt should be deducted.
