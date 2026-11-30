@@ -49,6 +49,7 @@ describe("inventory purchase payment", () => {
       account: "1234567890",
       counterparty: `Payment test ${process.pid}`,
       description: `Payment test ${process.pid} бараа материал`,
+      accountId: inventoryAccountId,
       fingerprint: `inventory-payment-bank-${process.pid}`,
     }).returning({ id: bankTransactionsTable.id });
     bankTransactionId = bankTransaction.id;
@@ -270,6 +271,48 @@ describe("inventory purchase payment", () => {
       await db.delete(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bank.id));
       await db.delete(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, purchaseIds));
       await db.delete(bankTransactionsTable).where(eq(bankTransactionsTable.id, bank.id));
+    }
+  });
+
+  it("lists inventory-classified expenses across previous and later months without a top-ten cutoff", async () => {
+    const [supply] = await db.select().from(chartOfAccountsTable).where(eq(chartOfAccountsTable.code, "1510"));
+    const [other] = await db.select().from(chartOfAccountsTable).where(eq(chartOfAccountsTable.code, "1200"));
+    assert.ok(supply); assert.ok(other);
+    const [purchase] = await db.insert(inventoryPurchasesTable).values({
+      materialType: "food", documentName: `All months ${process.pid}`, date: "2098-06-15",
+      totalAmount: 120_000, accountId: inventoryAccountId,
+    }).returning();
+    const positive = Array.from({ length: 13 }, (_, index) => ({
+      transactionAt: new Date(index < 6 ? "2098-01-10T09:00:00Z" : "2098-12-10T09:00:00Z"),
+      type: "expense", amount: 120_000, description: `Classified material ${index}`,
+      accountId: index === 12 ? supply.id : inventoryAccountId,
+      fingerprint: `inventory-all-months-${process.pid}-${index}`, account: "test",
+    }));
+    const base = { ...positive[0], description: "Бараа материал" };
+    const banks = await db.insert(bankTransactionsTable).values([
+      ...positive,
+      { ...base, accountId: null, fingerprint: `inventory-all-months-${process.pid}-unclassified` },
+      { ...base, accountId: other.id, fingerprint: `inventory-all-months-${process.pid}-other` },
+      { ...base, type: "income", fingerprint: `inventory-all-months-${process.pid}-income` },
+      { ...base, transferredAt: new Date(), fingerprint: `inventory-all-months-${process.pid}-used` },
+      { ...base, unclearAt: new Date(), fingerprint: `inventory-all-months-${process.pid}-unclear` },
+    ]).returning();
+    try {
+      const res = await fetch(`${baseUrl}/api/inventory/purchases/${purchase.id}/payment-bank-suggestions`, {
+        headers: { cookie: adminCookie },
+      });
+      assert.equal(res.status, 200);
+      const suggestions = await res.json() as Array<{ id: number; transactionAt: string }>;
+      const ids = new Set(suggestions.map(row => row.id));
+      for (const bank of banks.slice(0, positive.length)) {
+        assert.ok(ids.has(bank.id), `Missing inventory expense from ${bank.transactionAt.toISOString()}`);
+      }
+      for (const bank of banks.slice(positive.length)) {
+        assert.ok(!ids.has(bank.id), "Only classified, unused, clear inventory expenses are selectable");
+      }
+    } finally {
+      await db.delete(bankTransactionsTable).where(inArray(bankTransactionsTable.id, banks.map(bank => bank.id)));
+      await db.delete(inventoryPurchasesTable).where(eq(inventoryPurchasesTable.id, purchase.id));
     }
   });
 
