@@ -33,6 +33,7 @@ import {
   officeAttendancePunchesTable,
 } from "@workspace/db";
 import { getStaffSession } from "../lib/hr-session.js";
+import { canUseMenuApi } from "../lib/staff-menu-access.js";
 import {
   deviceSigningText,
   enrollmentSigningText,
@@ -60,6 +61,11 @@ async function requireAttendanceStaff(req: Parameters<Parameters<IRouter["get"]>
     sendInvalid(res, 401, "Нэвтрэх шаардлагатай");
     return false;
   }
+  if (!canUseMenuApi(session, req.path, req.method)) {
+    sendInvalid(res, 403, "Энэ хэрэглэгчид уг цэсийг нээгээгүй байна");
+    return false;
+  }
+  if (req.method === "GET" && session.menuPaths !== null) return true;
   if (session.role !== "admin" && session.role !== "hr") {
     sendInvalid(res, 403, "Зөвхөн админ эсвэл хүний нөөцийн ажилтан хандах эрхтэй");
     return false;

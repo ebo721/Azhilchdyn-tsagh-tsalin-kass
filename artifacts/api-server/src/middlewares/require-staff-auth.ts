@@ -14,6 +14,12 @@ const requireStaffAuth: RequestHandler = async (req, res, next) => {
     res.status(403).json({ error: "Энэ хэрэглэгчид уг цэсийг нээгээгүй байна" });
     return;
   }
+  // Explicit menu assignments grant read access independent of the legacy role.
+  // Mutations still pass through their existing role and handler-level guards.
+  if (session.menuPaths !== null && req.method === "GET") {
+    next();
+    return;
+  }
   if (req.method === "POST" && req.path === "/meal-counts/import") {
     if (session.role === "admin" || session.role === "warehouse") {
       next();

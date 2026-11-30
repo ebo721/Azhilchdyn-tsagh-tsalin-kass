@@ -37,7 +37,7 @@ export function ArAp({ canCreate }: { canCreate: boolean }) {
   const role = session.data?.authenticated ? String(session.data.role) : '';
   const canOpenPayroll = ['admin', 'accountant', 'viewer'].includes(role) && (menuPaths == null || menuPaths.includes('/payroll'));
 
-  const canLedger = ['admin', 'accountant'].includes(role);
+  const canLedger = ['admin', 'accountant'].includes(role) || menuPaths?.includes('/ar-ap');
   const rows = useMemo(() => tab === 'receivables'
     ? (receivables.data ?? []).map((row) => ({ ...row, balance: row.openAmount }))
     : (payables.data ?? []).map((row) => ({ ...row, balance: row.remainingBalance })),

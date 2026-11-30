@@ -14,7 +14,7 @@ export interface UserUpdateInput {
   /** @minLength 1 */
   newPassword?: string;
   /**
-     * @maxItems 18
+     * @maxItems 25
      * @nullable
      */
   menuPaths?: string[] | null;

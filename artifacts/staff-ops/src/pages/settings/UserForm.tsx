@@ -12,7 +12,7 @@ import {
   useUpdateUser,
   type User,
 } from '@workspace/api-client-react';
-import { STAFF_MENUS, ROLE_MENU_PATHS, defaultMenuPaths, visibleMenuPaths, validMenuSelection, type MenuStaffRole } from '@workspace/api-zod/staff-menu-policy';
+import { STAFF_MENUS, STAFF_MENU_SECTIONS, sectionMenuPath, defaultMenuPaths, validMenuSelection, type MenuStaffRole } from '@workspace/api-zod/staff-menu-policy';
 
 export const userRoleLabels: Record<string, string> = {
   admin: 'Админ',
@@ -44,7 +44,7 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
   const [password, setPassword] = useState('');
   const [ids, setIds] = useState<number[]>(user?.custodianEmployeeIds ?? []);
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<string[]>(() => user ? visibleMenuPaths(user.role as MenuStaffRole, user.menuPaths) : defaultMenuPaths('viewer'));
+  const [selected, setSelected] = useState<string[]>(() => user?.menuPaths ?? defaultMenuPaths((user?.role ?? 'viewer') as MenuStaffRole));
   const [usingDefaults, setUsingDefaults] = useState(user?.menuPaths == null);
   const [localError, setLocalError] = useState('');
 
@@ -54,13 +54,24 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
   const toggleId = (id: number) => setIds((cur) => cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
 
   const menuRole = role as MenuStaffRole;
-  const eligible = useMemo(() => STAFF_MENUS.filter((m) => (ROLE_MENU_PATHS[menuRole] as readonly string[]).includes(m.path)), [menuRole]);
+  const eligible = STAFF_MENUS;
   const effective = role === 'admin' && !selected.includes('/users') ? [...selected, '/users'] : selected;
-  const toggleMenu = (path: string) => {
-    setUsingDefaults(false);
-    setSelected((cur) => cur.includes(path) ? cur.filter((x) => x !== path) : [...cur, path]);
+  const changeRole = (next: User['role']) => {
+    setRole(next);
+    if (usingDefaults) setSelected(defaultMenuPaths(next as MenuStaffRole));
+    else if (next === 'admin') setSelected(current => current.includes('/users') ? current : [...current, '/users']);
+    setLocalError('');
   };
-  const changeRole = (next: User['role']) => { setRole(next); setSelected(defaultMenuPaths(next as MenuStaffRole)); setUsingDefaults(true); setLocalError(''); };
+  const toggleSection = (parent: string, key: string) => {
+    setUsingDefaults(false);
+    const path = sectionMenuPath(parent, key);
+    setSelected(current => {
+      const expanded = current.includes(parent)
+        ? [...current.filter(p => p !== parent), ...STAFF_MENU_SECTIONS.filter(s => s.parent === parent).map(s => sectionMenuPath(parent, s.key))]
+        : current;
+      return expanded.includes(path) ? expanded.filter(p => p !== path) : [...expanded, path];
+    });
+  };
 
   const pending = create.isPending || update.isPending;
   const serverError = creating ? create.error : update.error;
@@ -83,7 +94,7 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
   };
 
   const save = () => {
-    const menuPaths = usingDefaults ? null : eligible.map((m) => m.path as string).filter((p) => effective.includes(p));
+    const menuPaths = usingDefaults ? null : effective;
     if (!validMenuSelection(menuRole, menuPaths)) { setLocalError('Цэсийн сонголт буруу байна.'); return; }
     setLocalError('');
     const common = {
@@ -122,17 +133,26 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
       </div>}
 
       <fieldset className="space-y-2 rounded-xl border border-border p-3 text-xs" data-testid="group-user-menus">
-        <legend className="px-1 font-semibold">Харагдах цэс ({effective.length}/{eligible.length})</legend>
+        <legend className="px-1 font-semibold">Нээх модуль, дэд модуль</legend>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-muted-foreground">Зөвхөн сонгосон эрхийн хүрээн дэх цэсийг сонгох боломжтой.</span>
+          <span className="text-muted-foreground">Бүх эрхэд ижил цэс сонгоно. Сонгосон хэсэгт нэвтэрнэ; хийх үйлдлийн эрх тусдаа хэвээр.</span>
           <Button type="button" variant="outline" size="sm" onClick={() => { setSelected(defaultMenuPaths(menuRole)); setUsingDefaults(true); }} data-testid="button-reset-user-menus">Үндсэн цэс рүү буцаах</Button>
         </div>
         <div className="grid gap-x-3 sm:grid-cols-2">{eligible.map((m) => {
           const locked = role === 'admin' && m.path === '/users';
-          return <label key={m.path} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 font-normal hover:bg-secondary/40">
-            <input type="checkbox" checked={locked || effective.includes(m.path)} disabled={locked} onChange={() => toggleMenu(m.path)} data-testid={`checkbox-user-menu-${m.path === '/' ? 'home' : m.path.slice(1).replace(/\//g, '-')}`} />
+          const children = STAFF_MENU_SECTIONS.filter(s => s.parent === m.path);
+          return <div key={m.path}><label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 font-normal hover:bg-secondary/40">
+            <input type="checkbox" checked={locked || effective.includes(m.path)} disabled={locked} onChange={() => {
+              setUsingDefaults(false);
+              setSelected(cur => cur.includes(m.path)
+                ? cur.filter(p => p !== m.path && !children.some(s => p === sectionMenuPath(m.path, s.key)))
+                : [...cur.filter(p => !children.some(s => p === sectionMenuPath(m.path, s.key))), m.path]);
+            }} data-testid={`checkbox-user-menu-${m.path === '/' ? 'home' : m.path.slice(1).replace(/\//g, '-')}`} />
             <span>{m.label}</span>{locked && <span className="ml-auto text-[10px] text-muted-foreground">Заавал</span>}
-          </label>;
+          </label>{children.map(child => <label key={child.key} className="ml-5 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 font-normal text-muted-foreground hover:bg-secondary/40">
+            <input type="checkbox" checked={effective.includes(m.path) || effective.includes(sectionMenuPath(m.path, child.key))}
+              onChange={() => toggleSection(m.path, child.key)} data-testid={`checkbox-user-section-${m.path.slice(1)}-${child.key}`} />{child.label}
+          </label>)}</div>;
         })}</div>
         {effective.length === 0 && <p className="rounded-lg bg-accent/25 px-3 py-2 font-semibold" data-testid="text-user-menus-empty">Цэс сонгоогүй тул энэ хэрэглэгчид нээгдэх цэс байхгүй.</p>}
       </fieldset>

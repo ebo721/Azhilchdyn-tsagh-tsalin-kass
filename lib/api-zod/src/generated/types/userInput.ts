@@ -25,7 +25,7 @@ export interface UserInput {
      */
   fullName?: string | null;
   /**
-     * @maxItems 18
+     * @maxItems 25
      * @nullable
      */
   menuPaths?: string[] | null;
