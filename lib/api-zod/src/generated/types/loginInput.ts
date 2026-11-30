@@ -7,6 +7,8 @@
  */
 
 export interface LoginInput {
+  /** @maxLength 4096 */
+  connectionProof?: string;
   username: string;
   password: string;
 }

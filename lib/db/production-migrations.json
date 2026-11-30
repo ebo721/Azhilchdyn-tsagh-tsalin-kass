@@ -128,7 +128,11 @@
     {
       "filename": "20261025_fixed_asset_details.sql",
       "releaseMode": "expand"
+    },
+    {
+      "filename": "20261130_login_sessions.sql",
+      "releaseMode": "expand"
     }
   ],
-  "schemaFingerprint": "824a3d88f06e2e636fa6506e0584aa5ed253e7dbe5e9fd6a62af32403ebb308d"
+  "schemaFingerprint": "d43e73335b9da0f8d9e0ca7f7879b9b2356ea9f6a1bbe02340ef8b3004d82524"
 }

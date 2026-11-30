@@ -81,7 +81,12 @@ export const GetAuthSessionResponse = zod.object({
 })
 
 
+export const loginHrManagerBodyConnectionProofMax = 4096;
+
+
+
 export const LoginHrManagerBody = zod.object({
+  "connectionProof": zod.string().max(loginHrManagerBodyConnectionProofMax).optional(),
   "username": zod.string(),
   "password": zod.string()
 })
@@ -96,6 +101,53 @@ export const LoginHrManagerResponse = zod.object({
 
 
 export const LogoutHrManagerResponse = zod.void()
+
+
+/**
+ * @summary Short-lived signed connection metadata from the direct API edge
+ */
+export const GetConnectionProofResponse = zod.object({
+  "proof": zod.string().nullable()
+})
+
+
+/**
+ * @summary Admin-only paginated login history
+ */
+export const listLoginSessionsQueryPageDefault = 1;
+
+export const listLoginSessionsQueryUsernameMax = 80;
+
+
+
+export const ListLoginSessionsQueryParams = zod.object({
+  "page": zod.coerce.number().int().min(1).default(listLoginSessionsQueryPageDefault),
+  "role": zod.enum(['admin', 'hr', 'accountant', 'warehouse', 'viewer', 'technologist']).optional(),
+  "status": zod.enum(['active', 'ended']).optional(),
+  "username": zod.coerce.string().max(listLoginSessionsQueryUsernameMax).optional()
+})
+
+export const ListLoginSessionsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "username": zod.string(),
+  "role": zod.string(),
+  "ip": zod.string().nullable(),
+  "device": zod.string(),
+  "browser": zod.string(),
+  "country": zod.string().nullable(),
+  "city": zod.string().nullable(),
+  "loggedInAt": zod.string(),
+  "lastSeenAt": zod.string(),
+  "expiresAt": zod.string(),
+  "endedAt": zod.string().nullable(),
+  "status": zod.enum(['active', 'logged_out', 'expired', 'revoked'])
+})),
+  "page": zod.number().int(),
+  "pageSize": zod.number().int(),
+  "total": zod.number().int(),
+  "serverTime": zod.string()
+})
 
 
 /**

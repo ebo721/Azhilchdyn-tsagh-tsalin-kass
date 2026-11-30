@@ -1,6 +1,7 @@
 import { Router, type IRouter, type Response } from "express";
+import { randomUUID } from "node:crypto";
 import { count, eq, inArray, sql } from "drizzle-orm";
-import { db, employeesTable, inventoryCustodianEmployeesTable, usersTable } from "@workspace/db";
+import { db, employeesTable, inventoryCustodianEmployeesTable, usersTable, loginSessionsTable } from "@workspace/db";
 import { CreateUserBody, accessibleMenuPaths, validMenuSelection } from "@workspace/api-zod";
 import {
   createStaffSession,
@@ -10,7 +11,9 @@ import {
   isStaffRole,
   normalizeUsername,
   verifyPassword,
+  SESSION_SECONDS,
 } from "../lib/hr-session.js";
+import { describeAgent, readConnectionProof } from "../lib/login-connection.js";
 
 const router: IRouter = Router();
 
@@ -110,11 +113,25 @@ router.post("/auth/login", async (req, res) => {
     res.status(401).json({ error: "Нэвтрэх нэр эсвэл нууц үг буруу байна" });
     return;
   }
-  res.cookie(hrCookie.name, createStaffSession(user), hrCookie.options);
+  const sessionId = randomUUID();
+  const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000);
+  const connection = readConnectionProof(req.body?.connectionProof, req);
+  await db.transaction(async tx => {
+    await tx.insert(loginSessionsTable).values({
+      id: sessionId, userId: user.id, username: user.username, role: user.role,
+      tokenVersion: user.tokenVersion, expiresAt, ...connection,
+      ...describeAgent(req.get("user-agent") ?? ""),
+    });
+  });
+  res.cookie(hrCookie.name, createStaffSession(user, sessionId, expiresAt.getTime()), hrCookie.options);
   res.json({ authenticated: true, id: user.id, role: user.role, username: user.username, menuPaths: user.menuPaths });
 });
 
-router.post("/auth/logout", (_req, res) => {
+router.post("/auth/logout", async (req, res) => {
+  const session = await getStaffSession(req);
+  if (session?.sessionId) {
+    await db.update(loginSessionsTable).set({ endedAt: new Date() }).where(eq(loginSessionsTable.id, session.sessionId));
+  }
   res.clearCookie(hrCookie.name, { path: "/" });
   res.status(204).send();
 });

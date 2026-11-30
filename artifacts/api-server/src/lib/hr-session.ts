@@ -1,11 +1,11 @@
 import { createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { Request } from "express";
-import { db, usersTable, type User } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { db, usersTable, loginSessionsTable, type User } from "@workspace/db";
+import { and, eq, isNull, lt } from "drizzle-orm";
 
 const COOKIE_NAME = "staff_ops_hr";
-const SESSION_SECONDS = 8 * 60 * 60;
+export const SESSION_SECONDS = 8 * 60 * 60;
 
 function secret() {
   const value = process.env["SESSION_SECRET"];
@@ -47,16 +47,23 @@ export async function verifyPassword(password: string, passwordHash: string) {
   }
 }
 
-export function createStaffSession(user: Pick<User, "id" | "role" | "tokenVersion">): string;
+export function createStaffSession(user: Pick<User, "id" | "role" | "tokenVersion">, sessionId?: string, expiresAt?: number): string;
 /** @deprecated Sessions must be created from a database user. */
 export function createStaffSession(role: StaffRole): string;
-export function createStaffSession(user: Pick<User, "id" | "role" | "tokenVersion"> | StaffRole) {
+export function createStaffSession(user: Pick<User, "id" | "role" | "tokenVersion"> | StaffRole, sessionId?: string, expiresAt?: number) {
   const sessionUser = typeof user === "string" ? { id: 0, role: user, tokenVersion: 0 } : user;
-  const payload = Buffer.from(JSON.stringify({ userId: sessionUser.id, role: sessionUser.role, tokenVersion: sessionUser.tokenVersion, exp: Date.now() + SESSION_SECONDS * 1000 })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ userId: sessionUser.id, role: sessionUser.role, tokenVersion: sessionUser.tokenVersion, sid: sessionId, exp: expiresAt ?? Date.now() + SESSION_SECONDS * 1000 })).toString("base64url");
   return `${payload}.${signature(payload)}`;
 }
 
-export async function getStaffSession(req: Request): Promise<(Pick<User, "id" | "username" | "tokenVersion" | "menuPaths"> & { role: StaffRole }) | null> {
+type StaffSession = Pick<User, "id" | "username" | "tokenVersion" | "menuPaths"> & { role: StaffRole; sessionId?: string };
+const requestSessions = new WeakMap<Request, Promise<StaffSession | null>>();
+export function getStaffSession(req: Request): Promise<StaffSession | null> {
+  let pending = requestSessions.get(req);
+  if (!pending) { pending = readStaffSession(req); requestSessions.set(req, pending); }
+  return pending;
+}
+async function readStaffSession(req: Request): Promise<StaffSession | null> {
   const rawCookie = req.headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE_NAME}=`));
   const token = rawCookie?.slice(COOKIE_NAME.length + 1);
   if (!token) return null;
@@ -67,7 +74,7 @@ export async function getStaffSession(req: Request): Promise<(Pick<User, "id" | 
   const expectedBuffer = Buffer.from(expected);
   if (suppliedBuffer.length !== expectedBuffer.length || !timingSafeEqual(suppliedBuffer, expectedBuffer)) return null;
   try {
-    const data = JSON.parse(Buffer.from(payload, "base64url").toString()) as { userId?: number; tokenVersion?: number; exp?: number };
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString()) as { userId?: number; tokenVersion?: number; exp?: number; sid?: string };
     if (typeof data.userId !== "number" || !Number.isInteger(data.userId) || typeof data.tokenVersion !== "number" || !Number.isInteger(data.tokenVersion) || typeof data.exp !== "number" || data.exp <= Date.now()) return null;
     const userId = data.userId;
     const [user] = await db.select({
@@ -77,8 +84,19 @@ export async function getStaffSession(req: Request): Promise<(Pick<User, "id" | 
       tokenVersion: usersTable.tokenVersion,
       menuPaths: usersTable.menuPaths,
     }).from(usersTable).where(eq(usersTable.id, userId));
-    return user && isStaffRole(user.role) && user.tokenVersion === data.tokenVersion
-      ? user as Pick<User, "id" | "username" | "tokenVersion" | "menuPaths"> & { role: StaffRole } : null;
+    if (!user || !isStaffRole(user.role) || user.tokenVersion !== data.tokenVersion) return null;
+    if (data.sid !== undefined) {
+      if (typeof data.sid !== "string" || !/^[0-9a-f-]{36}$/.test(data.sid)) return null;
+      const [record] = await db.select().from(loginSessionsTable).where(eq(loginSessionsTable.id, data.sid));
+      if (!record || record.userId !== user.id || record.tokenVersion !== user.tokenVersion || record.endedAt || record.expiresAt.getTime() <= Date.now()) return null;
+      if (record.lastSeenAt.getTime() < Date.now() - 60_000) {
+        await db.update(loginSessionsTable).set({ lastSeenAt: new Date() }).where(and(
+          eq(loginSessionsTable.id, data.sid), isNull(loginSessionsTable.endedAt),
+          lt(loginSessionsTable.lastSeenAt, new Date(Date.now() - 60_000)),
+        ));
+      }
+    }
+    return { ...user, role: user.role, sessionId: data.sid };
   } catch {
     return null;
   }

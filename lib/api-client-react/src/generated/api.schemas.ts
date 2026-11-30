@@ -383,6 +383,44 @@ export interface AuthSession {
   menuPaths?: string[] | null;
 }
 
+export type LoginSessionRecordStatus = typeof LoginSessionRecordStatus[keyof typeof LoginSessionRecordStatus];
+
+
+export const LoginSessionRecordStatus = {
+  active: 'active',
+  logged_out: 'logged_out',
+  expired: 'expired',
+  revoked: 'revoked',
+} as const;
+
+export interface LoginSessionRecord {
+  id: string;
+  username: string;
+  role: string;
+  /** @nullable */
+  ip: string | null;
+  device: string;
+  browser: string;
+  /** @nullable */
+  country: string | null;
+  /** @nullable */
+  city: string | null;
+  loggedInAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  /** @nullable */
+  endedAt: string | null;
+  status: LoginSessionRecordStatus;
+}
+
+export interface LoginSessionPage {
+  items: LoginSessionRecord[];
+  page: number;
+  pageSize: number;
+  total: number;
+  serverTime: string;
+}
+
 export type UserRole = typeof UserRole[keyof typeof UserRole];
 
 
@@ -522,6 +560,8 @@ export interface ChartOfAccountInput {
 }
 
 export interface LoginInput {
+  /** @maxLength 4096 */
+  connectionProof?: string;
   username: string;
   password: string;
 }
@@ -3265,6 +3305,44 @@ export const JournalStatusParameter = {
 export type MealCountsDateFromParameter = MealCountDate;
 
 export type MealCountsDateToParameter = MealCountDate;
+
+export type GetConnectionProof200 = {
+  /** @nullable */
+  proof: string | null;
+};
+
+export type ListLoginSessionsParams = {
+/**
+ * @minimum 1
+ */
+page?: number;
+role?: ListLoginSessionsRole;
+status?: ListLoginSessionsStatus;
+/**
+ * @maxLength 80
+ */
+username?: string;
+};
+
+export type ListLoginSessionsRole = typeof ListLoginSessionsRole[keyof typeof ListLoginSessionsRole];
+
+
+export const ListLoginSessionsRole = {
+  admin: 'admin',
+  hr: 'hr',
+  accountant: 'accountant',
+  warehouse: 'warehouse',
+  viewer: 'viewer',
+  technologist: 'technologist',
+} as const;
+
+export type ListLoginSessionsStatus = typeof ListLoginSessionsStatus[keyof typeof ListLoginSessionsStatus];
+
+
+export const ListLoginSessionsStatus = {
+  active: 'active',
+  ended: 'ended',
+} as const;
 
 export type GetDashboardParams = {
 /**
