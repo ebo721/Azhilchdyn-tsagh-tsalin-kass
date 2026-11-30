@@ -69,7 +69,7 @@ describe("inventory employee receivable settlement", () => {
     [ { id: receivableId } ] = await db.select().from(receivablesTable).where(eq(receivablesTable.originJournalEntryId, origin.journalEntryId));
     const [bank] = await db.insert(bankTransactionsTable).values({
       type: "expense", amount: 300_000, transactionAt: new Date(`${bankDate}T10:00:00Z`),
-      description: prefix, fingerprint: prefix, account: "test",
+      description: prefix, fingerprint: prefix, account: "test", accountId: accounts["1510"],
     }).returning();
     bankId = bank.id;
     server = app.listen(0); base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
