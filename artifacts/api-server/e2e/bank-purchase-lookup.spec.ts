@@ -49,6 +49,9 @@ test("bank-only accountant can select purchases despite an old transport classif
   await page.goto("/bank-transactions/journal-review");
   await page.getByTestId(`button-select-bank-purchases-${bankId}`).click();
   const panel = page.getByTestId(`bank-document-link-panel-${bankId}`);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(panel.getByText("Шинэ бараа материалын худалдан авалт", { exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Хадгалах", exact: true })).toBeDisabled();
   for (const id of eligibleIds) {
     await expect(panel.getByTestId(`checkbox-link-purchase-${bankId}-${id}`)).toBeVisible();
     await panel.getByTestId(`checkbox-link-purchase-${bankId}-${id}`).check();
@@ -61,6 +64,14 @@ test("bank-only accountant can select purchases despite an old transport classif
   const [bank] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId));
   expect(bank.journalEntryId).toBeNull();
   expect(bank.cashTransactionId).toBeNull();
+  let savedIds: number[] = [];
+  await page.route(`**/api/bank-transactions/${bankId}/link-purchases`, async route => {
+    savedIds = route.request().postDataJSON().inventoryPurchaseIds;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(bank) });
+  });
+  await panel.getByRole("button", { name: "Хадгалах", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(savedIds).toEqual(eligibleIds);
 });
 
 test("phone shows lookup failure rather than false empty purchases and retry restores the list", async ({ page }) => {
@@ -72,6 +83,7 @@ test("phone shows lookup failure rather than false empty purchases and retry res
   await page.goto("/bank-transactions/journal-review");
   await page.getByTestId(`button-select-bank-purchases-${bankId}`).click();
   const panel = page.getByTestId(`bank-document-link-panel-${bankId}`);
+  await expect(page.getByRole("dialog")).toBeVisible();
   await expect(panel.getByRole("alert")).toContainText("баримт байхгүй гэсэн үг биш");
   await page.unroute("**/api/inventory/purchases");
   await panel.getByRole("button", { name: "Дахин оролдох", exact: true }).click();

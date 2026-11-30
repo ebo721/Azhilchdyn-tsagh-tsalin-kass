@@ -201,6 +201,7 @@ describe("bank document linking", () => {
     assert.equal(linkedCash.journalEntryId, result.journalEntryId);
     const [linkedBank] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId));
     assert.equal(linkedBank.cashTransactionId, cashBefore.id);
+    assert.equal(linkedBank.journalEntryId,result.journalEntryId);
 
     const protectedDelete = await fetch(`${baseUrl}/api/journal/entries/${result.journalEntryId}`, {
       method: "DELETE", headers: { cookie },
@@ -230,6 +231,8 @@ describe("bank document linking", () => {
       .where(eq(cashTransactionsTable.id, cashBefore.id));
     assert.equal(cashAfterUpdate.description, "Changed linked asset (3 ширхэг)");
     assert.equal(cashAfterUpdate.bankTransactionId, bankId);
+    const [bankAfterEdit] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id,bankId));
+    assert.equal(bankAfterEdit.journalEntryId,cashAfterUpdate.journalEntryId);
     assert.notEqual(cashAfterUpdate.journalEntryId, result.journalEntryId);
     assert.ok(cashAfterUpdate.journalEntryId);
     journalIds.push(cashAfterUpdate.journalEntryId);
@@ -1431,6 +1434,8 @@ describe("bank document linking", () => {
     assert.equal(expense.paymentDate, "2099-08-02"); assert.equal(expense.bankTransactionId, bankId); assert.equal(expense.cashTransactionId, result.cashTransactionId);
     const [cash] = await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.id, result.cashTransactionId));
     assert.equal(cash.bankTransactionId, bankId); assert.ok(cash.journalEntryId);
+    const [bankAfterExpense] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id,bankId));
+    assert.equal(bankAfterExpense.journalEntryId,cash.journalEntryId);
   });
 
   it("rolls back a mismatched new expense without claiming the bank", async () => {

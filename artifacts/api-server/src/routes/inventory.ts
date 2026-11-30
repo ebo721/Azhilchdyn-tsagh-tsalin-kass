@@ -15,6 +15,7 @@ import {
 import { listPendingInventoryPurchases, pendingPurchaseSuggestions } from "../lib/pending-inventory-purchases.js";
 import { inventoryPurchaseBankLinks } from "../lib/inventory-purchase-bank-links.js";
 import { linkBankPurchase } from "../lib/bank-document-linking.js";
+import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import { inventoryOpeningBalancesTable, inventoryOpeningConsumptionsTable } from "@workspace/db";
 import { createServer } from "node:http";
 import {
@@ -1084,6 +1085,7 @@ router.put("/inventory/purchases/:id/payment", async (req, res, next) => {
         return "bank_mismatch" as const;
       }
       if (existingCash?.bankTransactionId && existingCash.bankTransactionId !== bank.id) return "bank_conflict" as const;
+      if (bank.journalEntryId !== null || existingCash?.journalEntryId) return "bank_conflict" as const;
       if ((bank.cashTransactionId !== null || bank.transferredAt !== null) && bank.cashTransactionId !== existingCash?.id) {
         return "bank_conflict" as const;
       }
@@ -1158,9 +1160,7 @@ router.put("/inventory/purchases/:id/payment", async (req, res, next) => {
       if (posting.status !== "posted") {
         throw new Error("Inventory purchase journal entry must be balanced");
       }
-      await tx.update(cashTransactionsTable)
-        .set({ journalEntryId: posting.journalEntryId })
-        .where(eq(cashTransactionsTable.id, cash!.id));
+      await linkSettlementJournal(tx, cash!.id, posting.journalEntryId);
       return "paid" as const;
     });
     if (result === "purchase_missing") {
@@ -1233,7 +1233,7 @@ router.delete("/inventory/purchases/:id/payment", async (req, res, next) => {
       ));
       if (cash?.bankTransactionId) {
         await tx.update(bankTransactionsTable)
-          .set({ cashTransactionId: null, transferredAt: null })
+          .set({ cashTransactionId: null, transferredAt: null, journalEntryId: null })
           .where(and(
             eq(bankTransactionsTable.id, cash.bankTransactionId),
             eq(bankTransactionsTable.cashTransactionId, cash.id),
@@ -1243,7 +1243,7 @@ router.delete("/inventory/purchases/:id/payment", async (req, res, next) => {
         await voidJournalEntry(tx, { journalEntryId: cash.journalEntryId, voidedBy: null });
       }
       await tx.update(inventoryPurchasesTable)
-        .set({ paymentDate: null, paymentAmount: null })
+        .set({ paymentDate: null, paymentAmount: null, journalEntryId: null })
         .where(eq(inventoryPurchasesTable.id, id));
       await tx.delete(cashTransactionsTable).where(and(
         eq(cashTransactionsTable.sourceType, "inventory_purchase"),
@@ -1296,9 +1296,12 @@ router.delete("/inventory/purchases/:id", async (req, res, next) => {
       if (consumedLine) {
         return { kind: "consumed" as const };
       }
+      if (cash?.journalEntryId) {
+        await voidJournalEntry(tx, { journalEntryId: cash.journalEntryId, voidedBy: null });
+      }
       if (cash?.bankTransactionId) {
         await tx.update(bankTransactionsTable)
-          .set({ cashTransactionId: null, transferredAt: null })
+          .set({ cashTransactionId: null, transferredAt: null, journalEntryId: null })
           .where(and(
             eq(bankTransactionsTable.id, cash.bankTransactionId),
             eq(bankTransactionsTable.cashTransactionId, cash.id),

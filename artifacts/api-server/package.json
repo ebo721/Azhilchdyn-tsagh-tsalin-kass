@@ -12,6 +12,7 @@
     "test": "tsx --test src/**/*.test.ts",
     "test:runtime-exports": "node --test ./runtime-exports.test.mjs",
     "audit:payroll": "tsx --conditions=workspace src/tools/audit-payroll.ts",
+    "repair:financial-links": "tsx --conditions=workspace src/tools/repair-financial-links.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit"
   },
   "dependencies": {

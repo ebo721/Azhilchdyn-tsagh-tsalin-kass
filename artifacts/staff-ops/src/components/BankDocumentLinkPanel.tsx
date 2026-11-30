@@ -36,12 +36,14 @@ export function BankDocumentLinkPanel({
   initialExpenseAccountId,
   initialPurchaseMaterialType,
   initialFixedAsset,
+  existingPurchasesOnly = false,
 }: {
   row: BankTransactionJournalReviewItem;
   onClose: () => void;
   initialExpenseAccountId?: number;
   initialPurchaseMaterialType?: 'food' | 'supply';
   initialFixedAsset?: boolean;
+  existingPurchasesOnly?: boolean;
 }) {
   const qc = useQueryClient();
   const [type, setType] = useState<LinkType>(initialFixedAsset ? 'fixed-asset' : initialPurchaseMaterialType ? 'purchase' : 'expense');
@@ -75,9 +77,10 @@ export function BankDocumentLinkPanel({
   const unpaidPurchases = useMemo(
     () => (purchases.data ?? []).filter((item) =>
       !item.paymentDate && item.date <= row.date
+      && (!existingPurchasesOnly || item.materialType === initialPurchaseMaterialType)
       && Math.round(item.totalAmount * 100) > 0
       && Math.round(item.totalAmount * 100) <= Math.round(row.amount * 100)),
-    [purchases.data, row.date, row.amount],
+    [purchases.data, row.date, row.amount, existingPurchasesOnly, initialPurchaseMaterialType],
   );
   const selectedPurchaseTotalCents = unpaidPurchases
     .filter((item) => selectedPurchaseIds.includes(item.id))
@@ -177,7 +180,7 @@ export function BankDocumentLinkPanel({
               <p className="text-sm font-semibold">1800 дансны зарлагад эд хөрөнгийн баримт заавал холбоно.</p>
               <p className="mt-1 text-xs text-muted-foreground">Энэ гүйлгээгээр шинэ хөрөнгө үүсгэх эсвэл ижил огноо, нийт дүнтэй бүртгэлтэй хөрөнгийг сонгоно. Урьдчилан бүртгэх бол <Link href="/fixed-assets" className="font-semibold text-primary underline">Эд хөрөнгө</Link> хэсэгт нэмээд энд буцаж холбоно. Холболт банк, касс, журналыг нэг үйлдлээр бичнэ.</p>
             </div>
-          ) : (
+          ) : !existingPurchasesOnly && (
             <div className="mb-3 flex gap-2">
               <Button type="button" size="sm" variant={type === 'expense' ? 'default' : 'outline'} disabled={!!initialPurchaseMaterialType} onClick={() => { setType('expense'); setExistingId(''); setSelectedPurchaseIds([]); }}>Зардал</Button>
               <Button type="button" size="sm" variant={type === 'purchase' ? 'default' : 'outline'} onClick={() => { setType('purchase'); setExistingId(''); setSelectedPurchaseIds([]); }}>Худалдан авалт</Button>
@@ -226,13 +229,13 @@ export function BankDocumentLinkPanel({
                   Сонгосон: {money(selectedPurchaseTotalCents / 100)} · Зөрүү: {money((bankAmountCents - selectedPurchaseTotalCents) / 100)}
                 </p>
                 <Button type="button" size="sm" disabled={!selectedPurchasesMatch || linking} onClick={submitSelectedPurchases} data-testid={`button-link-selected-purchases-${row.id}`}>
-                  {linking ? 'Холбож байна...' : `${selectedPurchaseIds.length} худалдан авалт холбох`}
+                  {linking ? 'Хадгалж байна...' : existingPurchasesOnly ? 'Хадгалах' : `${selectedPurchaseIds.length} худалдан авалт холбох`}
                 </Button>
               </div>
                {selectedPurchaseMaterialTypes.size > 1 && <p className="text-xs text-destructive">Бараа материал, хангамжийн баримтыг нэг төлбөрт холих боломжгүй.</p>}
             </div>
           )}
-          {type === 'expense' ? (
+          {!existingPurchasesOnly && (type === 'expense' ? (
             <form onSubmit={submitExpense} className="space-y-3 border-t border-border/60 pt-3">
               <p className="text-xs font-semibold text-muted-foreground">Шинэ үйл ажиллагааны зардал</p>
               <input value={description} onChange={(event) => setDescription(event.target.value)} required className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" placeholder="Утга" data-testid={`input-link-expense-description-${row.id}`} />
@@ -277,7 +280,7 @@ export function BankDocumentLinkPanel({
               <p className={assetMatchesBank ? 'text-xs text-muted-foreground' : 'text-xs font-semibold text-destructive'}>Нийт: {money(assetTotal)} / Банкны дүн: {money(row.amount)}</p>
               <Button type="submit" size="sm" disabled={linkFixedAsset.isPending || !assetMatchesBank || !assetName.trim()}>Шинэ эд хөрөнгө үүсгэж холбох</Button>
             </form>
-          )}
+          ))}
           {error && <p className="mt-3 rounded-md bg-destructive/10 p-2 text-xs text-destructive">{error instanceof Error ? error.message : 'Баримт холбох үед алдаа гарлаа.'}</p>}
         </>
       )}

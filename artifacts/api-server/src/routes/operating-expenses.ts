@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { isForeignExpensePayment } from "../lib/cash-source-ownership.js";
 import { createServer } from "node:http";
 import { assertNotInternalTransfer, notInternalTransfer } from "../lib/bank-internal-transfer.js";
 import {
@@ -158,6 +159,7 @@ import {
   shouldMirrorCashAsOperatingExpense,
 } from "../lib/cash-account.js";
 import { postJournalEntry, voidJournalEntry } from "../lib/journal-posting.js";
+import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import * as shared from "../lib/route-shared.js";
 import { operatingExpenseAccountingStatuses } from "../lib/operating-expense-accounting.js";
 import type { SalaryHistoryRow, PayrollCalculationData, Tx } from "../lib/route-shared.js";
@@ -265,6 +267,7 @@ router.get("/operating-expenses/:id/payment-bank-suggestions", async (req, res, 
       notInternalTransfer,
       eq(bankTransactionsTable.type, "expense"), isNull(bankTransactionsTable.cashTransactionId),
       isNull(bankTransactionsTable.transferredAt), isNull(bankTransactionsTable.unclearAt),
+      isNull(bankTransactionsTable.journalEntryId),
       gte(bankTransactionsTable.transactionAt, start), lte(bankTransactionsTable.transactionAt, end),
     ));
     const expenseAccountName = await operatingExpenseAccountName(expense.accountId);
@@ -295,7 +298,7 @@ router.put("/operating-expenses/:id/payment", async (req, res, next) => {
         if (!bank) return "bank_missing" as const;
         await assertNotInternalTransfer(tx, bank.id);
         const bankDate = calendarDateText(bank.transactionAt);
-        if (bank.type !== "expense" || bankDate !== input.date || Number(bank.amount) !== Number(input.amount) || bank.cashTransactionId || bank.transferredAt || bank.unclearAt) return "bank_conflict" as const;
+        if (bank.type !== "expense" || bankDate !== input.date || Number(bank.amount) !== Number(input.amount) || bank.cashTransactionId || bank.transferredAt || bank.unclearAt || bank.journalEntryId !== null) return "bank_conflict" as const;
       }
       const cashAccount = await cashAccountForCategory(tx, "Үйл ажиллагааны зардал");
       const [cash] = await tx.insert(cashTransactionsTable).values({
@@ -321,7 +324,7 @@ router.put("/operating-expenses/:id/payment", async (req, res, next) => {
         bankTransactionId: input.bankTransactionId ?? null, cashTransactionId: cash.id,
       }).where(eq(operatingExpensesTable.id, id));
       const journalEntryId = await postOperatingExpenseJournal(tx, cash, expense.accountId, input.bankTransactionId ?? null);
-      await tx.update(cashTransactionsTable).set({ journalEntryId }).where(eq(cashTransactionsTable.id, cash.id));
+      await linkSettlementJournal(tx, cash.id, journalEntryId);
       return "ok" as const;
     });
     if (result === "missing") { res.status(404).json({ error: "Зардал олдсонгүй" }); return; }
@@ -353,8 +356,9 @@ router.delete("/operating-expenses/:id/payment", async (req, res, next) => {
         eq(cashTransactionsTable.id, expense.cashTransactionId ?? -1),
       )).for("update");
       const [legacyCash] = cash ? [cash] : await tx.select().from(cashTransactionsTable).where(and(eq(cashTransactionsTable.sourceType, "operating_expense"), eq(cashTransactionsTable.sourceKey, `expense:${id}`))).for("update");
+      if (legacyCash && isForeignExpensePayment(legacyCash,id)) return "ownership_conflict" as const;
       if (legacyCash?.journalEntryId) await voidJournalEntry(tx, { journalEntryId: legacyCash.journalEntryId, voidedBy: null });
-      if (legacyCash?.bankTransactionId) await tx.update(bankTransactionsTable).set({ cashTransactionId: null, transferredAt: null }).where(eq(bankTransactionsTable.id, legacyCash.bankTransactionId));
+      if (legacyCash?.bankTransactionId) await tx.update(bankTransactionsTable).set({ cashTransactionId: null, transferredAt: null, journalEntryId: null }).where(eq(bankTransactionsTable.id, legacyCash.bankTransactionId));
       await tx.update(operatingExpensesTable).set({ bankTransactionId: null, cashTransactionId: null }).where(eq(operatingExpensesTable.id, id));
       await tx.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, legacyCash?.id ?? -1));
       await tx.update(operatingExpensesTable).set({ paymentDate: null, paymentAmount: null }).where(eq(operatingExpensesTable.id, id));
@@ -362,6 +366,7 @@ router.delete("/operating-expenses/:id/payment", async (req, res, next) => {
     });
     if (result === "missing") { res.status(404).json({ error: "Зардал олдсонгүй" }); return; }
     if (result === "closed") { res.status(409).json({ error: "Өндөрлөсөн өдрийн төлбөрийг цуцлах боломжгүй" }); return; }
+    if (result === "ownership_conflict") { res.status(409).json({ error: "Энэ төлбөр өөр эх баримтад харьяалагдаж байна. Холбоосын зөрүүг эх баримтаар тусад нь шийдвэрлэнэ үү" }); return; }
     const [row] = await db.select().from(operatingExpensesTable).where(eq(operatingExpensesTable.id, id));
     res.json(CancelOperatingExpensePaymentResponse.parse(await operatingExpenseResponse(row, await operatingExpenseAccountName(row.accountId))));
   } catch (error) { next(error); }
@@ -378,8 +383,9 @@ router.delete("/operating-expenses/:id", async (req, res, next) => {
       if (expense.paymentDate && await isCashDateClosed(expense.paymentDate)) return "closed" as const;
       const [cash] = await tx.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.id, expense.cashTransactionId ?? -1)).for("update");
       const [legacyCash] = cash ? [cash] : await tx.select().from(cashTransactionsTable).where(and(eq(cashTransactionsTable.sourceType, "operating_expense"), eq(cashTransactionsTable.sourceKey, `expense:${id}`))).for("update");
+      if (legacyCash && isForeignExpensePayment(legacyCash,id)) return "ownership_conflict" as const;
       if (legacyCash?.journalEntryId) await voidJournalEntry(tx, { journalEntryId: legacyCash.journalEntryId, voidedBy: null });
-      if (legacyCash?.bankTransactionId) await tx.update(bankTransactionsTable).set({ cashTransactionId: null, transferredAt: null }).where(eq(bankTransactionsTable.id, legacyCash.bankTransactionId));
+      if (legacyCash?.bankTransactionId) await tx.update(bankTransactionsTable).set({ cashTransactionId: null, transferredAt: null, journalEntryId: null }).where(eq(bankTransactionsTable.id, legacyCash.bankTransactionId));
       await tx.update(operatingExpensesTable).set({ bankTransactionId: null, cashTransactionId: null }).where(eq(operatingExpensesTable.id, id));
       await tx.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, legacyCash?.id ?? -1));
       await tx.delete(operatingExpensesTable).where(eq(operatingExpensesTable.id, id));
@@ -387,6 +393,7 @@ router.delete("/operating-expenses/:id", async (req, res, next) => {
     });
     if (deleted === "missing") { res.status(404).json({ error: "Зардал олдсонгүй" }); return; }
     if (deleted === "closed") { res.status(409).json({ error: "Өндөрлөсөн өдрийн зардлыг устгах боломжгүй" }); return; }
+    if (deleted === "ownership_conflict") { res.status(409).json({ error: "Энэ төлбөр өөр эх баримтад харьяалагдаж байна. Холбоосын зөрүүг эх баримтаар тусад нь шийдвэрлэнэ үү" }); return; }
     res.status(204).send();
   } catch (error) { next(error); }
 });
