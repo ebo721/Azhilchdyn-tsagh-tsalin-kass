@@ -13,6 +13,7 @@ import app from "../app.js";
 import { createStaffSession, hrCookie } from "../lib/hr-session.js";
 import { postJournalEntry } from "../lib/journal-posting.js";
 import { linkBankPurchase, linkBankPurchases } from "../lib/bank-document-linking.js";
+import { postPendingInventoryPurchase } from "../lib/pending-inventory-purchases.js";
 import type { InventoryPurchase } from "@workspace/api-zod";
 
 describe("inventory employee receivable settlement", () => {
@@ -78,6 +79,7 @@ describe("inventory employee receivable settlement", () => {
     await db.delete(cashClosuresTable).where(eq(cashClosuresTable.date, date));
     if (purchaseIds.length) {
       await db.update(bankTransactionsTable).set({ cashTransactionId: null, journalEntryId: null, transferredAt: null }).where(eq(bankTransactionsTable.id, bankId));
+      await db.delete(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bankId));
       await db.delete(cashTransactionsTable).where(and(eq(cashTransactionsTable.sourceType, "inventory_purchase"),
         inArray(cashTransactionsTable.sourceKey, purchaseIds.map(id => `purchase:${id}`))));
       await db.delete(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, purchaseIds));
@@ -187,5 +189,62 @@ describe("inventory employee receivable settlement", () => {
     assert.equal(await balance(), 400_000);
     for (const id of ids) await cancel(id);
     assert.equal(await balance(), 1_000_000);
+  });
+  it("lists and adopts posted pending payments for both material types without another cash or journal", async () => {
+    for (const type of ["food", "supply"]) {
+      const id = await purchase(300_000, type), competitor = await purchase(300_000, type);
+      const code = type === "supply" ? "1510" : "1500";
+      const [account] = await db.select().from(chartOfAccountsTable).where(eq(chartOfAccountsTable.id, accounts[code]));
+      const [bank] = await db.update(bankTransactionsTable).set({ accountId: account.id })
+        .where(eq(bankTransactionsTable.id, bankId)).returning();
+      const posted = await db.transaction(tx => postPendingInventoryPurchase(tx, bank, account));
+      const [before] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId));
+      const linesBefore = await db.select().from(journalLinesTable).where(eq(journalLinesTable.journalEntryId, posted.journalEntryId));
+      const suggestions = await call(`/inventory/purchases/${id}/payment-bank-suggestions`);
+      assert.equal(suggestions.status, 200);
+      assert.ok((await suggestions.json() as Array<{ id: number }>).some(row => row.id === bankId));
+      // A broken pending journal link is neither listed nor accepted.
+      await db.update(cashTransactionsTable).set({ journalEntryId: null }).where(eq(cashTransactionsTable.id, before.cashTransactionId!));
+      const broken = await call(`/inventory/purchases/${id}/payment-bank-suggestions`);
+      assert.ok(!(await broken.json() as Array<{ id: number }>).some(row => row.id === bankId));
+      assert.equal((await call(`/inventory/purchases/${id}/payment`, "PUT", {
+        date: bankDate, amount: 300_000, bankTransactionId: bankId,
+      })).status, 409);
+      await db.update(cashTransactionsTable).set({ journalEntryId: posted.journalEntryId }).where(eq(cashTransactionsTable.id, before.cashTransactionId!));
+      const results = await Promise.all([id, competitor].map(p => call(`/inventory/purchases/${p}/payment`, "PUT", {
+        date: bankDate, amount: 300_000, bankTransactionId: bankId,
+      })));
+      assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+      const winner = [id, competitor][results.findIndex(r => r.status === 200)];
+      const paid = await results.find(r => r.status === 200)!.json() as InventoryPurchase;
+      assert.equal(paid.paid, true); assert.equal(paid.remainingAmount, 0);
+      const [afterBank] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId));
+      assert.equal(afterBank.cashTransactionId, before.cashTransactionId);
+      assert.equal(afterBank.journalEntryId, posted.journalEntryId);
+      const cash = await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bankId));
+      assert.equal(cash.length, 1); assert.equal(cash[0].sourceKey, `purchase:${winner}`);
+      assert.deepEqual(await db.select().from(journalLinesTable).where(eq(journalLinesTable.journalEntryId, posted.journalEntryId)), linesBefore);
+      const used = await call(`/inventory/purchases/${winner === id ? competitor : id}/payment-bank-suggestions`);
+      assert.ok(!(await used.json() as Array<{ id: number }>).some(row => row.id === bankId));
+      await cancel(winner);
+    }
+  });
+  it("reuses a pending bank payment for the remainder after employee-receivable clearing", async () => {
+    const id = await purchase(700_000);
+    assert.equal((await settle(id, 400_000)).status, 200);
+    const [bank] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId));
+    const [account] = await db.select().from(chartOfAccountsTable).where(eq(chartOfAccountsTable.id, accounts["1510"]));
+    const posted = await db.transaction(tx => postPendingInventoryPurchase(tx, bank, account));
+    const response = await call(`/inventory/purchases/${id}/payment`, "PUT", {
+      date: bankDate, amount: 300_000, bankTransactionId: bankId,
+    }, "warehouse");
+    assert.equal(response.status, 200, await response.clone().text());
+    const paid = await response.json() as InventoryPurchase;
+    assert.equal(paid.paymentAmount, 700_000); assert.equal(paid.remainingAmount, 0);
+    const cash = await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bankId));
+    assert.equal(cash.length, 1); assert.equal(cash[0].amount, 300_000);
+    assert.equal(cash[0].journalEntryId, posted.journalEntryId);
+    assert.equal(await balance(), 600_000);
+    await cancel(id); assert.equal(await balance(), 1_000_000);
   });
 });

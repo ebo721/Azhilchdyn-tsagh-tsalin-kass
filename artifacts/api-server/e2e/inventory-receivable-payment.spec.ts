@@ -14,7 +14,7 @@ let userId: number, employeeId: number, purchaseId: number, receivableId: number
 test.beforeAll(async () => {
   const [u] = await db.insert(usersTable).values({
     username: prefix, normalizedUsername: prefix, passwordHash: await hashPassword(password), role: "admin",
-    menuPaths: ["/users", "/inventory?section=purchases"],
+    menuPaths: ["/users", "/inventory?section=purchases", "/bank-transactions"],
   }).returning();
   userId = u.id;
   const [employee] = await db.insert(employeesTable).values({ name: prefix, role: "test", baseSalary: 0 }).returning();
@@ -42,7 +42,10 @@ test.beforeAll(async () => {
   bankId = bank.id;
 });
 test.afterAll(async () => {
-  if (bankId) await db.update(bankTransactionsTable).set({ cashTransactionId: null, journalEntryId: null, transferredAt: null }).where(eq(bankTransactionsTable.id, bankId));
+  if (bankId) {
+    await db.update(bankTransactionsTable).set({ cashTransactionId: null, journalEntryId: null, transferredAt: null }).where(eq(bankTransactionsTable.id, bankId));
+    await db.delete(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bankId));
+  }
   if (purchaseId) {
     await db.delete(cashTransactionsTable).where(and(eq(cashTransactionsTable.sourceType, "inventory_purchase"), eq(cashTransactionsTable.sourceKey, `purchase:${purchaseId}`)));
     await db.delete(inventoryPurchasesTable).where(eq(inventoryPurchasesTable.id, purchaseId));
@@ -61,11 +64,15 @@ test.afterAll(async () => {
   await pool.end();
 });
 for (const width of [1440, 390]) {
-  test(`${width}px: partial receivable payment, immediate reopen, remaining bank payment and cancellation`, async ({ page }) => {
+  test(`${width}px: partial receivable payment, reopen, pending bank payment reuse and cancellation`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 950 });
     const login = await page.request.post("/api/auth/login", { data: { username: prefix, password } });
     expect(login.status()).toBe(200);
+    const [initialBank] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId));
+    const posted = await page.request.post(`/api/bank-transactions/${bankId}/post-journal`, { data: { accountId: initialBank.accountId } });
+    expect(posted.status()).toBe(200);
+    const [pendingBank] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId));
     await page.goto("/inventory?section=purchases");
     await page.getByTestId("tab-inventory-material-supply").click();
     await page.getByTestId("input-inventory-purchase-month").fill("2097-08");
@@ -97,6 +104,10 @@ for (const width of [1440, 390]) {
     const bankResult = page.waitForResponse(r => r.url().endsWith(`/purchases/${purchaseId}/payment`) && r.request().method() === "PUT");
     await page.getByTestId("button-confirm-inventory-payment").click();
     expect((await bankResult).status()).toBe(200);
+    const [paidBank] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId));
+    expect(paidBank.cashTransactionId).toBe(pendingBank.cashTransactionId);
+    expect(paidBank.journalEntryId).toBe(pendingBank.journalEntryId);
+    expect((await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bankId))).length).toBe(1);
     await expect(page.getByTestId("form-inventory-payment")).toBeHidden();
     await expect(row.getByTestId(`status-inventory-payment-${purchaseId}`)).toHaveText("Төлсөн");
     await row.getByTestId(`checkbox-inventory-payment-${purchaseId}`).click();

@@ -1,11 +1,56 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { bankTransactionsTable, cashClosuresTable, cashTransactionsTable, chartOfAccountsTable, db } from "@workspace/db";
+import { bankTransactionsTable, cashClosuresTable, cashTransactionsTable, chartOfAccountsTable, db, inventoryPurchasesTable, journalEntriesTable } from "@workspace/db";
 import { lockCashDate } from "./cash-date-lock.js";
 import { postBankCashJournal } from "./bank-cash-lifecycle.js";
-import { inventoryMaterialLabel, type Tx } from "./route-shared.js";
-import { JournalValidationError } from "./journal-posting.js";
+import { inventoryMaterialLabel, inventoryPurchaseAccount, money, type Tx } from "./route-shared.js";
+import { JournalValidationError, reassignJournalSource } from "./journal-posting.js";
+import { linkSettlementJournal } from "./settlement-journal-link.js";
 
 export const pendingPurchaseKey = (id: number) => `pending-purchase:${id}`;
+
+/** A posted payment awaiting item registration is not a payment used by another purchase. */
+export const pendingInventoryPaymentCondition = sql`EXISTS (
+  SELECT 1 FROM cash_transactions c JOIN journal_entries j ON j.id = c.journal_entry_id
+  WHERE c.id = ${bankTransactionsTable.cashTransactionId}
+    AND c.bank_transaction_id = ${bankTransactionsTable.id}
+    AND c.source_type = 'bank_transaction'
+    AND c.source_key = 'pending-purchase:' || ${bankTransactionsTable.id}::text
+    AND c.type = 'expense' AND c.bank_verified_at IS NOT NULL
+    AND ${bankTransactionsTable.transferredAt} IS NOT NULL
+    AND c.account_id = ${bankTransactionsTable.accountId}
+    AND c.amount = ${bankTransactionsTable.amount}
+    AND c.journal_entry_id = ${bankTransactionsTable.journalEntryId}
+    AND j.status = 'posted' AND j.source_type = 'bank_transaction'
+    AND j.source_id = ${bankTransactionsTable.id}
+)`;
+
+/** Reuse the pending cash and journal; the caller holds purchase, bank and date locks. */
+export async function adoptPendingInventoryPayment(
+  tx: Tx, bank: typeof bankTransactionsTable.$inferSelect,
+  purchase: typeof inventoryPurchasesTable.$inferSelect,
+) {
+  if (!bank.cashTransactionId || !bank.journalEntryId || !bank.transferredAt || bank.unclearAt || bank.type !== "expense") return false;
+  const [cash] = await tx.select().from(cashTransactionsTable)
+    .where(eq(cashTransactionsTable.id, bank.cashTransactionId)).for("update");
+  const date = bank.transactionAt.toISOString().slice(0, 10);
+  if (!cash || cash.sourceType !== "bank_transaction" || cash.sourceKey !== pendingPurchaseKey(bank.id)
+    || cash.bankTransactionId !== bank.id || !cash.bankVerifiedAt || cash.type !== "expense"
+    || cash.accountId !== bank.accountId || cash.journalEntryId !== bank.journalEntryId
+    || money(Number(cash.amount)) !== money(Number(bank.amount)) || cash.date !== date) return false;
+  const account = await inventoryPurchaseAccount(tx, purchase.materialType);
+  if (account.id !== bank.accountId || purchase.accountId !== account.id) return false;
+  const [journal] = await tx.select().from(journalEntriesTable)
+    .where(eq(journalEntriesTable.id, bank.journalEntryId)).for("update");
+  if (!journal || journal.status !== "posted" || journal.sourceType !== "bank_transaction" || journal.sourceId !== bank.id) return false;
+  await tx.update(cashTransactionsTable).set({
+    sourceType: "inventory_purchase", sourceKey: `purchase:${purchase.id}`, description: purchase.documentName,
+  }).where(eq(cashTransactionsTable.id, cash.id));
+  await reassignJournalSource(tx, { journalEntryId: bank.journalEntryId, sourceType: "inventory_purchase", sourceId: purchase.id });
+  await linkSettlementJournal(tx, cash.id, bank.journalEntryId);
+  await tx.update(inventoryPurchasesTable).set({ paymentDate: date, paymentAmount: money(Number(bank.amount)) })
+    .where(eq(inventoryPurchasesTable.id, purchase.id));
+  return true;
+}
 
 export async function pendingPurchaseSuggestions(id: number) {
   const pending = (await listPendingInventoryPurchases()).find(row => row.id === id);

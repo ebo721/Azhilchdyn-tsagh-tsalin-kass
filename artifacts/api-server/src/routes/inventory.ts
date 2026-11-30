@@ -12,7 +12,7 @@ import {
   RegisterPendingInventoryPurchaseBody, RegisterPendingInventoryPurchaseResponse,
   ListPendingPurchaseSuggestionsParams, ListPendingPurchaseSuggestionsResponse,
 } from "@workspace/api-zod";
-import { listPendingInventoryPurchases, pendingPurchaseSuggestions } from "../lib/pending-inventory-purchases.js";
+import { adoptPendingInventoryPayment, pendingInventoryPaymentCondition, listPendingInventoryPurchases, pendingPurchaseSuggestions } from "../lib/pending-inventory-purchases.js";
 import { inventoryPurchaseBankLinks } from "../lib/inventory-purchase-bank-links.js";
 import { linkBankPurchase } from "../lib/bank-document-linking.js";
 import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
@@ -143,7 +143,7 @@ import {
   UpdateChartOfAccountResponse,
   DeleteChartOfAccountParams,
 } from "@workspace/api-zod";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, or, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import {
   attendanceTable,
   cashTransactionsTable,
@@ -1064,9 +1064,10 @@ router.get("/inventory/purchases/:id/payment-bank-suggestions", async (req, res,
       eq(bankTransactionsTable.type, "expense"),
       inArray(bankTransactionsTable.accountId, db.select({ id: chartOfAccountsTable.id })
         .from(chartOfAccountsTable).where(inArray(chartOfAccountsTable.code, [...inventoryPurchaseAccountCodes]))),
-      isNull(bankTransactionsTable.cashTransactionId),
-      isNull(bankTransactionsTable.transferredAt),
-      isNull(bankTransactionsTable.journalEntryId),
+      or(
+        and(isNull(bankTransactionsTable.cashTransactionId), isNull(bankTransactionsTable.transferredAt), isNull(bankTransactionsTable.journalEntryId)),
+        pendingInventoryPaymentCondition,
+      ),
       isNull(bankTransactionsTable.unclearAt),
     ));
     const suggestions = candidates
@@ -1137,6 +1138,7 @@ router.put("/inventory/purchases/:id/payment", async (req, res, next) => {
         return "bank_mismatch" as const;
       }
       if (existingCash?.bankTransactionId && existingCash.bankTransactionId !== bank.id) return "bank_conflict" as const;
+      if (!existingCash && await adoptPendingInventoryPayment(tx, bank, currentPurchase)) return "paid" as const;
       if (bank.journalEntryId !== null || existingCash?.journalEntryId) return "bank_conflict" as const;
       if ((bank.cashTransactionId !== null || bank.transferredAt !== null) && bank.cashTransactionId !== existingCash?.id) {
         return "bank_conflict" as const;
