@@ -36,6 +36,7 @@ test.beforeAll(async () => {
   purchaseId = p.id;
   const [bank] = await db.insert(bankTransactionsTable).values({
     description: prefix, fingerprint: prefix, account: "test", type: "expense", amount: 300_000,
+    accountId: account("1510"),
     transactionAt: new Date("2097-08-18T10:00:00Z"),
   }).returning();
   bankId = bank.id;

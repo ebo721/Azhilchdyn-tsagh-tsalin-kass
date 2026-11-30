@@ -1062,13 +1062,12 @@ router.get("/inventory/purchases/:id/payment-bank-suggestions", async (req, res,
     const candidates = remaining <= 0 || purchase.paymentDate ? [] : await db.select().from(bankTransactionsTable).where(and(
       notInternalTransfer,
       eq(bankTransactionsTable.type, "expense"),
+      inArray(bankTransactionsTable.accountId, db.select({ id: chartOfAccountsTable.id })
+        .from(chartOfAccountsTable).where(inArray(chartOfAccountsTable.code, [...inventoryPurchaseAccountCodes]))),
       isNull(bankTransactionsTable.cashTransactionId),
       isNull(bankTransactionsTable.transferredAt),
       isNull(bankTransactionsTable.journalEntryId),
       isNull(bankTransactionsTable.unclearAt),
-      gte(bankTransactionsTable.transactionAt, calendarDateOffset(purchase.date, settlements.length ? 0 : -7)),
-      settlements.length ? eq(bankTransactionsTable.amount, remaining)
-        : lte(bankTransactionsTable.transactionAt, calendarDateOffset(purchase.date, 8)),
     ));
     const suggestions = candidates
       .map((bank) => ({ bank, score: bankSuggestionScore(bank, {
@@ -1077,7 +1076,6 @@ router.get("/inventory/purchases/:id/payment-bank-suggestions", async (req, res,
         description: purchase.documentName,
       }) }))
       .sort((a, b) => b.score - a.score)
-      .slice(0, 10)
       .map(({ bank, score }) => ({
         id: bank.id,
         transactionAt: bank.transactionAt.toISOString(),
