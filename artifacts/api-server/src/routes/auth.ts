@@ -116,15 +116,29 @@ router.post("/auth/login", async (req, res) => {
   const sessionId = randomUUID();
   const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000);
   const connection = readConnectionProof(req.body?.connectionProof, req);
-  await db.transaction(async tx => {
+  const sessionUser = await db.transaction(async tx => {
+    // Serialize logins for this account, including requests on separate servers.
+    // Recheck credentials after locking: a concurrent password reset must win.
+    const [current] = await tx.select().from(usersTable).where(eq(usersTable.id, user.id)).for("update");
+    if (!current || !isStaffRole(current.role) || current.passwordHash !== user.passwordHash) return null;
+    // Increment rather than just ending tracked sessions so legacy cookies are
+    // invalidated too. Keep earlier audit records as revoked, not logged out.
+    const [updated] = await tx.update(usersTable)
+      .set({ tokenVersion: sql`${usersTable.tokenVersion} + 1` })
+      .where(eq(usersTable.id, current.id)).returning();
     await tx.insert(loginSessionsTable).values({
-      id: sessionId, userId: user.id, username: user.username, role: user.role,
-      tokenVersion: user.tokenVersion, expiresAt, ...connection,
+      id: sessionId, userId: updated.id, username: updated.username, role: updated.role,
+      tokenVersion: updated.tokenVersion, expiresAt, ...connection,
       ...describeAgent(req.get("user-agent") ?? ""),
     });
+    return updated;
   });
-  res.cookie(hrCookie.name, createStaffSession(user, sessionId, expiresAt.getTime()), hrCookie.options);
-  res.json({ authenticated: true, id: user.id, role: user.role, username: user.username, menuPaths: user.menuPaths });
+  if (!sessionUser) {
+    res.status(401).json({ error: "Нэвтрэх мэдээлэл өөрчлөгдсөн байна. Дахин нэвтэрнэ үү" });
+    return;
+  }
+  res.cookie(hrCookie.name, createStaffSession(sessionUser, sessionId, expiresAt.getTime()), hrCookie.options);
+  res.json({ authenticated: true, id: sessionUser.id, role: sessionUser.role, username: sessionUser.username, menuPaths: sessionUser.menuPaths });
 });
 
 router.post("/auth/logout", async (req, res) => {
@@ -222,7 +236,7 @@ router.put("/users/:id", async (req, res, next) => {
       if (role === "admin" && selected !== null && !selected.includes("/users")) selected.push("/users");
       const [updated] = await tx.update(usersTable).set({
         username, normalizedUsername: normalizeUsername(username), role,
-        tokenVersion: target.tokenVersion + 1, menuPaths: selected,
+        tokenVersion: sql`${usersTable.tokenVersion} + 1`, menuPaths: selected,
         ...(fullName !== undefined ? { fullName } : {}),
         ...(passwordHash ? { passwordHash } : {}),
       }).where(eq(usersTable.id, id)).returning();
