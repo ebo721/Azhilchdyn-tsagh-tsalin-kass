@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { PageHeading, LoadingBlock, ErrorBlock, EmptyState } from '@/components/ui-primitives';
 import { Check, X, ArrowDownLeft, ArrowUpRight, ChevronLeft, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -56,6 +57,7 @@ export function BankTransactionJournalReview() {
   const [linkingExpenseAccountId, setLinkingExpenseAccountId] = useState<number | undefined>();
   const [linkingPurchaseMaterialType, setLinkingPurchaseMaterialType] = useState<'food' | 'supply' | undefined>();
   const [linkingFixedAsset, setLinkingFixedAsset] = useState(false);
+  const [purchasePickerRow, setPurchasePickerRow] = useState<BankTransactionJournalReviewItem | null>(null);
   const purchaseMaterialType = (accountId: number | null | undefined) => {
     const account = accounts.data?.find((item) => item.id === accountId && item.isActive);
     return account?.code === '1500' ? 'food' : account?.code === '1510' ? 'supply' : undefined;
@@ -332,7 +334,7 @@ export function BankTransactionJournalReview() {
                               type="button"
                               size="sm"
                               variant="outline"
-                              onClick={() => openPurchaseLink(row.id, purchaseMaterialType(selectedAccounts[row.id] || row.suggestedAccountId) ?? 'food')}
+                              onClick={() => setPurchasePickerRow(row)}
                               disabled={isPending}
                               data-testid={`button-select-bank-purchases-${row.id}`}
                             >
@@ -374,6 +376,21 @@ export function BankTransactionJournalReview() {
         </div>
       )}
       {transferRow && <InternalTransferDialog row={transferRow} onClose={() => setTransferRow(null)} />}
+      {purchasePickerRow && (
+        <Dialog open onOpenChange={(open) => { if (!open) setPurchasePickerRow(null); }}>
+          <DialogContent className="max-w-2xl">
+            <DialogTitle>Төлөгдөөгүй худалдан авалт сонгох</DialogTitle>
+            <DialogDescription>Баримтаа сонгоод хадгалж банкны гүйлгээтэй холбоно.</DialogDescription>
+            <BankDocumentLinkPanel
+              key={purchasePickerRow.id}
+              row={purchasePickerRow}
+              initialPurchaseMaterialType={purchaseMaterialType(selectedAccounts[purchasePickerRow.id] || purchasePickerRow.suggestedAccountId) ?? 'food'}
+              existingPurchasesOnly
+              onClose={() => setPurchasePickerRow(null)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
       {debtRow && <BankArApForm mode={debtMode} row={debtRow} onClose={() => setDebtRow(null)} />}
     </div>
   );

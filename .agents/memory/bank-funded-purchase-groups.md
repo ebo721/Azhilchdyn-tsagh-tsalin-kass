@@ -20,3 +20,9 @@ Keep a grouped bank payment homogeneous by material type: all food/inventory pur
 **Why:** One bank-linked cash row has only one category and one asset account. A mixed 1500/1510 journal can be correct while that single cash row misstates one side of the purchase.
 
 **How to apply:** Validate group material types before claiming the bank row; use the corresponding asset account and category for homogeneous cash rows and display them consistently. Do not silently default a mixed group to inventory.
+
+Банкны журналын “Худалдан авалт сонгох” товчийг дарахад төлбөр төлөгдөөгүй худалдан авалтын жагсаалтыг шууд харуулж, сонгоод хадгална.
+
+**Why:** The user requested a direct existing-purchase selection flow rather than an intervening creation form.
+
+**How to apply:** Keep this action focused on choosing unpaid documents; preserve the full-total and date rules above.
