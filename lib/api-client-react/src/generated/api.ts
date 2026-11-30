@@ -138,6 +138,8 @@ import type {
   InventoryPurchaseBankSuggestion,
   InventoryPurchaseInput,
   InventoryPurchasePaymentInput,
+  InventoryReceivableOption,
+  InventoryReceivablePaymentInput,
   InventorySupplier,
   InventorySupplierUpdate,
   JournalEntry,
@@ -10745,6 +10747,155 @@ export const useCancelInventoryPurchasePayment = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCancelInventoryPurchasePaymentMutationOptions(options));
+    }
+
+export const getListInventoryPurchaseReceivableOptionsUrl = (id: number,) => {
+
+
+
+
+  return `/api/inventory/purchases/${id}/receivable-options`
+}
+
+/**
+ * @summary List employee receivables eligible for purchase settlement
+ */
+export const listInventoryPurchaseReceivableOptions = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<InventoryReceivableOption[]> => {
+
+  return customFetch<InventoryReceivableOption[]>(getListInventoryPurchaseReceivableOptionsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListInventoryPurchaseReceivableOptionsQueryKey = (id: number,) => {
+    return [
+    `/api/inventory/purchases/${id}/receivable-options`
+    ] as const;
+    }
+
+
+export const getListInventoryPurchaseReceivableOptionsQueryOptions = <TData = Awaited<ReturnType<typeof listInventoryPurchaseReceivableOptions>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInventoryPurchaseReceivableOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListInventoryPurchaseReceivableOptionsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInventoryPurchaseReceivableOptions>>> = ({ signal }) => listInventoryPurchaseReceivableOptions(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listInventoryPurchaseReceivableOptions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListInventoryPurchaseReceivableOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof listInventoryPurchaseReceivableOptions>>>
+export type ListInventoryPurchaseReceivableOptionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List employee receivables eligible for purchase settlement
+ */
+
+export function useListInventoryPurchaseReceivableOptions<TData = Awaited<ReturnType<typeof listInventoryPurchaseReceivableOptions>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInventoryPurchaseReceivableOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListInventoryPurchaseReceivableOptionsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSettleInventoryPurchaseReceivableUrl = (id: number,) => {
+
+
+
+
+  return `/api/inventory/purchases/${id}/receivable-payment`
+}
+
+/**
+ * @summary Settle part or all of a purchase from an employee receivable without a cash movement
+ */
+export const settleInventoryPurchaseReceivable = async (id: number,
+    inventoryReceivablePaymentInput: InventoryReceivablePaymentInput, options?: Parameters<typeof customFetch>[1]): Promise<InventoryPurchase> => {
+
+  return customFetch<InventoryPurchase>(getSettleInventoryPurchaseReceivableUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(inventoryReceivablePaymentInput)
+  }
+);}
+
+
+
+
+
+export const getSettleInventoryPurchaseReceivableMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof settleInventoryPurchaseReceivable>>, TError,{id: number;data: BodyType<InventoryReceivablePaymentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof settleInventoryPurchaseReceivable>>, TError,{id: number;data: BodyType<InventoryReceivablePaymentInput>}, TContext> => {
+
+const mutationKey = ['settleInventoryPurchaseReceivable'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof settleInventoryPurchaseReceivable>>, {id: number;data: BodyType<InventoryReceivablePaymentInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  settleInventoryPurchaseReceivable(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SettleInventoryPurchaseReceivableMutationResult = NonNullable<Awaited<ReturnType<typeof settleInventoryPurchaseReceivable>>>
+    export type SettleInventoryPurchaseReceivableMutationBody = BodyType<InventoryReceivablePaymentInput>
+    export type SettleInventoryPurchaseReceivableMutationError = ErrorType<void>
+
+    /**
+ * @summary Settle part or all of a purchase from an employee receivable without a cash movement
+ */
+export const useSettleInventoryPurchaseReceivable = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof settleInventoryPurchaseReceivable>>, TError,{id: number;data: BodyType<InventoryReceivablePaymentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof settleInventoryPurchaseReceivable>>,
+        TError,
+        {id: number;data: BodyType<InventoryReceivablePaymentInput>},
+        TContext
+      > => {
+      return useMutation(getSettleInventoryPurchaseReceivableMutationOptions(options));
     }
 
 export const getListInventoryPurchasePaymentBankSuggestionsUrl = (id: number,) => {

@@ -6,6 +6,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { PendingInventoryPurchasesDrawer, PendingPurchasesLauncher } from '@/components/PendingInventoryPurchases';
 import { InventoryPurchaseToolbar, defaultPurchaseFilters, type PurchaseFilters } from '@/components/InventoryPurchaseToolbar';
 import { InventoryPurchaseList } from '@/components/InventoryPurchaseList';
+import { InventoryPurchasePayment, invalidateInventoryPayments } from '@/components/InventoryPurchasePayment';
 import { InventorySectionSelect } from '@/components/InventorySectionSelect';
 import { inventorySectionHref, inventorySections, parseInventorySection, type InventorySection } from '@/lib/inventory-sections';
 import { hasMenuSection, type MenuStaffRole } from '@workspace/api-zod/staff-menu-policy';
@@ -70,7 +71,6 @@ import {
   getListEmployeeSalaryHistoryQueryKey,
   getListInventoryPurchasesQueryKey,
   getListInventoryItemsQueryKey,
-  getListInventoryPurchasePaymentBankSuggestionsQueryKey,
   getListInventorySuppliersQueryKey,
   getListInventoryIssuesQueryKey,
   getListFixedAssetsQueryKey,
@@ -104,14 +104,12 @@ import {
   useListEmployees,
   useListEmployeeSalaryHistory,
   useListInventoryPurchases,
-  useListInventoryPurchasePaymentBankSuggestions,
   useListInventorySuppliers,
   useUpdateInventorySupplier,
   useCreateInventoryPurchase,
   useListInventoryItems,
   useUpdateInventoryItem,
   useUpdateInventoryPurchase,
-  useConfirmInventoryPurchasePayment,
   useCancelInventoryPurchasePayment,
   useCancelBankTransactionPurchaseGroup,
   useDeleteInventoryPurchase,
@@ -167,7 +165,6 @@ import {
   type EmployeeSalaryHistory,
   type CashTransaction,
   type InventoryPurchase,
-  type InventoryPurchaseBankSuggestion,
   type InventorySupplier,
   type InventoryItem,
   type InventoryIssue,
@@ -239,7 +236,6 @@ export function Inventory() {
   const update = useUpdateInventoryPurchase();
   const reclassify = useReclassifyInventoryPurchaseAsExpense();
   const chartOfAccounts = useListChartOfAccounts();
-  const confirmPurchasePayment = useConfirmInventoryPurchasePayment();
   const cancelPurchasePayment = useCancelInventoryPurchasePayment();
   const cancelPurchaseGroup = useCancelBankTransactionPurchaseGroup();
   const deletion = useQueueDeletion();
@@ -258,7 +254,6 @@ export function Inventory() {
   const [editing, setEditing] = useState<InventoryPurchase | null>(null);
   const [selectedPurchase, setSelectedPurchase] = useState<InventoryPurchase | null>(null);
   const [paymentPurchase, setPaymentPurchase] = useState<InventoryPurchase | null>(null);
-  const [selectedPaymentBank, setSelectedPaymentBank] = useState<InventoryPurchaseBankSuggestion | null>(null);
   const [selectedSupplier, setSelectedSupplier] = useState<InventorySupplier | null>(null);
   const [editingSupplier, setEditingSupplier] = useState<InventorySupplier | null>(null);
   const [stockSearch, setStockSearch] = useState('');
@@ -299,13 +294,6 @@ export function Inventory() {
   const categoryForm = useForm<{ name: string; category: string }>({ defaultValues: { name: '', category: '' } });
   const reclassifyForm = useForm<{ accountId: string }>({ defaultValues: { accountId: '' } });
   const supplierForm = useForm<{ name: string }>({ defaultValues: { name: '' } });
-  const paymentForm = useForm<{ date: string; amount: string }>({ defaultValues: { date: today(), amount: '' } });
-  const paymentBankSuggestions = useListInventoryPurchasePaymentBankSuggestions(paymentPurchase?.id ?? 0, {
-    query: {
-      queryKey: getListInventoryPurchasePaymentBankSuggestionsQueryKey(paymentPurchase?.id ?? 0),
-      enabled: Boolean(paymentPurchase),
-    },
-  });
   const watchedItems = form.watch('items');
   const grandTotal = watchedItems.reduce((total, item) => total + Math.round((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0) * 100), 0) / 100;
   const purchaseSearch = purchaseFilters.search.trim().toLocaleLowerCase('mn-MN');
@@ -450,10 +438,7 @@ export function Inventory() {
   const togglePurchasePayment = (purchase: InventoryPurchase, checked: boolean) => {
     if (cancelPurchaseGroup.isPending) return;
     if (checked) {
-      setSelectedPaymentBank(null);
       setPaymentPurchase(purchase);
-      paymentForm.reset({ date: '', amount: '' });
-      confirmPurchasePayment.reset();
       return;
     }
     if (purchase.paymentGroupBankTransactionId !== null) {
@@ -470,36 +455,14 @@ export function Inventory() {
       });
       return;
     }
-    if (!window.confirm(`"${purchase.supplierName}" худалдан авалтын төлбөрийг цуцлах уу? Кассын зарлага хамт устна.`)) return;
+    if (!window.confirm(`"${purchase.supplierName}" худалдан авалтын БҮХ төлбөрийг цуцлах уу? Авлагаас хаасан дүн авлагад буцаж нэмэгдэж, банкны холбоос ба холбогдох кассын зарлага хамт цуцлагдана.`)) return;
     cancelPurchasePayment.mutate({ id: purchase.id }, {
-      onSuccess: () => {
-        qc.invalidateQueries({ queryKey: getListInventoryPurchasesQueryKey() });
-        qc.invalidateQueries({ queryKey: getListCashTransactionsQueryKey() });
-        qc.invalidateQueries({ queryKey: getGetCashSummaryQueryKey() });
-      },
-    });
-  };
-  const submitPurchasePayment = (values: { date: string; amount: string }) => {
-    if (!paymentPurchase || !selectedPaymentBank) return;
-    confirmPurchasePayment.mutate({ id: paymentPurchase.id, data: {
-      date: values.date,
-      amount: Number(values.amount),
-      bankTransactionId: selectedPaymentBank.id,
-    } }, {
-      onSuccess: () => {
-        qc.invalidateQueries({ queryKey: getListInventoryPurchasesQueryKey() });
-        qc.invalidateQueries({ queryKey: getListCashTransactionsQueryKey() });
-        qc.invalidateQueries({ queryKey: getGetCashSummaryQueryKey() });
-        qc.invalidateQueries({ queryKey: getListBankTransactionsQueryKey() });
+      onSuccess: async () => {
+        await invalidateInventoryPayments(qc);
         setPaymentPurchase(null);
-        setSelectedPaymentBank(null);
       },
+      onError: error => window.alert((error as { data?: { error?: string } })?.data?.error ?? 'Төлбөрийг цуцалж чадсангүй.'),
     });
-  };
-  const selectPaymentBank = (suggestion: InventoryPurchaseBankSuggestion) => {
-    setSelectedPaymentBank(suggestion);
-    paymentForm.setValue('date', suggestion.transactionAt.slice(0, 10), { shouldValidate: true });
-    paymentForm.setValue('amount', String(suggestion.amount), { shouldValidate: true });
   };
   const openSupplierEdit = (supplier: InventorySupplier) => {
     setEditingSupplier(supplier);
@@ -608,7 +571,7 @@ export function Inventory() {
         page={safePurchasePage} pageCount={purchasePageCount} pageSize={inventoryPurchasesPerPage} onPage={setPurchasePage}
         hasFilters={Boolean(purchaseSearch) || purchaseFilters.bank !== 'all' || purchaseFilters.payment !== 'all' || purchaseFilters.receipt !== 'all'}
         onOpen={setSelectedPurchase} onEdit={editPurchase} onReclassify={openReclassify} onDelete={deletePurchase} onPayment={togglePurchasePayment}
-        paymentBusy={confirmPurchasePayment.isPending || cancelPurchasePayment.isPending || cancelPurchaseGroup.isPending} deleteBusy={remove.isPending} readOnly={!canManageMaterialRequests} />
+        paymentBusy={cancelPurchasePayment.isPending || cancelPurchaseGroup.isPending} deleteBusy={remove.isPending} readOnly={!canManageMaterialRequests} />
       <PendingInventoryPurchasesDrawer open={pendingDrawerOpen} onOpenChange={setPendingDrawerOpen} month={purchaseMonth} materialType={materialTypeTab} monthLabel={`${mongolianMonthLabel(purchaseMonth)} · ${inventoryMaterialTypes.find((t) => t.value === materialTypeTab)?.label}`} canRegister={canManageMaterialRequests} onRegister={openPendingPurchase} />
     </>}
     {inventoryTab === 'suppliers' && <section className="overflow-hidden rounded-2xl border border-border bg-card">
@@ -624,22 +587,13 @@ export function Inventory() {
     {selectedSupplier && <Modal title={selectedSupplier.name} detail={`${selectedSupplierPurchases.length} худалдан авалт · ${money(selectedSupplierPurchases.reduce((total, purchase) => total + purchase.totalAmount, 0))}`} onClose={() => setSelectedSupplier(null)} wide>
       {!selectedSupplierPurchases.length ? <EmptyState title="Худалдан авалтын түүх алга" detail="Энэ харилцагчтай холбоотой худалдан авалт олдсонгүй." icon={PackageOpen} /> : <div className="max-h-[62vh] overflow-y-auto"><div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-3 py-2">Огноо</th><th className="px-3 py-2">Баримт</th><th className="px-3 py-2 text-right">Барааны төрөл</th><th className="px-3 py-2 text-right">Нийт дүн</th><th className="px-3 py-2 text-right">Үйлдэл</th></tr></thead><tbody className="divide-y divide-border">{selectedSupplierPurchases.map((purchase) => <tr key={purchase.id}><td className="px-3 py-3 text-sm font-semibold">{dateLabel(purchase.date)}</td><td className="px-3 py-3 text-sm">{purchase.hasReceipt ? 'Баримттай' : 'Баримтгүй'}</td><td className="px-3 py-3 text-right font-mono text-sm">{purchase.items.length}</td><td className="px-3 py-3 text-right font-mono text-sm font-bold text-primary">{money(purchase.totalAmount)}</td><td className="px-3 py-3 text-right"><Button size="sm" variant="outline" onClick={() => { setSelectedSupplier(null); setSelectedPurchase(purchase); }}>Худалдан авалт үзэх</Button></td></tr>)}</tbody></table></div></div>}
     </Modal>}
-    {paymentPurchase && <Modal title="Худалдан авалтын төлбөр" detail={`${paymentPurchase.supplierName} · Нийт ${money(paymentPurchase.totalAmount)}`} onClose={() => { setPaymentPurchase(null); setSelectedPaymentBank(null); }}>
-      <Form {...paymentForm}><form onSubmit={paymentForm.handleSubmit(submitPurchasePayment)} className="space-y-5" data-testid="form-inventory-payment">
-        <section aria-labelledby="inventory-bank-suggestions-title">
-          <div className="flex items-center justify-between gap-3"><div><h3 id="inventory-bank-suggestions-title" className="text-sm font-bold">Тохирох банкны гүйлгээ</h3><p className="mt-1 text-xs text-muted-foreground">Банкны гүйлгээ заавал сонгоно. Холбоход автоматаар төлбөр төлсөн болно.</p></div>{selectedPaymentBank && <Button type="button" size="sm" variant="outline" onClick={() => { setSelectedPaymentBank(null); paymentForm.reset({ date: '', amount: '' }); }}>Сонголт арилгах</Button>}</div>
-          <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1" data-testid="inventory-payment-bank-suggestions">
-            {paymentBankSuggestions.isLoading ? <><LoadingBlock className="h-20" /><LoadingBlock className="h-20" /></> : paymentBankSuggestions.isError ? <ErrorBlock onRetry={() => paymentBankSuggestions.refetch()} /> : !paymentBankSuggestions.data?.length ? <p className="rounded-xl border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">Тохирох банкны гүйлгээ олдсонгүй.</p> : paymentBankSuggestions.data.map((suggestion) => {
-              const selected = selectedPaymentBank?.id === suggestion.id;
-              return <button type="button" key={suggestion.id} onClick={() => selectPaymentBank(suggestion)} className={cn('w-full rounded-xl border p-3 text-left transition-colors', selected ? 'border-primary bg-primary/5' : 'border-border hover:bg-secondary/40')} data-testid={`button-select-inventory-bank-${suggestion.id}`}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{suggestion.description || 'Банкны гүйлгээ'}</p><p className="mt-1 text-xs text-muted-foreground">{bankDateTimeLabel(suggestion.transactionAt)} · Тохирц {suggestion.score.toFixed(2)}%</p></div><div className="shrink-0 text-right"><p className="font-mono text-sm font-bold text-orange-800">−{money(suggestion.amount)}</p>{selected && <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-primary"><Check className="size-3" />Сонгосон</span>}</div></div></button>;
-            })}
-          </div>
-        </section>
-        <div className="grid gap-4 sm:grid-cols-2"><label className="space-y-2 text-xs font-semibold">Төлсөн огноо<input type="date" readOnly className="h-10 w-full rounded-lg border border-input bg-muted px-3 text-sm" {...paymentForm.register('date', { required: true })} data-testid="input-inventory-payment-date" /></label><label className="space-y-2 text-xs font-semibold">Төлсөн дүн<input type="number" min="0.01" step="0.01" readOnly className="h-10 w-full rounded-lg border border-input bg-muted px-3 font-mono text-sm" {...paymentForm.register('amount', { required: true, min: 0.01 })} data-testid="input-inventory-payment-amount" /></label></div>
-        {confirmPurchasePayment.isError && <p className="text-xs font-semibold text-destructive">Төлбөрийг батлах боломжгүй байна. Сонгосон банкны гүйлгээ өөр бүртгэлтэй холбогдсон эсэх болон огноо өндөрлөсөн эсэхийг шалгана уу.</p>}
-        <div className="flex justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={() => { setPaymentPurchase(null); setSelectedPaymentBank(null); }} data-testid="button-cancel-inventory-payment">Болих</Button><Button type="submit" disabled={confirmPurchasePayment.isPending || !selectedPaymentBank} data-testid="button-confirm-inventory-payment">{confirmPurchasePayment.isPending ? 'Баталж байна...' : 'Холбож батлах'}</Button></div>
-      </form></Form>
-    </Modal>}
+    {paymentPurchase && <InventoryPurchasePayment
+      key={paymentPurchase.id}
+      purchase={purchasesQuery.data?.find(row => row.id === paymentPurchase.id) ?? paymentPurchase}
+      cancelling={cancelPurchasePayment.isPending}
+      onClose={() => setPaymentPurchase(null)}
+      onCancel={() => togglePurchasePayment(purchasesQuery.data?.find(row => row.id === paymentPurchase.id) ?? paymentPurchase, false)}
+    />}
     {selectedPurchase && <Modal title={selectedPurchase.supplierName} detail={`${dateLabel(selectedPurchase.date)} · ${selectedPurchase.hasReceipt ? 'Баримттай' : 'Баримтгүй'} · ${money(selectedPurchase.totalAmount)}`} onClose={() => setSelectedPurchase(null)}>
       <PurchaseBankConnection purchase={purchasesQuery.data?.find(row => row.id === selectedPurchase.id) ?? selectedPurchase} detail />
       <p className="mb-4 font-mono text-sm font-bold" data-testid="text-inventory-selected-purchase-document">Баримтын дугаар: {selectedPurchase.documentNumber}</p>

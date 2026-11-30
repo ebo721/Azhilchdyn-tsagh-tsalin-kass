@@ -17,14 +17,15 @@ type Actions = {
 
 const badge = 'inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold';
 function PaidBadge({ p }: { p: InventoryPurchase }) {
-  return <span className={cn(badge, p.paid ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-orange-200 bg-orange-50 text-orange-800')} data-testid={`status-inventory-payment-${p.id}`}>{p.paid ? 'Төлсөн' : 'Төлөөгүй'}</span>;
+  return <span className={cn(badge, p.paid ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-orange-200 bg-orange-50 text-orange-800')} data-testid={`status-inventory-payment-${p.id}`}>{p.paid ? 'Төлсөн' : (p.paymentAmount ?? 0) > 0 ? `Хэсэгчлэн · Үлдсэн ${money(p.remainingAmount ?? p.totalAmount - (p.paymentAmount ?? 0))}` : 'Төлөөгүй'}</span>;
 }
 function ReceiptBadge({ p }: { p: InventoryPurchase }) {
   return <span className={cn(badge, p.hasReceipt ? 'border-sky-200 bg-sky-50 text-sky-800' : 'border-slate-200 bg-slate-100 text-slate-700')}>{p.hasReceipt ? 'Баримттай' : 'Баримтгүй'}</span>;
 }
 function PaymentButton({ p, a }: { p: InventoryPurchase; a: Actions }) {
   if (a.readOnly) return null;
-  return <Button type="button" size="sm" variant={p.paid ? 'ghost' : 'outline'} className="h-7 px-2 text-xs" disabled={a.paymentBusy} onClick={(e) => { e.stopPropagation(); a.onPayment(p, !p.paid); }} aria-label={p.paid ? `${p.supplierName} төлбөр цуцлах` : `${p.supplierName} төлбөр банкны гүйлгээтэй холбох`} data-testid={`checkbox-inventory-payment-${p.id}`}>{p.paid ? 'Төлбөр цуцлах' : 'Төлбөр холбох'}</Button>;
+  const hasReceivable = !!p.receivableSettlements?.length;
+  return <Button type="button" size="sm" variant={p.paid ? 'ghost' : 'outline'} className="h-7 px-2 text-xs" disabled={a.paymentBusy} onClick={(e) => { e.stopPropagation(); a.onPayment(p, hasReceivable || !p.paid); }} aria-label={`${p.supplierName} ${p.paid && !hasReceivable ? 'төлбөр цуцлах' : 'төлбөр төлөх'}`} data-testid={`checkbox-inventory-payment-${p.id}`}>{p.paid && !hasReceivable ? 'Төлбөр цуцлах' : p.paid ? 'Төлбөрийн түүх' : 'Төлбөр төлөх'}</Button>;
 }
 function RowMenu({ p, a }: { p: InventoryPurchase; a: Actions }) {
   return <DropdownMenu>

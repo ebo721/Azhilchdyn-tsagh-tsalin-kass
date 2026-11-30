@@ -15,6 +15,7 @@ import { inventoryCustodian } from "./inventory-custodian.js";
 import type { CreateFixedAssetBody } from "@workspace/api-zod";
 import { fixedAssetDetails } from "./fixed-asset-details.js";
 import { linkSettlementJournal } from "./settlement-journal-link.js";
+import { inventoryReceivableSettlements } from "./inventory-receivable-settlement.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type PurchaseInput = { inventoryPurchaseId: number } | {
@@ -58,6 +59,8 @@ export async function linkBankPurchases(id: number, purchaseIds: number[]) {
       .orderBy(inventoryPurchasesTable.id)
       .for("update");
     if (purchases.length !== ids.length) return "missing_purchase";
+    // Mixed receivable/bank payments are completed from the purchase's remaining-balance flow.
+    if ((await inventoryReceivableSettlements(tx, ids)).length) return "purchase_conflict";
     const [bank] = await tx.select().from(bankTransactionsTable)
       .where(eq(bankTransactionsTable.id, id)).for("update");
     if (!bank) return "missing_bank";
@@ -313,6 +316,7 @@ export async function linkBankPurchase(id: number, input: PurchaseInput, complet
     }
     const date = bank.transactionAt.toISOString().slice(0, 10);
     if ("inventoryPurchaseId" in input) {
+      if ((await inventoryReceivableSettlements(tx, [purchase.id])).length) return "purchase_conflict";
       if (purchase.paymentDate !== null || purchase.date > date || money(Number(purchase.totalAmount)) !== money(Number(bank.amount))) return "purchase_conflict";
       const [cashLink] = await tx.select({ id: cashTransactionsTable.id }).from(cashTransactionsTable)
         .where(and(eq(cashTransactionsTable.sourceType, "inventory_purchase"), eq(cashTransactionsTable.sourceKey, `purchase:${purchase.id}`)));

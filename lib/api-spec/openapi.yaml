@@ -2496,6 +2496,50 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InventoryPurchase"
+  /inventory/purchases/{id}/receivable-options:
+    get:
+      operationId: listInventoryPurchaseReceivableOptions
+      tags: [inventory]
+      summary: List employee receivables eligible for purchase settlement
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Open employee receivables
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryReceivableOption"
+  /inventory/purchases/{id}/receivable-payment:
+    post:
+      operationId: settleInventoryPurchaseReceivable
+      tags: [inventory]
+      summary: Settle part or all of a purchase from an employee receivable without a cash movement
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InventoryReceivablePaymentInput"
+      responses:
+        "200":
+          description: Receivable and purchase settled atomically
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryPurchase"
+        "400":
+          description: Invalid input
+        "403":
+          description: Not authorized
+        "404":
+          description: Purchase or receivable not found
+        "409":
+          description: Balance or closed-date conflict
   /inventory/purchases/{id}/payment-bank-suggestions:
     get:
       operationId: listInventoryPurchasePaymentBankSuggestions
@@ -5137,6 +5181,11 @@ components:
         paid: { type: boolean }
         paymentDate: { type: string, nullable: true }
         paymentAmount: { type: number, nullable: true }
+        remainingAmount: { type: number, minimum: 0 }
+        receivableSettlements:
+          type: array
+          items:
+            $ref: "#/components/schemas/InventoryReceivableSettlement"
         paymentGroupBankTransactionId: { type: ["integer", "null"], minimum: 1 }
         bankConnection:
           description: Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status.
@@ -5211,6 +5260,37 @@ components:
           minItems: 1
           items:
             $ref: "#/components/schemas/InventoryPurchaseItemInput"
+    InventoryReceivablePaymentInput:
+      type: object
+      required: [date, amount, receivableId, employeeId, requestKey]
+      properties:
+        date:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$'
+        amount: { type: number, exclusiveMinimum: 0 }
+        receivableId: { type: integer, minimum: 1 }
+        employeeId: { type: integer, minimum: 1 }
+        requestKey: { type: string, minLength: 8, maxLength: 100, pattern: '^[A-Za-z0-9_-]+$' }
+    InventoryReceivableOption:
+      type: object
+      required: [id, employeeId, employeeName, date, description, openAmount]
+      properties:
+        id: { type: integer }
+        employeeId: { type: integer }
+        employeeName: { type: string }
+        date: { type: string }
+        description: { type: string }
+        openAmount: { type: number }
+    InventoryReceivableSettlement:
+      type: object
+      required: [journalEntryId, receivableId, employeeId, employeeName, date, amount]
+      properties:
+        journalEntryId: { type: integer }
+        receivableId: { type: integer }
+        employeeId: { type: integer }
+        employeeName: { type: string }
+        date: { type: string }
+        amount: { type: number }
     InventoryPurchasePaymentInput:
       type: object
       required: [date, amount, bankTransactionId]

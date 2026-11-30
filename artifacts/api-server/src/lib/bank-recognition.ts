@@ -3,9 +3,11 @@ import {
   chartOfAccountsTable,
   db,
   inventoryPurchasesTable,
+  journalEntriesTable,
   operatingExpensesTable,
 } from "@workspace/db";
-import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, or, notExists } from "drizzle-orm";
+import { inventoryReceivableSource } from "./inventory-receivable-settlement.js";
 import { bankKeywordRecognitionRules } from "./bank-recognition-rules.js";
 import { notInternalTransfer } from "./bank-internal-transfer.js";
 import { bankSuggestionScore } from "./bank-suggestion-score.js";
@@ -182,6 +184,12 @@ export async function loadBankRecognitionContext(): Promise<BankRecognitionConte
       .innerJoin(chartOfAccountsTable, eq(inventoryPurchasesTable.accountId, chartOfAccountsTable.id))
       .where(and(
         isNull(inventoryPurchasesTable.paymentDate),
+        // Receivable-backed purchases use the dedicated remaining-balance flow.
+        notExists(db.select({ id: journalEntriesTable.id }).from(journalEntriesTable).where(and(
+          eq(journalEntriesTable.sourceType, inventoryReceivableSource),
+          eq(journalEntriesTable.sourceId, inventoryPurchasesTable.id),
+          eq(journalEntriesTable.status, "posted"),
+        ))),
         isNotNull(inventoryPurchasesTable.accountId),
         eq(chartOfAccountsTable.isActive, true),
       ))

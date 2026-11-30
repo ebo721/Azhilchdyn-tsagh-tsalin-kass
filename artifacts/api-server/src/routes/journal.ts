@@ -18,6 +18,7 @@ import {
 import type { Tx } from "../lib/route-shared.js";
 import { readPayrollPayables } from "../lib/payroll-payables.js";
 import { PayrollBalancesNotReadyError } from "../lib/payroll-balance-store.js";
+import { inventoryReceivableSource } from "../lib/inventory-receivable-settlement.js";
 
 const router: IRouter = Router();
 
@@ -332,6 +333,11 @@ router.delete("/journal/entries/:id", async (req, res, next) => {
         .where(eq(journalEntriesTable.id, id))
         .for("update");
       if (!entry) return "missing" as const;
+      if (entry.sourceType === inventoryReceivableSource) return "inventory_receivable_owned" as const;
+      if (entry.sourceType === "reversal" && entry.sourceId !== null) {
+        const [original] = await tx.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, entry.sourceId));
+        if (original?.sourceType === inventoryReceivableSource) return "inventory_receivable_owned" as const;
+      }
       if (await isFixedAssetJournal(tx, entry)) return "fixed_asset_owned" as const;
       const [link] = await tx.select({ linked: sql<boolean>`
         EXISTS (SELECT 1 FROM ${receivablesTable} WHERE ${receivablesTable.originJournalEntryId} = ${id})
@@ -344,6 +350,9 @@ router.delete("/journal/entries/:id", async (req, res, next) => {
       return "deleted" as const;
     });
     if (result === "missing") return res.status(404).json({ error: "Journal entry not found" });
+    if (result === "inventory_receivable_owned") {
+      return res.status(409).json({ error: "Авлагын хаалтыг худалдан авалтын төлбөр хэсгээс цуцална уу" });
+    }
     if (result === "fixed_asset_owned") {
       return res.status(409).json({ error: "Эд хөрөнгийн журналыг шууд устгахгүй. Эд хөрөнгийн бүртгэлээс засна уу" });
     }
@@ -373,15 +382,20 @@ router.post("/journal/entries/:id/void", async (req, res, next) => {
         sourceId: journalEntriesTable.sourceId,
       }).from(journalEntriesTable).where(eq(journalEntriesTable.id, id)).for("update");
       if (entry && await isFixedAssetJournal(tx, entry)) return "fixed_asset_owned" as const;
+      if (entry?.sourceType === inventoryReceivableSource) return "inventory_receivable_owned" as const;
       if (entry?.sourceType === "payroll_advance_receivable") return "advance_receivable_owned" as const;
       if (entry?.sourceType === "reversal" && entry.sourceId !== null) {
         const [original] = await tx.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, entry.sourceId));
         if (original?.sourceType === "payroll_advance_receivable") return "advance_receivable_owned" as const;
+        if (original?.sourceType === inventoryReceivableSource) return "inventory_receivable_owned" as const;
       }
       return voidJournalEntry(tx, { journalEntryId: id, voidedBy: session?.id ?? null });
     });
     if (result === "fixed_asset_owned") {
       return res.status(409).json({ error: "Эд хөрөнгийн журналыг шууд буцаахгүй. Эд хөрөнгийн бүртгэлээс засна уу" });
+    }
+    if (result === "inventory_receivable_owned") {
+      return res.status(409).json({ error: "Авлагын хаалтыг худалдан авалтын төлбөр хэсгээс цуцална уу" });
     }
     if (result === "advance_receivable_owned") {
       return res.status(409).json({ error: "Урьдчилгааны авлагын суутгалыг цалингийн цэснээс буцаана уу" });

@@ -16,6 +16,17 @@ import { listPendingInventoryPurchases, pendingPurchaseSuggestions } from "../li
 import { inventoryPurchaseBankLinks } from "../lib/inventory-purchase-bank-links.js";
 import { linkBankPurchase } from "../lib/bank-document-linking.js";
 import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
+import {
+  inventoryReceivableSettlements, inventoryPurchasePaymentView, settleInventoryReceivable,
+  assertNoInventoryReceivableSettlement, cancelInventoryReceivableSettlements, InventoryReceivableError,
+} from "../lib/inventory-receivable-settlement.js";
+import { lockCashDate } from "../lib/cash-date-lock.js";
+import { receivablesTable, journalEntriesTable } from "@workspace/db";
+import {
+  ListInventoryPurchaseReceivableOptionsParams, ListInventoryPurchaseReceivableOptionsResponse,
+  SettleInventoryPurchaseReceivableParams, SettleInventoryPurchaseReceivableBody,
+  SettleInventoryPurchaseReceivableResponse,
+} from "@workspace/api-zod";
 import { inventoryOpeningBalancesTable, inventoryOpeningConsumptionsTable } from "@workspace/db";
 import { createServer } from "node:http";
 import {
@@ -162,7 +173,7 @@ import { getStaffRole, getStaffSession, type StaffRole } from "../lib/hr-session
 import { planPayrollAdvancePayment } from "../lib/payroll-advance-payment.js";
 import { planShiftPlanCopy } from "../lib/shift-plan-copy.js";
 import { reconcileOperatingExpenses } from "../lib/operating-expense-sync.js";
-import { postJournalEntry, voidJournalEntry } from "../lib/journal-posting.js";
+import { postJournalEntry, voidJournalEntry, JournalValidationError } from "../lib/journal-posting.js";
 import { activePurchasePaymentGroup } from "../lib/bank-document-linking.js";
 import {
   cashAccountForCategory,
@@ -231,7 +242,7 @@ router.post("/inventory/pending-purchases/:id/register", async (req, res, next) 
 
 router.get("/inventory/purchases", async (_req, res, next) => {
   try {
-    const [purchases, items, closures, paymentGroups, bankLinks] = await Promise.all([
+    const [purchases, items, closures, paymentGroups, bankLinks, settlements] = await Promise.all([
       db.select({
         purchase: inventoryPurchasesTable,
         accountCode: chartOfAccountsTable.code,
@@ -251,10 +262,13 @@ router.get("/inventory/purchases", async (_req, res, next) => {
         ))
         .where(eq(inventoryPurchasePaymentGroupsTable.status, "active")),
       inventoryPurchaseBankLinks(),
+      inventoryReceivableSettlements(),
     ]);
     const closedDates = new Set(closures.map((closure) => closure.date));
     const paymentGroupByPurchase = new Map(paymentGroups.map((group) => [group.purchaseId, group.bankTransactionId]));
-    res.json(ListInventoryPurchasesResponse.parse(purchases.map((row) => ({
+    res.json(ListInventoryPurchasesResponse.parse(purchases.map((row) => {
+      const receivableSettlements = settlements.filter(s => s.purchaseId === row.purchase.id);
+      return ({
       id: row.purchase.id,
       documentNumber: row.purchase.documentNumber,
       materialType: row.purchase.materialType,
@@ -268,13 +282,11 @@ router.get("/inventory/purchases", async (_req, res, next) => {
       hasReceipt: row.purchase.hasReceipt,
       date: row.purchase.date,
       totalAmount: Number(row.purchase.totalAmount),
-      paid: row.purchase.paymentDate !== null,
-      paymentDate: row.purchase.paymentDate,
-      paymentAmount: row.purchase.paymentAmount === null ? null : Number(row.purchase.paymentAmount),
+      ...inventoryPurchasePaymentView(row.purchase, receivableSettlements),
       paymentGroupBankTransactionId: paymentGroupByPurchase.get(row.purchase.id) ?? null,
       bankConnection: bankLinks.get(row.purchase.id) ?? null,
       createdAt: row.purchase.createdAt.toISOString(),
-      editable: !closedDates.has(row.purchase.date),
+      editable: !closedDates.has(row.purchase.date) && receivableSettlements.length === 0,
       items: items
         .filter((item) => item.purchaseId === row.purchase.id)
         .map((item) => ({
@@ -287,7 +299,7 @@ router.get("/inventory/purchases", async (_req, res, next) => {
           unitPrice: Number(item.unitPrice),
           totalAmount: Number(item.totalAmount),
         })),
-    }))));
+    }); })));
   } catch (error) {
     next(error);
   }
@@ -295,10 +307,11 @@ router.get("/inventory/purchases", async (_req, res, next) => {
 
 router.get("/inventory/suppliers", async (_req, res, next) => {
   try {
-    const [suppliers, purchases, purchaseItems] = await Promise.all([
+    const [suppliers, purchases, purchaseItems, settlements] = await Promise.all([
       db.select().from(inventorySuppliersTable).orderBy(inventorySuppliersTable.name),
       db.select().from(inventoryPurchasesTable),
       db.select().from(inventoryPurchaseItemsTable),
+      inventoryReceivableSettlements(),
     ]);
     const normalized = (name: string) => name.trim().toLocaleLowerCase("mn-MN");
     res.json(ListInventorySuppliersResponse.parse(suppliers.map((supplier) => {
@@ -321,7 +334,8 @@ router.get("/inventory/suppliers", async (_req, res, next) => {
         name: supplier.name,
         purchaseCount: supplierPurchases.length,
         totalAmount: money(supplierPurchases.reduce((total, purchase) => total + Number(purchase.totalAmount), 0)),
-        unpaidAmount: money(supplierPurchases.reduce((total, purchase) => total + Number(purchase.totalAmount) - Number(purchase.paymentAmount ?? 0), 0)),
+        unpaidAmount: money(supplierPurchases.reduce((total, purchase) => total + Number(purchase.totalAmount) - Number(purchase.paymentAmount ?? 0), 0)
+          - settlements.filter(s => s.purchaseId !== null && purchaseIds.has(s.purchaseId)).reduce((sum, s) => sum + Number(s.amount), 0)),
         items: [...groupedItems.values()].map((item) => ({ ...item, totalAmount: money(item.totalAmount) })),
       };
     })));
@@ -868,6 +882,7 @@ router.put("/inventory/purchases/:id", async (req, res, next) => {
         .where(eq(inventoryPurchasesTable.id, id)).for("update");
       if (!lockedPurchase) return { kind: "missing" as const };
       if (await activePurchasePaymentGroup(tx, id)) return { kind: "grouped" as const };
+      await assertNoInventoryReceivableSettlement(tx, id);
       const responsible = await inventoryCustodian(tx, input.responsibleUserId, lockedPurchase, input.responsibleEmployeeId);
       const account = await inventoryPurchaseAccount(tx, input.materialType);
       const normalizedSupplierName = supplierName.toLocaleLowerCase("mn-MN");
@@ -1002,6 +1017,37 @@ router.put("/inventory/purchases/:id", async (req, res, next) => {
   }
 });
 
+router.get("/inventory/purchases/:id/receivable-options", async (req, res, next) => {
+  try {
+    const { id } = ListInventoryPurchaseReceivableOptionsParams.parse(req.params);
+    const [purchase] = await db.select({ id: inventoryPurchasesTable.id }).from(inventoryPurchasesTable)
+      .where(eq(inventoryPurchasesTable.id, id));
+    if (!purchase) { res.status(404).json({ error: "Худалдан авалт олдсонгүй" }); return; }
+    const rows = await db.select({
+      id: receivablesTable.id, employeeId: employeesTable.id, employeeName: employeesTable.name,
+      date: journalEntriesTable.date, description: journalEntriesTable.description, openAmount: receivablesTable.openAmount,
+    }).from(receivablesTable)
+      .innerJoin(employeesTable, eq(employeesTable.id, receivablesTable.employeeId))
+      .innerJoin(journalEntriesTable, eq(journalEntriesTable.id, receivablesTable.originJournalEntryId))
+      .where(and(eq(receivablesTable.status, "open"), gt(receivablesTable.openAmount, 0)))
+      .orderBy(employeesTable.name, journalEntriesTable.date, receivablesTable.id);
+    res.json(ListInventoryPurchaseReceivableOptionsResponse.parse(rows));
+  } catch (error) { next(error); }
+});
+
+router.post("/inventory/purchases/:id/receivable-payment", async (req, res, next) => {
+  try {
+    const { id } = SettleInventoryPurchaseReceivableParams.parse(req.params);
+    const input = SettleInventoryPurchaseReceivableBody.parse(req.body);
+    if (!isValidCalendarDate(input.date)) {
+      res.status(400).json({ error: "Хуанлийн огноо буруу байна" }); return;
+    }
+    const session = await getStaffSession(req);
+    await settleInventoryReceivable({ ...input, purchaseId: id, createdBy: session?.id ?? null });
+    res.json(SettleInventoryPurchaseReceivableResponse.parse(await inventoryPurchaseResponse(id)));
+  } catch (error) { next(error); }
+});
+
 router.get("/inventory/purchases/:id/payment-bank-suggestions", async (req, res, next) => {
   try {
     const { id } = ListInventoryPurchasePaymentBankSuggestionsParams.parse(req.params);
@@ -1010,19 +1056,24 @@ router.get("/inventory/purchases/:id/payment-bank-suggestions", async (req, res,
       res.status(404).json({ error: "Худалдан авалт олдсонгүй" });
       return;
     }
-    const candidates = await db.select().from(bankTransactionsTable).where(and(
+    const settlements = await inventoryReceivableSettlements(db, [id]);
+    const remaining = money(Number(purchase.totalAmount) - Number(purchase.paymentAmount ?? 0)
+      - settlements.reduce((sum, row) => sum + Number(row.amount), 0));
+    const candidates = remaining <= 0 || purchase.paymentDate ? [] : await db.select().from(bankTransactionsTable).where(and(
       notInternalTransfer,
       eq(bankTransactionsTable.type, "expense"),
       isNull(bankTransactionsTable.cashTransactionId),
       isNull(bankTransactionsTable.transferredAt),
+      isNull(bankTransactionsTable.journalEntryId),
       isNull(bankTransactionsTable.unclearAt),
-      gte(bankTransactionsTable.transactionAt, calendarDateOffset(purchase.date, -7)),
-      lte(bankTransactionsTable.transactionAt, calendarDateOffset(purchase.date, 8)),
+      gte(bankTransactionsTable.transactionAt, calendarDateOffset(purchase.date, settlements.length ? 0 : -7)),
+      settlements.length ? eq(bankTransactionsTable.amount, remaining)
+        : lte(bankTransactionsTable.transactionAt, calendarDateOffset(purchase.date, 8)),
     ));
     const suggestions = candidates
       .map((bank) => ({ bank, score: bankSuggestionScore(bank, {
         date: purchase.date,
-        amount: purchase.totalAmount,
+        amount: remaining,
         description: purchase.documentName,
       }) }))
       .sort((a, b) => b.score - a.score)
@@ -1063,6 +1114,7 @@ router.put("/inventory/purchases/:id/payment", async (req, res, next) => {
       return;
     }
     const result = await db.transaction(async (tx) => {
+      await lockCashDate(tx, input.date);
       const [currentPurchase] = await tx.select().from(inventoryPurchasesTable)
         .where(eq(inventoryPurchasesTable.id, id))
         .for("update");
@@ -1080,7 +1132,9 @@ router.put("/inventory/purchases/:id/payment", async (req, res, next) => {
       if (!bank) return "bank_missing" as const;
       await assertNotInternalTransfer(tx, bank.id);
       const bankDate = bank.transactionAt.toISOString().slice(0, 10);
-      if (money(input.amount) !== money(Number(currentPurchase.totalAmount))) return "bank_mismatch" as const;
+      const settlements = await inventoryReceivableSettlements(tx, [id]);
+      const remaining = money(Number(currentPurchase.totalAmount) - settlements.reduce((sum, row) => sum + Number(row.amount), 0));
+      if (remaining <= 0 || money(input.amount) !== remaining) return "bank_mismatch" as const;
       if (bank.type !== "expense" || bank.unclearAt !== null || bankDate !== input.date || currentPurchase.date > bankDate || money(Number(bank.amount)) !== money(input.amount)) {
         return "bank_mismatch" as const;
       }
@@ -1217,16 +1271,25 @@ router.delete("/inventory/purchases/:id/payment", async (req, res, next) => {
       return;
     }
     const result = await db.transaction(async (tx) => {
+      const before = await inventoryReceivableSettlements(tx, [id]);
+      const dates = new Set([existing.paymentDate, ...before.map(s => s.date)].filter((d): d is string => !!d));
+      for (const date of [...dates].sort()) await lockCashDate(tx, date);
       const [currentPurchase] = await tx.select().from(inventoryPurchasesTable)
         .where(eq(inventoryPurchasesTable.id, id))
         .for("update");
       if (!currentPurchase) return "missing" as const;
+      const currentSettlements = await inventoryReceivableSettlements(tx, [id]);
+      if ((currentPurchase.paymentDate && !dates.has(currentPurchase.paymentDate))
+        || currentSettlements.some(s => !dates.has(s.date))) {
+        throw new InventoryReceivableError("Төлбөрийн мэдээлэл өөрчлөгдсөн байна. Шинэчлээд дахин оролдоно уу");
+      }
       if (await activePurchasePaymentGroup(tx, id)) return "grouped" as const;
       if (currentPurchase.paymentDate) {
         const [closure] = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
           .where(eq(cashClosuresTable.date, currentPurchase.paymentDate));
         if (closure) return "closed" as const;
       }
+      await cancelInventoryReceivableSettlements(tx, id);
       const [cash] = await tx.select().from(cashTransactionsTable).where(and(
         eq(cashTransactionsTable.sourceType, "inventory_purchase"),
         eq(cashTransactionsTable.sourceKey, `purchase:${id}`),
@@ -1287,6 +1350,7 @@ router.delete("/inventory/purchases/:id", async (req, res, next) => {
         .where(eq(inventoryPurchasesTable.id, id)).for("update");
       if (!lockedPurchase) return { kind: "missing" as const };
       if (await activePurchasePaymentGroup(tx, id)) return { kind: "grouped" as const };
+      await assertNoInventoryReceivableSettlement(tx, id);
       const [cash] = await tx.select().from(cashTransactionsTable).where(and(
         eq(cashTransactionsTable.sourceType, "inventory_purchase"),
         eq(cashTransactionsTable.sourceKey, `purchase:${id}`),
@@ -1357,6 +1421,7 @@ router.post("/inventory/purchases/:id/reclassify-as-expense", async (req, res, n
         .where(eq(inventoryPurchasesTable.id, id)).for("update");
       if (!lockedPurchase) return { kind: "missing" as const };
       if (await activePurchasePaymentGroup(tx, id)) return { kind: "grouped" as const };
+      await assertNoInventoryReceivableSettlement(tx, id);
       const account = await lockedExpenseAccount(tx, input.accountId);
       if (!account) return { kind: "invalid_account" as const };
       const lines = await tx.select().from(inventoryPurchaseItemsTable).where(eq(inventoryPurchaseItemsTable.purchaseId, id));
@@ -1431,6 +1496,14 @@ router.post("/inventory/purchases/:id/reclassify-as-expense", async (req, res, n
 });
 
 router.use((error: unknown, _req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
+  if (error instanceof InventoryReceivableError) {
+    res.status(error.status).json({ error: error.message });
+    return;
+  }
+  if (error instanceof JournalValidationError) {
+    res.status(400).json({ error: error.message });
+    return;
+  }
   if (error instanceof InventoryCustodianError) {
     res.status(400).json({ error: error.message });
     return;
