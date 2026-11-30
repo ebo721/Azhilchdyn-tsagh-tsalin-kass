@@ -8,6 +8,7 @@ import { InventoryPurchaseToolbar, defaultPurchaseFilters, type PurchaseFilters 
 import { InventoryPurchaseList } from '@/components/InventoryPurchaseList';
 import { InventorySectionSelect } from '@/components/InventorySectionSelect';
 import { inventorySectionHref, inventorySections, parseInventorySection, type InventorySection } from '@/lib/inventory-sections';
+import { hasMenuSection, type MenuStaffRole } from '@workspace/api-zod/staff-menu-policy';
 import { PendingPurchaseSuggestions } from '@/components/PendingPurchaseSuggestions';
 import { PurchaseBankConnection } from '@/components/PurchaseBankConnection';
 import { useRegisterPendingInventoryPurchase, getListPendingInventoryPurchasesQueryKey, type PendingInventoryPurchase } from '@workspace/api-client-react';
@@ -226,13 +227,14 @@ type InventoryForm = {
 
 export function Inventory() {
   const session = useGetAuthSession();
+  const canReadSection = (key: string) => hasMenuSection((session.data?.role ?? 'viewer') as MenuStaffRole, session.data?.menuPaths, '/inventory', key);
   const canManageMaterialRequests = session.data?.role === 'admin' || session.data?.role === 'warehouse';
-  const purchasesQuery = useListInventoryPurchases({ query: { queryKey: getListInventoryPurchasesQueryKey(), staleTime: 15000, refetchOnMount: 'always', refetchInterval: 15000 } });
-  const suppliers = useListInventorySuppliers();
+  const purchasesQuery = useListInventoryPurchases({ query: { queryKey: getListInventoryPurchasesQueryKey(), enabled: canReadSection('purchases') || canReadSection('stock'), staleTime: 15000, refetchOnMount: 'always', refetchInterval: 15000 } });
+  const suppliers = useListInventorySuppliers({ query: { queryKey: getListInventorySuppliersQueryKey(), enabled: canReadSection('suppliers') || canReadSection('purchases') } });
   const updateSupplier = useUpdateInventorySupplier();
   const catalog = useListInventoryItems({ query: { queryKey: getListInventoryItemsQueryKey(), staleTime: 15000, refetchOnMount: 'always' } });
   const updateCatalogItem = useUpdateInventoryItem();
-  const issues = useListInventoryIssues({ query: { queryKey: getListInventoryIssuesQueryKey(), staleTime: 15000, refetchOnMount: 'always' } });
+  const issues = useListInventoryIssues({ query: { queryKey: getListInventoryIssuesQueryKey(), enabled: canReadSection('issues'), staleTime: 15000, refetchOnMount: 'always' } });
   const create = useCreateInventoryPurchase();
   const update = useUpdateInventoryPurchase();
   const reclassify = useReclassifyInventoryPurchaseAsExpense();
@@ -606,7 +608,7 @@ export function Inventory() {
         page={safePurchasePage} pageCount={purchasePageCount} pageSize={inventoryPurchasesPerPage} onPage={setPurchasePage}
         hasFilters={Boolean(purchaseSearch) || purchaseFilters.bank !== 'all' || purchaseFilters.payment !== 'all' || purchaseFilters.receipt !== 'all'}
         onOpen={setSelectedPurchase} onEdit={editPurchase} onReclassify={openReclassify} onDelete={deletePurchase} onPayment={togglePurchasePayment}
-        paymentBusy={confirmPurchasePayment.isPending || cancelPurchasePayment.isPending || cancelPurchaseGroup.isPending} deleteBusy={remove.isPending} readOnly={session.data?.role === 'viewer'} />
+        paymentBusy={confirmPurchasePayment.isPending || cancelPurchasePayment.isPending || cancelPurchaseGroup.isPending} deleteBusy={remove.isPending} readOnly={!canManageMaterialRequests} />
       <PendingInventoryPurchasesDrawer open={pendingDrawerOpen} onOpenChange={setPendingDrawerOpen} month={purchaseMonth} materialType={materialTypeTab} monthLabel={`${mongolianMonthLabel(purchaseMonth)} · ${inventoryMaterialTypes.find((t) => t.value === materialTypeTab)?.label}`} canRegister={canManageMaterialRequests} onRegister={openPendingPurchase} />
     </>}
     {inventoryTab === 'suppliers' && <section className="overflow-hidden rounded-2xl border border-border bg-card">

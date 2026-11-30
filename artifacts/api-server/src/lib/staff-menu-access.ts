@@ -1,4 +1,4 @@
-import { accessibleMenuPaths, type MenuStaffRole, type StaffMenuPath } from "@workspace/api-zod";
+import { accessibleMenuPaths, hasMenuSection, type MenuStaffRole, type StaffMenuPath } from "@workspace/api-zod";
 
 /** Bank settlement may read source lists, but not source details or mutations. */
 export function bankDocumentLookupMenu(path: string, method: string): StaffMenuPath | undefined {
@@ -17,10 +17,12 @@ function requiredMenus(path: string, method: string): StaffMenuPath[] {
   const read = method === "GET";
   if (read && p === "/ar-ap/party-ledger") return ["/ar-ap"];
   if (starts("/dashboard")) return ["/"];
+  if (starts("/attendance/office-network") || starts("/attendance/device-enrollments")) return ["/attendance/devices"];
+  if (starts("/attendance/office-pending")) return ["/attendance", "/attendance/devices"];
   if (starts("/attendance/devices")) return ["/attendance/devices"];
   if (read && ["/attendance/shifts", "/attendance/shift-plans"].some(starts)) return ["/attendance", "/hour-balance", "/payroll"];
   if (starts("/attendance")) return ["/attendance"];
-  if (p === "/employees" && read) return ["/employees", "/attendance", "/cash", "/payroll", "/users", "/ar-ap", "/bank-transactions"];
+  if (p === "/employees" && read) return ["/employees", "/attendance", "/attendance/devices", "/cash", "/payroll", "/users", "/ar-ap", "/bank-transactions"];
   if (read && /^\/employees\/\d+\/salary-bank-account$/.test(p)) return ["/employees", "/cash", "/payroll", "/bank-transactions"];
   if (starts("/employees")) return ["/employees"];
   if (starts("/hour-balance")) return ["/hour-balance"];
@@ -61,6 +63,28 @@ export function canUseMenuApi(
   if (session.menuPaths == null) return true;
   const allowed = accessibleMenuPaths(session.role, session.menuPaths);
   const normalized = path.toLowerCase().replace(/\/+$/, "");
+  // Child selections are navigation/read scopes, with shared lookup dependencies.
+  // Never let a child selection grant mutations to its unselected siblings.
+  const sectionAllowed = (parent: StaffMenuPath, sections: string[]) =>
+    sections.some(section => hasMenuSection(session.role, session.menuPaths, parent, section));
+  if (normalized.startsWith("/inventory/") && !session.menuPaths.includes("/inventory")) {
+    const section = normalized.startsWith("/inventory/purchases") || normalized.startsWith("/inventory/pending-purchases") ? "purchases"
+      : normalized.startsWith("/inventory/issues") ? "issues"
+      : normalized.startsWith("/inventory/suppliers") ? "suppliers"
+      : normalized.startsWith("/inventory/material-requests") ? "requests"
+      : normalized.startsWith("/inventory/opening-balances") || normalized.startsWith("/inventory/closing-balances") ? "stock" : null;
+    if (section) {
+      const bankLookup = method === "GET" && allowed.includes("/bank-transactions") && !!bankDocumentLookupMenu(normalized, method);
+      const mealLookup = section === "requests" && (allowed.includes("/meals") || allowed.includes("/meal-schedule"));
+      const sections = method === "GET" && section === "purchases" ? ["purchases", "stock"]
+        : method === "GET" && section === "suppliers" ? ["suppliers", "purchases"] : [section];
+      if (!bankLookup && !mealLookup && !sectionAllowed("/inventory", sections)) return false;
+    }
+  }
+  if (normalized.startsWith("/payroll-advance") && !session.menuPaths.includes("/payroll")
+    && !sectionAllowed("/payroll", ["advance"])) return false;
+  if ((normalized === "/payroll" || normalized.startsWith("/payroll/")) && method !== "GET"
+    && !session.menuPaths.includes("/payroll") && !sectionAllowed("/payroll", ["final"])) return false;
   if (method === "POST" && normalized === "/deletion-requests" && typeof deletionTarget === "string") {
     return requiredMenus(deletionTarget.split("?")[0], "DELETE").some(menu => allowed.includes(menu));
   }

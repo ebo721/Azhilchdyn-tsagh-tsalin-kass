@@ -2,7 +2,7 @@ import { Router, type IRouter, type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { count, eq, inArray, sql } from "drizzle-orm";
 import { db, employeesTable, inventoryCustodianEmployeesTable, usersTable, loginSessionsTable } from "@workspace/db";
-import { CreateUserBody, accessibleMenuPaths, validMenuSelection } from "@workspace/api-zod";
+import { CreateUserBody, validMenuSelection } from "@workspace/api-zod";
 import {
   createStaffSession,
   getStaffSession,
@@ -82,13 +82,14 @@ function accountError(error: unknown, res: Response, next: (error: unknown) => v
   next(error);
 }
 
-async function requireAdmin(req: Parameters<typeof getStaffSession>[0], res: Response) {
+async function requireAdmin(req: Parameters<typeof getStaffSession>[0], res: Response, allowAssignedRead = false) {
   const session = await getStaffSession(req);
   if (!session) {
     res.status(401).json({ error: "Нэвтрэх шаардлагатай" });
     return null;
   }
-  if (session.role !== "admin" || (session.menuPaths !== null && !session.menuPaths.includes("/users"))) {
+  if ((session.role !== "admin" && !(allowAssignedRead && session.menuPaths?.includes("/users")))
+    || (session.menuPaths !== null && !session.menuPaths.includes("/users"))) {
     res.status(403).json({ error: "Зөвхөн админ хэрэглэгчийн тохиргоог удирдана" });
     return null;
   }
@@ -151,7 +152,7 @@ router.post("/auth/logout", async (req, res) => {
 });
 
 router.get("/users", async (req, res) => {
-  if (!await requireAdmin(req, res)) return;
+  if (!await requireAdmin(req, res, true)) return;
   const users = await db.select({ id: usersTable.id, username: usersTable.username, role: usersTable.role, fullName: usersTable.fullName, menuPaths: usersTable.menuPaths })
     .from(usersTable).orderBy(usersTable.id);
   const links = await db.select().from(inventoryCustodianEmployeesTable);
@@ -169,7 +170,7 @@ router.post("/users", async (req, res, next) => {
   if (!username || username.length > 80 || !validMenuSelection(input.role, menuPaths)
     || (input.custodianEmployeeIds !== undefined && (input.role !== "warehouse"
       || new Set(input.custodianEmployeeIds).size !== input.custodianEmployeeIds.length))) {
-    res.status(400).json({ error: "Хэрэглэгчийн эрхэд багтах цэс, хариуцагчийг сонгоно уу. Админы тохиргоо цэсийг хасахгүй" });
+    res.status(400).json({ error: "Зөв цэс, хариуцагчийг сонгоно уу. Админы тохиргоо цэсийг хасахгүй" });
     return;
   }
   try {
@@ -216,7 +217,7 @@ router.put("/users/:id", async (req, res, next) => {
     return;
   }
   if (menuPaths !== undefined && !validMenuSelection(role, menuPaths)) {
-    res.status(400).json({ error: "Хэрэглэгчийн эрхэд багтах цэсийг сонгоно уу. Админы тохиргоо цэсийг хасахгүй" });
+    res.status(400).json({ error: "Зөв цэсийг сонгоно уу. Админы тохиргоо цэсийг хасахгүй" });
     return;
   }
   try {
@@ -231,8 +232,8 @@ router.put("/users/:id", async (req, res, next) => {
       }
       await checkCustodians(tx, employeeIds);
       const selected = menuPaths !== undefined ? menuPaths
-        : target.menuPaths === null ? null : accessibleMenuPaths(role, target.menuPaths);
-      // Old clients changing a role must not retain disallowed menu assignments.
+        : target.menuPaths === null ? null : [...target.menuPaths];
+      // Explicit assignments survive role changes; the role still controls writes.
       if (role === "admin" && selected !== null && !selected.includes("/users")) selected.push("/users");
       const [updated] = await tx.update(usersTable).set({
         username, normalizedUsername: normalizeUsername(username), role,

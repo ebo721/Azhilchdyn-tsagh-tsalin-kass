@@ -21,6 +21,42 @@ export const STAFF_MENUS = [
 ] as const;
 
 export type StaffMenuPath = typeof STAFF_MENUS[number]["path"];
+/** Section URLs are also stored in menuPaths; parent grants include all children. */
+export const STAFF_MENU_SECTIONS = [
+  { parent: "/payroll", key: "advance", label: "Урьдчилгаа цалин" },
+  { parent: "/payroll", key: "final", label: "Сүүл цалин" },
+  { parent: "/inventory", key: "stock", label: "Үлдэгдэл" },
+  { parent: "/inventory", key: "requests", label: "Захиалга" },
+  { parent: "/inventory", key: "purchases", label: "Худалдан авалт" },
+  { parent: "/inventory", key: "issues", label: "Зарлага" },
+  { parent: "/inventory", key: "suppliers", label: "Харилцагч" },
+] as const satisfies readonly { parent: StaffMenuPath; key: string; label: string }[];
+export const sectionMenuPath = (parent: string, section: string) => `${parent}?section=${section}`;
+export const ALL_MENU_PATHS: readonly string[] = [
+  ...STAFF_MENUS.map(menu => menu.path),
+  ...STAFF_MENU_SECTIONS.map(section => sectionMenuPath(section.parent, section.key)),
+];
+export function hasMenuSection(role: MenuStaffRole, selected: readonly string[] | null | undefined, parent: StaffMenuPath, section: string) {
+  return selected == null ? defaultMenuPaths(role).includes(parent)
+    : selected.includes(parent) || selected.includes(sectionMenuPath(parent, section));
+}
+export function menuLandingHref(parent: StaffMenuPath, selected?: readonly string[] | null): string {
+  if (selected == null || selected.includes(parent)) return parent;
+  return STAFF_MENU_SECTIONS.filter(section => section.parent === parent)
+    .map(section => sectionMenuPath(parent, section.key)).find(path => selected.includes(path)) ?? parent;
+}
+export function canOpenMenuPage(role: MenuStaffRole, selected: readonly string[] | null | undefined, path: string, search = "") {
+  const parent = menuForPage(path);
+  if (!parent || !accessibleMenuPaths(role, selected).includes(parent)) return false;
+  if (parent === "/inventory" || parent === "/payroll") {
+    const fallback = parent === "/inventory" ? "stock" : "final";
+    const raw = /(?:^\??|&)section=([^&]*)/.exec(search)?.[1];
+    let section = fallback;
+    try { if (raw !== undefined) section = decodeURIComponent(raw.replace(/\+/g, " ")); } catch { return false; }
+    return hasMenuSection(role, selected, parent, section);
+  }
+  return true;
+}
 export const ROLE_MENU_PATHS = {
   admin: STAFF_MENUS.map(menu => menu.path),
   hr: ["/employees", "/attendance", "/attendance/devices", "/hour-balance", "/meal-counts"],
@@ -37,8 +73,10 @@ export function defaultMenuPaths(role: MenuStaffRole): StaffMenuPath[] {
 }
 
 export function accessibleMenuPaths(role: MenuStaffRole, selected?: readonly string[] | null): StaffMenuPath[] {
-  const ceiling: readonly StaffMenuPath[] = ROLE_MENU_PATHS[role];
-  return selected == null ? [...ceiling] : ceiling.filter(path => selected.includes(path));
+  return selected == null ? [...ROLE_MENU_PATHS[role]]
+    : STAFF_MENUS.filter(menu => selected.includes(menu.path)
+      || STAFF_MENU_SECTIONS.some(section => section.parent === menu.path && selected.includes(sectionMenuPath(section.parent, section.key))))
+      .map(menu => menu.path);
 }
 
 export function visibleMenuPaths(role: MenuStaffRole, selected?: readonly string[] | null): StaffMenuPath[] {
@@ -47,9 +85,9 @@ export function visibleMenuPaths(role: MenuStaffRole, selected?: readonly string
 
 export function validMenuSelection(role: MenuStaffRole, selected: unknown): selected is string[] | null {
   if (selected === null) return true;
-  return Array.isArray(selected) && selected.length <= STAFF_MENUS.length
+  return Array.isArray(selected) && selected.length <= ALL_MENU_PATHS.length
     && new Set(selected).size === selected.length
-    && selected.every(path => typeof path === "string" && (ROLE_MENU_PATHS[role] as readonly string[]).includes(path))
+    && selected.every(path => typeof path === "string" && ALL_MENU_PATHS.includes(path))
     && (role !== "admin" || selected.includes("/users"));
 }
 

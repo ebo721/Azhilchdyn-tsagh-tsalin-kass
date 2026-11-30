@@ -1,4 +1,4 @@
-import { STAFF_MENUS, menuForPage, visibleMenuPaths, type MenuStaffRole, type StaffMenuPath } from '@workspace/api-zod/staff-menu-policy';
+import { STAFF_MENUS, hasMenuSection, menuForPage, visibleMenuPaths, type MenuStaffRole, type StaffMenuPath } from '@workspace/api-zod/staff-menu-policy';
 import { inventorySectionHref, inventorySections, parseInventorySection, type InventorySection } from './inventory-sections';
 import { payrollSectionHref, payrollSections, parsePayrollSection } from './payroll-sections';
 
@@ -23,12 +23,12 @@ export function buildNavigation(role: MenuStaffRole, selected: readonly string[]
   const groups = navigationGroups.map(group => ({
     ...group,
     links: group.paths.filter(path => visible.includes(path)).flatMap((path): NavigationLink[] => {
-      if (path === '/payroll') return payrollSections.map(section => ({
+      if (path === '/payroll') return payrollSections.filter(section => hasMenuSection(role, selected, path, section.value)).map(section => ({
         href: payrollSectionHref(section.value, current === path ? search : ''),
         label: section.label, testId: `link-nav-payroll-${section.value}`,
         active: current === path && parsePayrollSection(search) === section.value,
       }));
-      if (path === '/inventory') return stockOrder.map(value => ({
+      if (path === '/inventory') return stockOrder.filter(value => hasMenuSection(role, selected, path, value)).map(value => ({
         href: inventorySectionHref(value), label: inventorySections.find(section => section.value === value)!.label,
         testId: `link-nav-inventory-${value}`, active: current === path && parseInventorySection(search) === value,
       }));

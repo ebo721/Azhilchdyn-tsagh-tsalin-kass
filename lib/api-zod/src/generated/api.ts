@@ -160,7 +160,7 @@ export const createUserBodyPasswordMax = 128;
 
 export const createUserBodyFullNameMax = 120;
 
-export const createUserBodyMenuPathsMax = 18;
+export const createUserBodyMenuPathsMax = 25;
 
 
 export const createUserBodyCustodianEmployeeIdsMax = 1000;
@@ -209,7 +209,7 @@ export const UpdateUserParams = zod.object({
 
 
 
-export const updateUserBodyMenuPathsMax = 18;
+export const updateUserBodyMenuPathsMax = 25;
 
 export const updateUserBodyFullNameMax = 120;
 

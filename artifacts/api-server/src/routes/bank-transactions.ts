@@ -1,6 +1,7 @@
 import { Router, raw, type IRouter, type Response, type NextFunction } from "express";
 import { ListBankAdvanceTargetsParams, ListBankAdvanceTargetsResponse, ListBankPayrollTargetsParams, ListBankPayrollTargetsResponse, LinkBankPayrollParams, LinkBankPayrollBody, LinkBankPayrollResponse } from "@workspace/api-zod";
 import { allocateBankPaymentFifo, matchesPayableFifoSettlements } from "@workspace/api-zod/bank-payable-fifo";
+import { canUseMenuApi } from "../lib/staff-menu-access.js";
 import { listBankPayrollTargets, linkBankPayroll } from "../lib/bank-payroll.js";
 import { payrollOverpaymentAmount, payrollOverpaymentSource } from "../lib/bank-payroll-overpayment.js";
 import { PayrollSnapshotMissingError } from "../lib/payroll-attendance-snapshot.js";
@@ -111,6 +112,7 @@ router.use(async (req, res, next) => {
   if (!isBankRoute) return next();
   const session = await getStaffSession(req);
   if (!session) return res.status(401).json({ error: "Нэвтрэх шаардлагатай" });
+  if (req.method === "GET" && session.menuPaths !== null && canUseMenuApi(session, req.path, req.method)) return next();
   if (session.role === "admin" || session.role === "accountant" || (session.role === "viewer" && req.method === "GET")) return next();
   return res.status(403).json({ error: "Энэ хэсэгт хандах эрхгүй" });
 });
@@ -1370,7 +1372,7 @@ router.delete("/bank-transactions/:id", async (req, res, next) => {
 router.get("/unclear-transactions", async (req, res, next) => {
   try {
     const session = await getStaffSession(req);
-    if (session?.role !== "admin") {
+    if (!session || (session.role !== "admin" && !(session.menuPaths !== null && canUseMenuApi(session, req.path, "GET")))) {
       res.status(403).json({ error: "Зөвхөн админ тодорхойгүй гүйлгээг харах эрхтэй" });
       return;
     }

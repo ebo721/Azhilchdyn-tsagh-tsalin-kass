@@ -64,7 +64,7 @@ describe("staff account creation and role-bounded menus", () => {
       { ...input("short"), password: "short" },
       { ...input("blank"), username: "  " },
       { ...input("bad-type"), role: "superuser" },
-      input("outside", "hr", ["/cash"]),
+      input("unknown-menu", "hr", ["/not-a-module"]),
       input("duplicate-menu", "viewer", ["/meal-counts", "/meal-counts"]),
       input("admin-lockout", "admin", []),
       { ...input("missing-employee", "warehouse", ["/inventory"]), custodianEmployeeIds: [2147483647] },
@@ -98,13 +98,13 @@ describe("staff account creation and role-bounded menus", () => {
     assert.notEqual(saved[0].passwordHash, password);
   });
 
-  it("persists selected menus, protects role ceilings, revokes old sessions and supports no-menu accounts", async () => {
+  it("persists cross-role menus, revokes old sessions and supports no-menu accounts", async () => {
     const created = await call("/users", "POST", input("editable", "hr", ["/employees", "/attendance"]));
     const user = await created.json();
     let [saved] = await db.select().from(usersTable).where(eq(usersTable.id, user.id));
     const oldCookie = cookie(saved);
     assert.equal((await call("/attendance", "GET", undefined, oldCookie)).status, 200);
-    assert.equal((await call(`/users/${user.id}`, "PUT", { username: user.username, role: "hr", menuPaths: ["/cash"] })).status, 400);
+    assert.equal((await call(`/users/${user.id}`, "PUT", { username: user.username, role: "hr", menuPaths: ["/cash"] })).status, 200);
     const edit = await call(`/users/${user.id}`, "PUT", { username: user.username, role: "hr", menuPaths: ["/meal-counts"] });
     assert.equal(edit.status, 200, await edit.clone().text());
     assert.equal((await call("/attendance", "GET", undefined, oldCookie)).status, 401);
@@ -148,7 +148,35 @@ describe("staff account creation and role-bounded menus", () => {
     assert.equal(canUseMenuApi({ role: "admin", menuPaths: ["/users"] }, "/unmapped-new-module", "GET"), false);
     for (const role of Object.keys(ROLE_MENU_PATHS) as StaffRole[]) {
       assert.equal(validMenuSelection(role, ROLE_MENU_PATHS[role]), true);
-      if (role !== "admin") assert.equal(validMenuSelection(role, ["/users"]), false);
+      if (role !== "admin") assert.equal(validMenuSelection(role, ["/users", "/inventory", "/cash"]), true);
     }
+  });
+  it("lets every role read an assigned module outside its defaults but not gain mutation rights", async () => {
+    for (const role of ["hr", "accountant", "warehouse", "viewer", "technologist"] as StaffRole[]) {
+      const created = await call("/users", "POST", input(`custom-${role}`, role, ["/cash", "/inventory", "/users"]));
+      assert.equal(created.status, 201, await created.clone().text());
+      const user = await created.json();
+      const [saved] = await db.select().from(usersTable).where(eq(usersTable.id, user.id));
+      const c = cookie(saved);
+      for (const path of ["/cash", "/cash/", "/inventory/items", "/inventory/purchases", "/users"]) {
+        assert.equal((await call(path, "GET", undefined, c)).status, 200, `${role}: ${path}`);
+      }
+      assert.equal((await call("/attendance", "GET", undefined, c)).status, 403);
+      assert.equal((await call("/users", "POST", input(`escalation-${role}`), c)).status, 403);
+      if (!["accountant"].includes(role)) assert.equal((await call("/cash", "POST", {}, c)).status, 403);
+    }
+  });
+  it("retains child selections across role changes and rejects unknown sections", async () => {
+    const path = "/inventory?section=stock";
+    const created = await call("/users", "POST", input("section-user", "accountant", [path]));
+    assert.equal(created.status, 201);
+    const user = await created.json();
+    assert.equal((await call(`/users/${user.id}`, "PUT", { username: user.username, role: "hr" })).status, 200);
+    const [saved] = await db.select().from(usersTable).where(eq(usersTable.id, user.id));
+    assert.deepEqual(saved.menuPaths, [path]);
+    assert.equal((await call("/inventory/items", "GET", undefined, cookie(saved))).status, 200);
+    assert.equal((await call("/inventory/issues", "GET", undefined, cookie(saved))).status, 403);
+    assert.equal((await call("/inventory/purchases", "POST", {}, cookie(saved))).status, 403);
+    assert.equal((await call("/users", "POST", input("bad-section", "hr", ["/inventory?section=unknown"]))).status, 400);
   });
 });

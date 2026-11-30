@@ -1,7 +1,8 @@
-export const payrollSections = [
-  { value: 'advance', label: 'Урьдчилгаа цалин' },
-  { value: 'final', label: 'Сүүл цалин' },
-] as const;
+import { STAFF_MENU_SECTIONS } from '@workspace/api-zod/staff-menu-policy';
+
+export const payrollSections = STAFF_MENU_SECTIONS
+  .filter((section): section is Extract<typeof STAFF_MENU_SECTIONS[number], { parent: '/payroll' }> => section.parent === '/payroll')
+  .map(section => ({ value: section.key, label: section.label }));
 export type PayrollSection = typeof payrollSections[number]['value'];
 
 export function parsePayrollSection(search: string): PayrollSection {

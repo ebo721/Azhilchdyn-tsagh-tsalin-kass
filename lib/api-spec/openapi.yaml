@@ -3773,7 +3773,7 @@ components:
         menuPaths:
           type: [array, "null"]
           uniqueItems: true
-          maxItems: 18
+          maxItems: 25
           items: { type: string }
         custodianEmployeeIds:
           type: array
@@ -3790,7 +3790,7 @@ components:
         menuPaths:
           type: [array, "null"]
           uniqueItems: true
-          maxItems: 18
+          maxItems: 25
           items: { type: string }
         fullName: { type: ["string", "null"], maxLength: 120 }
         custodianEmployeeIds:

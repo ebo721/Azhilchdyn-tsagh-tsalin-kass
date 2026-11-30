@@ -14,8 +14,8 @@ router.get("/users/login-sessions", async (req, res): Promise<void> => {
   res.set("Cache-Control", "no-store");
   const actor = await getStaffSession(req);
   if (!actor) { res.status(401).json({ error: "Нэвтрэх шаардлагатай" }); return; }
-  if (actor.role !== "admin" || (actor.menuPaths !== null && !actor.menuPaths.includes("/users"))) {
-    res.status(403).json({ error: "Зөвхөн админ нэвтрэлтийн түүхийг харна" }); return;
+  if ((actor.role !== "admin" && !actor.menuPaths?.includes("/users")) || (actor.menuPaths !== null && !actor.menuPaths.includes("/users"))) {
+    res.status(403).json({ error: "Энэ хэрэглэгчид нэвтрэлтийн хяналтыг нээгээгүй байна" }); return;
   }
   const parsed = ListLoginSessionsQueryParams.safeParse(req.query);
   if (!parsed.success) { res.status(400).json({ error: "Шүүлтүүр буруу байна" }); return; }

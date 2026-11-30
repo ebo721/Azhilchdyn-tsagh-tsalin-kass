@@ -40,7 +40,7 @@
 - [Fast reopen UI verification](fast-reopen-ui-verification.md) — Off-screen action scrolling can hide cache races; verify phone viewport bounds and immediate reopening after saves.
 - [Meal planning scope](meal-planning-scope.md) — No food-versus-break selector; allow scheduled meal edits without rewriting previous selections or planned classifications.
 - [Inventory closing scope](inventory-closing-scope.md) — Only shortages become pending issues; no stock change before confirmation; distinguish last-price estimates from FIFO cost.
-- [User menu scope](user-menu-scope.md) — Per-user menus stay within existing role ceilings; menu selection must not grant new mutation rights or lock out administrators.
+- [User menu scope](user-menu-scope.md) — All roles share the selectable catalog; explicit grants open cross-role modules, while mutations and admin safety stay separate.
 - [Bank-sourced balances](bank-sourced-balances.md) — Employee bank payments settle FIFO per employee; supplier payables retain explicit selection.
 - [Internal bank transfers](bank-internal-transfer-scope.md) — “Кассын данс” is a real bank account, not 1000 cash; first-stage pairing creates no journal or fee expense.
 - [Browser test pool lifetime](browser-test-pool-lifetime.md) — Run DB-backed browser specs separately until shared-pool teardown is worker-scoped.
