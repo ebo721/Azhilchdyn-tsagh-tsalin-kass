@@ -1,12 +1,18 @@
 # Login-session monitoring
 
 Expand-only migration; no existing business records or authentication cookies
-are rewritten. Old application code can continue running alongside the new table.
+are rewritten by the migration. Old application code can continue running alongside the new table.
 
 The session cookie keeps its existing eight-hour expiry and user token-version
 checks. New logins receive a random session identifier; raw cookies, passwords and
-connection proofs are never stored in the history. Existing cookies remain valid,
-but their earlier metadata cannot be reconstructed: they appear only after a new login.
+connection proofs are never stored in the history. Each successful login atomically
+increments that account's token version and inserts its audit record, serializing
+concurrent logins with a user-row lock. Only the newest login remains valid, including
+when earlier cookies predate monitoring. Failed logins do not replace a valid login.
+Other accounts, including those sharing the same role, are unaffected.
+Earlier metadata cannot be reconstructed. Replaced sessions appear as revoked,
+not explicit logouts; the existing authentication poll returns open screens to login
+within 30 seconds while subsequent API requests reject the old cookie immediately.
 
 History is visible only to administrators with user-settings access. An active
 session means its cookie remains valid, not that a browser is necessarily online.

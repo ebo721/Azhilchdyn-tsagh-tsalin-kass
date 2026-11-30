@@ -54,3 +54,4 @@
 - [Social insurance upload roster](social-insurance-upload-roster.md) — The ndaatgal.mn workbook includes current active employees with worked days and positive insured salary; general payroll exports stay unchanged.
 - [Payroll and attendance closure](payroll-attendance-closure-scope.md) — Payroll closes attendance for the same effective period; only administrators may close or reopen.
 - [Payroll navigation design](payroll-navigation-design.md) — Two compact submenus; no dashboards or explanatory panels; controls share one desktop toolbar.
+- [Single login policy](single-login-policy.md) — Нэг нэрээр шинэ төхөөрөмжөөс нэвтрэхэд хуучин нэвтрэлтийг хүчингүй болгоно; ижил эрхтэй бусад нэрд нөлөөлөхгүй.

@@ -97,23 +97,38 @@ describe("login monitoring integration", () => {
     }
     assert.equal((await fetch(`${base}/users/login-sessions?page=0`, { headers: { cookie: cookies.admin } })).status, 400);
   });
-  it("records successful logins separately and logout invalidates only that browser", async () => {
+  it("replaces the previous login, including legacy cookies, without affecting other accounts", async () => {
     const first = await login();
     const second = await login();
     let result = await history("&role=accountant&status=active");
-    assert.equal(result.total, 2);
-    assert.notEqual(result.items[0].id, result.items[1].id);
+    assert.equal(result.total, 1);
     assert.equal(result.items[0].browser, "Chrome");
     assert.equal(result.items[0].ip, null);
     assert.equal(result.items[0].city, null);
     for (const key of ["tokenVersion", "userId", "passwordHash", "cookie"]) assert.equal(key in result.items[0], false);
+    assert.equal((await (await fetch(`${base}/auth/me`, { headers: { cookie: first } })).json()).authenticated, false);
+    assert.equal((await (await fetch(`${base}/auth/me`, { headers: { cookie: cookies.accountant } })).json()).authenticated, false);
     const logout = await fetch(`${base}/auth/logout`, { method: "POST", headers: { cookie: first } });
     assert.equal(logout.status, 204);
     assert.equal((await (await fetch(`${base}/auth/me`, { headers: { cookie: first } })).json()).authenticated, false);
     assert.equal((await (await fetch(`${base}/auth/me`, { headers: { cookie: second } })).json()).authenticated, true);
     result = await history("&role=accountant&status=ended");
-    assert.equal(result.total, 1); assert.equal(result.items[0].status, "logged_out");
+    assert.equal(result.total, 1); assert.equal(result.items[0].status, "revoked");
+    assert.equal(result.items[0].endedAt, null);
+    assert.equal((await (await fetch(`${base}/auth/me`, { headers: { cookie: cookies.hr } })).json()).authenticated, true);
+    await fetch(`${base}/auth/logout`, { method: "POST", headers: { cookie: second } });
+    assert.equal((await (await fetch(`${base}/auth/me`, { headers: { cookie: second } })).json()).authenticated, false);
+    result = await history("&role=accountant&status=ended");
+    assert.equal(result.total, 2);
+    assert.equal(result.items[0].status, "logged_out");
     assert.ok(result.items[0].endedAt);
+  });
+  it("keeps exactly one valid session after concurrent logins for the same account", async () => {
+    const attempts = await Promise.all(Array.from({ length: 4 }, () => login()));
+    const states = await Promise.all(attempts.map(async cookie =>
+      (await (await fetch(`${base}/auth/me`, { headers: { cookie } })).json()).authenticated));
+    assert.equal(states.filter(Boolean).length, 1);
+    assert.equal((await history("&role=accountant&status=active")).total, 1);
   });
   it("shows expiry and account revocation without inventing a logout timestamp", async () => {
     await login("hr");
@@ -149,6 +164,7 @@ describe("login monitoring integration", () => {
     assert.equal(deleted.items[0].status, "revoked");
   });
   it("does not record a failed login or accept forged connection metadata", async () => {
+    const validCookie = await login();
     const before = (await history()).total;
     const response = await fetch(`${base}/auth/login`, {
       method: "POST", headers: { "content-type": "application/json" },
@@ -156,6 +172,12 @@ describe("login monitoring integration", () => {
     });
     assert.equal(response.status, 401);
     assert.equal((await history()).total, before);
+    const failedReplacement = await fetch(`${base}/auth/login`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: `${prefix}-accountant`, password: "wrong" }),
+    });
+    assert.equal(failedReplacement.status, 401);
+    assert.equal((await (await fetch(`${base}/auth/me`, { headers: { cookie: validCookie } })).json()).authenticated, true);
     const proof = await fetch(`${base}/auth/connection-proof`);
     assert.equal(proof.headers.get("cache-control"), "no-store");
     assert.equal((await proof.json()).proof, null);

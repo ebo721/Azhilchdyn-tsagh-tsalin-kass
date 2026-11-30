@@ -51,3 +51,28 @@ test("accountant cannot see the monitoring UI or API", async ({ page }) => {
   await page.goto("/users");
   await expect(page.getByTestId("button-settings-logins")).toHaveCount(0);
 });
+test("a new device replaces the old login and the old screen returns to login automatically", async ({ page, browser }) => {
+  const credentials = { username: `${prefix}-admin`, password };
+  expect((await page.request.post("/api/auth/login", { data: credentials })).status()).toBe(200);
+  await page.goto("/users");
+  await expect(page.getByTestId("button-settings-logins")).toBeVisible();
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const second = await phone.newPage();
+    await second.goto("/");
+    await second.getByTestId("input-login-username").fill(credentials.username);
+    await second.getByTestId("input-login-password").fill(password);
+    await second.getByTestId("button-login").click();
+    await expect(second.getByTestId("input-login-username")).toHaveCount(0);
+    expect((await (await page.request.get("/api/auth/me")).json()).authenticated).toBe(false);
+    expect((await page.request.get("/api/users/login-sessions")).status()).toBe(401);
+    await expect(page.getByTestId("input-login-username")).toBeVisible({ timeout: 35_000 });
+    // A stale browser logging out must not invalidate the replacement login.
+    await page.request.post("/api/auth/logout");
+    expect((await (await second.request.get("/api/auth/me")).json()).authenticated).toBe(true);
+    await second.reload();
+    await expect(second.getByTestId("input-login-username")).toHaveCount(0);
+  } finally {
+    await phone.close();
+  }
+});
