@@ -96,6 +96,31 @@ test("Excel import accepts missing contact columns but still rejects a supplied 
   const [badEmail] = await parseEmployeeInsuranceXlsx(await xlsx([[...input.slice(0, 13), "", "invalid-email"]]));
   assert.ok(badEmail.issues.includes("Цахим шуудан буруу"));
 });
+test("omitted Excel phone never validates or rewrites a saved legacy phone", () => {
+  for (const savedPhone of ["123", "-", "99 11 22 33"]) {
+    for (const phone of ["", "   ", "empty", " EMPTY "]) {
+      const roster = [employee(1, { phone: savedPhone })];
+      const plan = planEmployeeInsuranceUpdates([{ ...source, phone }],
+        [{ rowNumber: 2, employeeId: 1 }], roster);
+      assert.equal(plan.updates[0].phone, savedPhone);
+      const repeated = planEmployeeInsuranceUpdates([{ ...source, phone }],
+        [{ rowNumber: 2, employeeId: 1 }], [{ ...roster[0], ...plan.updates[0] }]);
+      assert.equal(repeated.unchanged, 1);
+      assert.equal(repeated.updates.length, 0);
+    }
+  }
+});
+test("Excel empty contact markers are omitted; a supplied valid phone replaces the saved one", async () => {
+  const rows = await parseEmployeeInsuranceXlsx(await xlsx([[...input.slice(0, 13), " EMPTY ", "empty"]]));
+  assert.equal(rows[0].phone, "");
+  assert.equal(rows[0].profile.email, "");
+  assert.deepEqual(rows[0].issues, []);
+  const roster = [employee(1, { phone: "123" })];
+  assert.equal(planEmployeeInsuranceUpdates(rows, [{ rowNumber: 2, employeeId: 1 }], roster).updates[0].phone, "123");
+  const plan = planEmployeeInsuranceUpdates([{ ...source, phone: "99 11 22 33" }],
+    [{ rowNumber: 2, employeeId: 1 }], roster);
+  assert.equal(plan.updates[0].phone, "99112233");
+});
 test("every row requires a decision; invalid rows must be skipped and a person cannot receive two rows", () => {
   assert.throws(() => planEmployeeInsuranceUpdates([source], [], [employee()]), EmployeeImportError);
   assert.throws(() => planEmployeeInsuranceUpdates([source, { ...source, rowNumber: 3 }], [

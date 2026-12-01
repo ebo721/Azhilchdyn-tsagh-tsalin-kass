@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import type { SocialInsuranceProfile } from "@workspace/api-zod";
+import { normalizeEmployeePhone, type SocialInsuranceProfile } from "@workspace/api-zod";
 
 export type InsuranceImportSource = { rowNumber: number; name: string; phone: string; profile: SocialInsuranceProfile; issues: string[] };
 export class EmployeeImportError extends Error {
@@ -8,6 +8,10 @@ export class EmployeeImportError extends Error {
 export const maxEmployeeImportBytes = 1024 * 1024;
 const headers = ["Регистрийн дугаар", "Ургийн овог", "Эцэг/эхийн нэр", "Нэр"] as const;
 const normalizeHeader = (value: string) => value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+
+export function normalizeEmployeeImportPhone(value: string) {
+  return value.trim().toLowerCase() === "empty" ? "" : normalizeEmployeePhone(value);
+}
 
 /** Import identity/reporting fields only, never the template's salary columns. */
 export async function parseEmployeeInsuranceXlsx(buffer: Buffer): Promise<InsuranceImportSource[]> {
@@ -50,7 +54,7 @@ export async function parseEmployeeInsuranceXlsx(buffer: Buffer): Promise<Insura
       insuranceTypeCode: text("Даатгуулагчийн төрөл"), occupationCode: text("Ажил мэргэжлийн ангилал"),
       citizenship: text("Иргэншил"), email: text("Цахим шуудангийн хаяг"),
     };
-    const phone = text("Харилцах утасны дугаар");
+    const phone = normalizeEmployeeImportPhone(text("Харилцах утасны дугаар"));
     if (![name, phone, ...Object.values(profile)].some(Boolean)) continue;
     const issues: string[] = [];
     if (!name) issues.push("Нэр дутуу");

@@ -46,11 +46,11 @@ test("employee identity XLSX preview, explicit matching and atomic metadata-only
     const request = (action: string, body: unknown, role = "admin") => fetch(`${base}/${action}`, {
       method: "POST", headers: { Cookie: cookies.get(role)!, "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
-    async function file(second = false) {
+    async function file(second = false, phone = "") {
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet("data");
       sheet.addRow([...insuranceUploadHeaders]);
-      sheet.addRow(["ТТ00123456", "УРГИЙН", "ЭЦГИЙН", "ТЕСТ", "01001", "1120-11", 9999999, 9999999, 0, 0, 0, 0, "Монгол", "", "empty"]);
+      sheet.addRow(["ТТ00123456", "УРГИЙН", "ЭЦГИЙН", "ТЕСТ", "01001", "1120-11", 9999999, 9999999, 0, 0, 0, 0, "Монгол", phone, "empty"]);
       if (second) sheet.addRow(["АА00123456", "УРГИЙН", "ӨӨР", "ӨӨР", "01001", "1120-11", 9999999, 9999999, 0, 0, 0, 0, "Монгол", "", "empty"]);
       return { fileName: "fixture.xlsx", contentBase64: Buffer.from(await workbook.xlsx.writeBuffer()).toString("base64") };
     }
@@ -99,6 +99,19 @@ test("employee identity XLSX preview, explicit matching and atomic metadata-only
       assert.equal((await request("preview", { fileName: "bad.xlsx", contentBase64: "aW52YWxpZA==" })).status, 422);
       assert.equal((await request("apply", { previewToken: `${preview.previewToken}x`, selections: [{ rowNumber: 2, employeeId: 1 }] })).status, 422);
       assert.deepEqual(await financial(), beforeFinance);
+    });
+    await t.test("blank or empty Excel phone saves without validating or rewriting a legacy saved phone", async () => {
+      await query("UPDATE employees SET phone='123' WHERE id=2");
+      for (const phone of ["", "   ", " EMPTY "]) {
+        const response = await request("preview", await file(false, phone));
+        assert.equal(response.status, 200, await response.clone().text());
+        const pending = await response.json() as EmployeeInsuranceImportPreview;
+        const saved = await request("apply", { previewToken: pending.previewToken, selections: [{ rowNumber: 2, employeeId: 2 }] });
+        assert.equal(saved.status, 200, await saved.clone().text());
+        assert.deepEqual(await saved.json(), { updated: 0, skipped: 0, unchanged: 1 });
+        assert.equal((await query("SELECT phone FROM employees WHERE id=2")).rows[0].phone, "123");
+        assert.deepEqual(await financial(), beforeFinance);
+      }
     });
     await t.test("a database failure on the second update rolls back the first update as well", async () => {
       const response = await request("preview", await file(true));

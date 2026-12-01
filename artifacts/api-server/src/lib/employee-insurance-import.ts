@@ -3,8 +3,8 @@ import { gzipSync, gunzipSync } from "node:zlib";
 import { asc, eq, sql } from "drizzle-orm";
 import { db, employeesTable } from "@workspace/db";
 import type { EmployeeInsuranceImportChoice, EmployeeInsuranceImportRow, SocialInsuranceProfile } from "@workspace/api-zod";
-import { employeeIdentityErrors, employeeIdentityDefaults, normalizeEmployeeIdentityProfile, normalizeEmployeePhone } from "@workspace/api-zod";
-import { EmployeeImportError, type InsuranceImportSource } from "./employee-insurance-xlsx.js";
+import { employeeIdentityErrors, employeeIdentityDefaults, normalizeEmployeeIdentityProfile } from "@workspace/api-zod";
+import { EmployeeImportError, normalizeEmployeeImportPhone, type InsuranceImportSource } from "./employee-insurance-xlsx.js";
 
 type Employee = typeof employeesTable.$inferSelect;
 const normalized = (text = "") => text.normalize("NFKC").toLowerCase().replace(/[\s.\-_'’]/g, "");
@@ -105,11 +105,13 @@ export function planEmployeeInsuranceUpdates(rows: InsuranceImportSource[], sele
       const value = row.profile[key]?.trim();
       if (value) profile[key] = value;
     }
-    const phone = normalizeEmployeePhone(row.phone || employee.phone);
+    const importedPhone = normalizeEmployeeImportPhone(row.phone);
+    const phone = importedPhone || employee.phone;
     const canonicalProfile = normalizeEmployeeIdentityProfile(profile);
     const errors = employeeIdentityErrors(canonicalProfile, phone);
-    // Excel contact fields are optional, even when the saved employee has none.
-    if (!phone) delete errors.phone;
+    // Omitted contact data preserves the saved value, including legacy formats.
+    // Validate only a phone supplied by this import, not unrelated saved data.
+    if (!importedPhone) delete errors.phone;
     if (Object.keys(errors).length) throw new EmployeeImportError(
       `${row.rowNumber}-р мөр: ${Object.values(errors).join(" ")} Excel эсвэл ажилтны үндсэн мэдээллийг гүйцээнэ үү.`, 409);
     finalProfiles.set(employee.id, canonicalProfile);
