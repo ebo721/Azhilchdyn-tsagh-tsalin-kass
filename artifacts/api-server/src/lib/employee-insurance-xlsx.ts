@@ -10,7 +10,9 @@ const headers = ["Регистрийн дугаар", "Ургийн овог", "
 const normalizeHeader = (value: string) => value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 
 export function normalizeEmployeeImportPhone(value: string) {
-  return value.trim().toLowerCase() === "empty" ? "" : normalizeEmployeePhone(value);
+  const phone = normalizeEmployeePhone(value);
+  if (phone.toLowerCase() === "empty" || phone === "0") return "";
+  return phone.replace(/^\+?976([0-9]{8})$/, "$1");
 }
 
 /** Import identity/reporting fields only, never the template's salary columns. */

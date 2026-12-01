@@ -102,7 +102,7 @@ test("employee identity XLSX preview, explicit matching and atomic metadata-only
     });
     await t.test("blank or empty Excel phone saves without validating or rewriting a legacy saved phone", async () => {
       await query("UPDATE employees SET phone='123' WHERE id=2");
-      for (const phone of ["", "   ", " EMPTY "]) {
+      for (const phone of ["", "   ", " EMPTY ", "0"]) {
         const response = await request("preview", await file(false, phone));
         assert.equal(response.status, 200, await response.clone().text());
         const pending = await response.json() as EmployeeInsuranceImportPreview;
@@ -112,6 +112,15 @@ test("employee identity XLSX preview, explicit matching and atomic metadata-only
         assert.equal((await query("SELECT phone FROM employees WHERE id=2")).rows[0].phone, "123");
         assert.deepEqual(await financial(), beforeFinance);
       }
+    });
+    await t.test("Mongolian country-prefixed phone saves as eight digits", async () => {
+      const response = await request("preview", await file(false, "+97699112233"));
+      assert.equal(response.status, 200, await response.clone().text());
+      const pending = await response.json() as EmployeeInsuranceImportPreview;
+      const saved = await request("apply", { previewToken: pending.previewToken, selections: [{ rowNumber: 2, employeeId: 2 }] });
+      assert.equal(saved.status, 200, await saved.clone().text());
+      assert.equal((await query("SELECT phone FROM employees WHERE id=2")).rows[0].phone, "99112233");
+      assert.deepEqual(await financial(), beforeFinance);
     });
     await t.test("a database failure on the second update rolls back the first update as well", async () => {
       const response = await request("preview", await file(true));

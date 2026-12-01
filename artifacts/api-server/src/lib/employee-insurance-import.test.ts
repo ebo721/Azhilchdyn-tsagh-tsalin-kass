@@ -98,7 +98,7 @@ test("Excel import accepts missing contact columns but still rejects a supplied 
 });
 test("omitted Excel phone never validates or rewrites a saved legacy phone", () => {
   for (const savedPhone of ["123", "-", "99 11 22 33"]) {
-    for (const phone of ["", "   ", "empty", " EMPTY "]) {
+    for (const phone of ["", "   ", "empty", " EMPTY ", "0", " 0 "]) {
       const roster = [employee(1, { phone: savedPhone })];
       const plan = planEmployeeInsuranceUpdates([{ ...source, phone }],
         [{ rowNumber: 2, employeeId: 1 }], roster);
@@ -120,6 +120,19 @@ test("Excel empty contact markers are omitted; a supplied valid phone replaces t
   const plan = planEmployeeInsuranceUpdates([{ ...source, phone: "99 11 22 33" }],
     [{ rowNumber: 2, employeeId: 1 }], roster);
   assert.equal(plan.updates[0].phone, "99112233");
+});
+test("insurance export zero placeholders and Mongolian country prefixes import without a phone error", async () => {
+  for (const value of [0, "0", "+97699112233", "97699112233", "+976 99 11 22 33"]) {
+    const rows = await parseEmployeeInsuranceXlsx(await xlsx([[...input.slice(0, 13), value, "empty"]]));
+    const expectedPhone = String(value) === "0" ? "" : "99112233";
+    assert.equal(rows[0].phone, expectedPhone);
+    assert.deepEqual(rows[0].issues, []);
+    const roster = [employee(1, { phone: "99000000" })];
+    const plan = planEmployeeInsuranceUpdates(rows, [{ rowNumber: 2, employeeId: 1 }], roster);
+    assert.equal(plan.updates[0].phone, expectedPhone || "99000000");
+  }
+  assert.throws(() => planEmployeeInsuranceUpdates([{ ...source, phone: "+976123" }],
+    [{ rowNumber: 2, employeeId: 1 }], [employee()]), /Утасны дугаар/);
 });
 test("every row requires a decision; invalid rows must be skipped and a person cannot receive two rows", () => {
   assert.throws(() => planEmployeeInsuranceUpdates([source], [], [employee()]), EmployeeImportError);
