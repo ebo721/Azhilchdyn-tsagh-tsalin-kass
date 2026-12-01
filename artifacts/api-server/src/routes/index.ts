@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import officeAttendanceRouter from "./office-attendance.js";
 import healthRouter from "./health.js";
+import publicHolidaysRouter from "./public-holidays.js";
 import authRouter from "./auth.js";
 import loginSessionsRouter from "./login-sessions.js";
 import bankTransactionsRouter from "./bank-transactions.js";
@@ -31,6 +32,7 @@ router.use(authRouter);
 router.use(loginSessionsRouter);
 router.use(officeAttendanceRouter);
 router.use(requireStaffAuth);
+router.use(publicHolidaysRouter);
 router.use(bankTransactionsRouter);
 router.use(employeeInsuranceImportRouter);
 router.use(employeesRouter);

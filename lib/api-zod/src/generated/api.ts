@@ -8,6 +8,109 @@
 import * as zod from 'zod';
 
 
+export const listPublicHolidaysQueryYearMin = 2000;
+export const listPublicHolidaysQueryYearMax = 2100;
+
+
+
+export const ListPublicHolidaysQueryParams = zod.object({
+  "year": zod.coerce.number().int().min(listPublicHolidaysQueryYearMin).max(listPublicHolidaysQueryYearMax)
+})
+
+export const listPublicHolidaysResponseOneDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const listPublicHolidaysResponseOneNameMax = 200;
+
+
+
+export const ListPublicHolidaysResponseItem = zod.object({
+  "date": zod.string().regex(listPublicHolidaysResponseOneDateRegExp),
+  "name": zod.string().min(1).max(listPublicHolidaysResponseOneNameMax),
+  "enabled": zod.boolean(),
+  "officeRest": zod.boolean(),
+  "shiftRest": zod.boolean(),
+  "fiveTwoRest": zod.boolean()
+}).and(zod.object({
+  "id": zod.string(),
+  "source": zod.enum(['statutory', 'lunar', 'custom']),
+  "overridden": zod.boolean()
+}))
+export const ListPublicHolidaysResponse = zod.array(ListPublicHolidaysResponseItem)
+
+
+export const createPublicHolidayBodyDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createPublicHolidayBodyNameMax = 200;
+
+
+
+export const CreatePublicHolidayBody = zod.object({
+  "date": zod.string().regex(createPublicHolidayBodyDateRegExp),
+  "name": zod.string().min(1).max(createPublicHolidayBodyNameMax),
+  "enabled": zod.boolean(),
+  "officeRest": zod.boolean(),
+  "shiftRest": zod.boolean(),
+  "fiveTwoRest": zod.boolean()
+})
+
+export const createPublicHolidayResponseOneDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createPublicHolidayResponseOneNameMax = 200;
+
+
+
+export const CreatePublicHolidayResponse = zod.object({
+  "date": zod.string().regex(createPublicHolidayResponseOneDateRegExp),
+  "name": zod.string().min(1).max(createPublicHolidayResponseOneNameMax),
+  "enabled": zod.boolean(),
+  "officeRest": zod.boolean(),
+  "shiftRest": zod.boolean(),
+  "fiveTwoRest": zod.boolean()
+}).and(zod.object({
+  "id": zod.string(),
+  "source": zod.enum(['statutory', 'lunar', 'custom']),
+  "overridden": zod.boolean()
+}))
+
+
+export const updatePublicHolidayPathIdMax = 100;
+
+
+
+export const UpdatePublicHolidayParams = zod.object({
+  "id": zod.coerce.string().min(1).max(updatePublicHolidayPathIdMax)
+})
+
+export const updatePublicHolidayBodyDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const updatePublicHolidayBodyNameMax = 200;
+
+
+
+export const UpdatePublicHolidayBody = zod.object({
+  "date": zod.string().regex(updatePublicHolidayBodyDateRegExp),
+  "name": zod.string().min(1).max(updatePublicHolidayBodyNameMax),
+  "enabled": zod.boolean(),
+  "officeRest": zod.boolean(),
+  "shiftRest": zod.boolean(),
+  "fiveTwoRest": zod.boolean()
+})
+
+export const updatePublicHolidayResponseOneDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const updatePublicHolidayResponseOneNameMax = 200;
+
+
+
+export const UpdatePublicHolidayResponse = zod.object({
+  "date": zod.string().regex(updatePublicHolidayResponseOneDateRegExp),
+  "name": zod.string().min(1).max(updatePublicHolidayResponseOneNameMax),
+  "enabled": zod.boolean(),
+  "officeRest": zod.boolean(),
+  "shiftRest": zod.boolean(),
+  "fiveTwoRest": zod.boolean()
+}).and(zod.object({
+  "id": zod.string(),
+  "source": zod.enum(['statutory', 'lunar', 'custom']),
+  "overridden": zod.boolean()
+}))
+
+
 export const listBankTransferSuggestionsPathIdMax = 2147483647;
 
 
@@ -496,7 +599,7 @@ export const ListEmployeesResponseItem = zod.object({
   "phone": zod.string(),
   "salaryType": zod.enum(['daily', 'monthly']),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "socialInsuranceSalary": zod.number(),
   "payrollTaxExempt": zod.boolean(),
@@ -565,7 +668,7 @@ export const CreateEmployeeBody = zod.object({
   "role": zod.string().min(1),
   "phone": zod.string().min(createEmployeeBodyPhoneMin).max(createEmployeeBodyPhoneMax).regex(createEmployeeBodyPhoneRegExp),
   "bankAccountNumber": zod.string().max(createEmployeeBodyBankAccountNumberMax).regex(createEmployeeBodyBankAccountNumberRegExp).optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "salaryType": zod.enum(['daily', 'monthly']).optional(),
   "baseSalary": zod.number().min(createEmployeeBodyBaseSalaryMin),
   "socialInsuranceSalary": zod.number().min(createEmployeeBodySocialInsuranceSalaryMin),
@@ -611,7 +714,7 @@ export const CreateEmployeeResponse = zod.object({
   "phone": zod.string(),
   "salaryType": zod.enum(['daily', 'monthly']),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "socialInsuranceSalary": zod.number(),
   "payrollTaxExempt": zod.boolean(),
@@ -684,7 +787,7 @@ export const UpdateEmployeeBody = zod.object({
   "role": zod.string().min(1).optional(),
   "phone": zod.string().min(updateEmployeeBodyPhoneMin).max(updateEmployeeBodyPhoneMax).regex(updateEmployeeBodyPhoneRegExp).optional(),
   "bankAccountNumber": zod.string().max(updateEmployeeBodyBankAccountNumberMax).regex(updateEmployeeBodyBankAccountNumberRegExp).optional(),
-  "employeeType": zod.enum(['shift', 'office']).optional(),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']).optional(),
   "salaryType": zod.enum(['daily', 'monthly']).optional(),
   "monthlyExpectedWorkDays": zod.number().int().min(updateEmployeeBodyMonthlyExpectedWorkDaysMin).max(updateEmployeeBodyMonthlyExpectedWorkDaysMax).optional(),
   "baseSalary": zod.number().min(updateEmployeeBodyBaseSalaryMin).optional(),
@@ -733,7 +836,7 @@ export const UpdateEmployeeResponse = zod.object({
   "phone": zod.string(),
   "salaryType": zod.enum(['daily', 'monthly']),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "socialInsuranceSalary": zod.number(),
   "payrollTaxExempt": zod.boolean(),
@@ -783,7 +886,7 @@ export const ListEmployeeSalaryHistoryResponseItem = zod.object({
   "id": zod.number().int(),
   "employeeId": zod.number().int(),
   "effectiveFrom": zod.string(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "salaryType": zod.enum(['daily', 'monthly']),
   "monthlyExpectedWorkDays": zod.number().int(),
   "baseSalary": zod.number(),
@@ -828,7 +931,7 @@ export const UpdateEmployeeSalaryHistoryResponse = zod.object({
   "id": zod.number().int(),
   "employeeId": zod.number().int(),
   "effectiveFrom": zod.string(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "salaryType": zod.enum(['daily', 'monthly']),
   "monthlyExpectedWorkDays": zod.number().int(),
   "baseSalary": zod.number(),
@@ -1399,7 +1502,7 @@ export const GetPayrollResponse = zod.object({
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
   "role": zod.string(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "daysWorked": zod.number(),
   "hours": zod.number(),
   "gross": zod.number(),
@@ -1505,7 +1608,7 @@ export const ClosePayrollMonthResponse = zod.object({
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
   "role": zod.string(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "daysWorked": zod.number(),
   "hours": zod.number(),
   "gross": zod.number(),
@@ -1611,7 +1714,7 @@ export const ReopenPayrollMonthResponse = zod.object({
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
   "role": zod.string(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "daysWorked": zod.number(),
   "hours": zod.number(),
   "gross": zod.number(),
@@ -1743,7 +1846,7 @@ export const PullPayrollAttendanceResponse = zod.object({
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
   "role": zod.string(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "daysWorked": zod.number(),
   "hours": zod.number(),
   "gross": zod.number(),
@@ -1800,7 +1903,7 @@ export const PullPayrollAttendanceResponse = zod.object({
   "employeeId": zod.number().int(),
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "daysWorked": zod.number(),
   "dailySalary": zod.number(),
@@ -1926,7 +2029,7 @@ export const RefreshEmployeePayrollResponse = zod.object({
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
   "role": zod.string(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "daysWorked": zod.number(),
   "hours": zod.number(),
   "gross": zod.number(),
@@ -1983,7 +2086,7 @@ export const RefreshEmployeePayrollResponse = zod.object({
   "employeeId": zod.number().int(),
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "daysWorked": zod.number(),
   "dailySalary": zod.number(),
@@ -2343,7 +2446,7 @@ export const GetPayrollAdvanceResponse = zod.object({
   "employeeId": zod.number().int(),
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "daysWorked": zod.number(),
   "dailySalary": zod.number(),
@@ -2438,7 +2541,7 @@ export const ApprovePayrollAdvanceResponse = zod.object({
   "employeeId": zod.number().int(),
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "daysWorked": zod.number(),
   "dailySalary": zod.number(),
@@ -2525,7 +2628,7 @@ export const RevertPayrollAdvanceApprovalResponse = zod.object({
   "employeeId": zod.number().int(),
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "daysWorked": zod.number(),
   "dailySalary": zod.number(),
@@ -2621,7 +2724,7 @@ export const UpdatePayrollAdvanceReceivableResponse = zod.object({
   "employeeId": zod.number().int(),
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "daysWorked": zod.number(),
   "dailySalary": zod.number(),
@@ -2714,7 +2817,7 @@ export const UpdatePayrollAdvancePaymentResponse = zod.object({
   "employeeId": zod.number().int(),
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "daysWorked": zod.number(),
   "dailySalary": zod.number(),
@@ -2806,7 +2909,7 @@ export const DeletePayrollAdvanceInstallmentResponse = zod.object({
   "employeeId": zod.number().int(),
   "employeeName": zod.string(),
   "bankAccountNumber": zod.string().optional(),
-  "employeeType": zod.enum(['shift', 'office']),
+  "employeeType": zod.enum(['shift', 'office', 'five_two']),
   "baseSalary": zod.number(),
   "daysWorked": zod.number(),
   "dailySalary": zod.number(),

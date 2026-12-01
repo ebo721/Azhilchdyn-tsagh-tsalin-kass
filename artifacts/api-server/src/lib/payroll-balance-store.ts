@@ -1,4 +1,5 @@
 import { advanceSettledAmount } from "./payroll-advance-installments.js";
+import { holidaysBetween } from "./public-holidays.js";
 import { and, asc, eq, gt, lt, lte, sql } from "drizzle-orm";
 import {
   db, employeesTable, employeeSalaryHistoryTable, attendanceTable, payrollAdjustmentsTable,
@@ -46,7 +47,8 @@ async function loadMonth(tx: Tx, month: string, common?: Pick<PayrollCalculation
     tx.select().from(payrollAdjustmentsTable).where(eq(payrollAdjustmentsTable.month, month)),
     tx.select().from(payrollAdvanceApprovalsTable).where(eq(payrollAdvanceApprovalsTable.month, month)),
   ]);
-  return { schedule, period, data: { allEmployees, salaryHistory, records, allAdjustments, allAdvanceApprovals } };
+  const holidays = await holidaysBetween(period.periodStart, period.periodEnd, tx);
+  return { schedule, period, data: { allEmployees, salaryHistory, records, allAdjustments, allAdvanceApprovals, holidays } };
 }
 
 async function openingBalances(tx: Tx, month: string, employees: PayrollCalculationData["allEmployees"], employeeId?: number) {

@@ -12,4 +12,5 @@ export type PayrollLineEmployeeType = typeof PayrollLineEmployeeType[keyof typeo
 export const PayrollLineEmployeeType = {
   shift: 'shift',
   office: 'office',
+  five_two: 'five_two',
 } as const;

@@ -23,6 +23,7 @@ import { MealCounts } from '@/pages/MealCounts';
 import { OperatingExpenses } from '@/pages/OperatingExpenses';
 import { Journal, JournalNew } from '@/pages/Journal';
 import { ArAp } from '@/pages/ArAp';
+import { PublicHolidays } from '@/pages/PublicHolidays';
 import { DeletionRequests } from '@/pages/DeletionRequests';
 import { UserSettings } from '@/pages/settings/UserSettings';
 import { ChartOfAccountsSettings } from '@/pages/settings/ChartOfAccountsSettings';
@@ -109,6 +110,7 @@ function Router() {
       <Route path="/meals" component={Meals} />
       <Route path="/meal-schedule" component={MealSchedule} />
       <Route path="/meal-counts" component={MealCounts} />
+      <Route path="/public-holidays" component={PublicHolidays} />
       <Route path="/deletion-requests" component={DeletionRequests} />
       <Route path="/users" component={() => <UserSettings UnclearTransactionsSettings={UnclearTransactionsSettings} ChartOfAccountsSettings={ChartOfAccountsSettings} />} />
       <Route component={NotFound} />

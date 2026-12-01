@@ -46,8 +46,8 @@ export function buildEmployeeWorkbook(employees: Employee[], shifts: Shift[], pl
     sheet.addRow({
       number: index + 1, name: employee.name, role: employee.role,
       status: employee.status === 'active' ? 'Идэвхтэй' : 'Идэвхгүй',
-      type: employee.employeeType === 'office' ? 'Оффис' : 'Ээлж',
-      shifts: employee.employeeType === 'office' ? 'Хамаарахгүй' : names || 'Хуваарьгүй',
+      type: employee.employeeType === 'office' ? 'Оффис' : employee.employeeType === 'five_two' ? '5/2' : 'Ээлж',
+      shifts: employee.employeeType !== 'shift' ? 'Хамаарахгүй' : names || 'Хуваарьгүй',
       salaryType: employee.salaryType === 'monthly' ? 'Сарын' : 'Өдрийн',
       baseSalary: employee.baseSalary, socialInsuranceSalary: employee.socialInsuranceSalary,
       payFrequency: employee.payFrequency === 'twice' ? 'Сард 2 удаа' : 'Сард 1 удаа',

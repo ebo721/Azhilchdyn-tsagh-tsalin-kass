@@ -156,6 +156,7 @@ import {
   shouldMirrorCashAsOperatingExpense,
 } from "../lib/cash-account.js";
 import * as shared from "../lib/route-shared.js";
+import { holidaysBetween, paidHolidayDates } from "../lib/public-holidays.js";
 import type { SalaryHistoryRow, PayrollCalculationData, Tx } from "../lib/route-shared.js";
 
 const router: IRouter = Router();
@@ -167,9 +168,13 @@ router.get("/hour-balance", async (req, res, next) => {
   try {
     const { month } = GetHourBalanceQueryParams.parse(req.query);
     const selectedMonth = month ?? currentMonth();
-    const [employees, records] = await Promise.all([
+    const start = `${selectedMonth}-01`;
+    const end = `${selectedMonth}-${String(daysInMonth(selectedMonth)).padStart(2, "0")}`;
+    const [employees, records, salaryHistory, holidays] = await Promise.all([
       db.select().from(employeesTable).where(eq(employeesTable.status, "active")),
       db.select().from(attendanceTable),
+      db.select().from(employeeSalaryHistoryTable),
+      holidaysBetween(start, end),
     ]);
     const monthRecords = records.filter((record) => String(record.date).startsWith(selectedMonth));
     const lines = employees.map((employee) => {
@@ -177,15 +182,16 @@ router.get("/hour-balance", async (req, res, next) => {
       const workedRecords = employeeRecords.filter((record) =>
         ["present", "late"].includes(record.status),
       );
+      const restDays = paidHolidayDates(employee, salaryHistory, holidays, start, end).length;
       return {
         employeeId: employee.id,
         employeeName: employee.name,
         role: employee.role,
         month: selectedMonth,
         totalHours: money(workedRecords.reduce((total, record) => total + Number(record.hours), 0)),
-        expectedWorkDays: employee.employeeType === "office"
+        expectedWorkDays: Math.max(0, (employee.employeeType !== "shift"
           ? weekdayCount(selectedMonth)
-          : employee.monthlyExpectedWorkDays,
+          : employee.monthlyExpectedWorkDays) - restDays),
         workDays: workedRecords.length,
         eightHourDays: workedRecords.filter((record) => Number(record.hours) === 8).length,
         twelveHourDays: workedRecords.filter((record) => Number(record.hours) === 12).length,

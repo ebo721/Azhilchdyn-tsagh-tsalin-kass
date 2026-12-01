@@ -8,7 +8,7 @@ export const navigationGroups = [
   { id: 'finance', label: 'Санхүү', paths: ['/bank-transactions', '/cash', '/ar-ap', '/operating-expenses', '/journal'] },
   { id: 'inventory', label: 'Бараа материал, хөрөнгө', paths: ['/inventory', '/fixed-assets'] },
   { id: 'meals', label: 'Хоол үйлдвэрлэл', paths: ['/meals', '/meal-schedule', '/meal-counts'] },
-  { id: 'management', label: 'Удирдлага', paths: ['/deletion-requests', '/users'] },
+  { id: 'management', label: 'Удирдлага', paths: ['/public-holidays', '/deletion-requests', '/users'] },
 ] as const satisfies readonly { id: string; label: string; paths: readonly StaffMenuPath[] }[];
 
 export type NavigationGroupId = typeof navigationGroups[number]['id'];

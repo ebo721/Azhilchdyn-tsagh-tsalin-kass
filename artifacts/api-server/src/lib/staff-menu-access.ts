@@ -15,6 +15,8 @@ function requiredMenus(path: string, method: string): StaffMenuPath[] {
   const p = path.toLowerCase().replace(/\/+$/, "") || "/";
   const starts = (prefix: string) => p === prefix || p.startsWith(`${prefix}/`);
   const read = method === "GET";
+  if (starts("/public-holidays")) return read
+    ? ["/public-holidays", "/attendance", "/hour-balance", "/payroll"] : ["/public-holidays"];
   if (read && p === "/ar-ap/party-ledger") return ["/ar-ap"];
   if (starts("/dashboard")) return ["/"];
   if (starts("/attendance/office-network") || starts("/attendance/device-enrollments")) return ["/attendance/devices"];
