@@ -16,10 +16,10 @@ type Employee = typeof employeesTable.$inferSelect;
 type InsuredPayrollLine = { employeeId: number; daysWorked: number; socialInsuranceSalary: number };
 export class InsuranceReportValidationError extends Error {}
 
-/** Only currently active employees with worked days and insured pay are included. */
+/** Active employees with saved insured pay, including guaranteed salary without clocked attendance. */
 export async function buildInsuranceWorkbook(lines: InsuredPayrollLine[], employees: Employee[]) {
   const byId = new Map(employees.map(e => [e.id, e]));
-  const included = lines.filter(line => line.daysWorked > 0 && line.socialInsuranceSalary > 0);
+  const included = lines.filter(line => line.socialInsuranceSalary > 0);
   const problems: string[] = [];
   const rows: Array<Array<string | number>> = [];
   const registrationNumbers = new Set<string>();

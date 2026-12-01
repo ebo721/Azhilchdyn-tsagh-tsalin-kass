@@ -1,10 +1,10 @@
 ---
 name: Social insurance upload roster
-description: The ndaatgal.mn-format workbook is limited to currently active employees who worked and owe social insurance.
+description: Monthly insurance exports include active employees with saved insured salary, including guaranteed pay without attendance.
 ---
 
-НДШ-ийн ndaatgal.mn upload Excel-д зөвхөн одоогийн төлөв нь идэвхтэй, сонгосон сард бодит ажилласан өдөртэй, НДШ тооцох цалин нь эерэг ажилтан орно. Энэ шүүлтүүр нь НДШ upload workbook-д хамаарна; ерөнхий цалингийн Excel болон түүхэн цалингийн бүртгэлийг хумихгүй.
+Сүүл цалингийн НДШ тайланд идэвхтэй, сонгосон сарын хадгалсан бодолтод НДШ тооцох цалинтай ажилтан орно. Ирцээс үл хамаарч цалин боддог, тухайн сард цалин бодогдсон ажилтан ирцгүй ч орно. НДШ төлдөг тохиргоотой ч тухайн сард ирцгүй, цалин бодогдоогүй ажилтан болон идэвхгүй ажилтан орохгүй.
 
-**Why:** The user clarified that “идэвхтэй” means currently active and requested the NДШ upload roster to include employees who worked during the selected month.
+**Why:** Хэрэглэгч “бүх ажилтан” гэдгийг тодруулж, ирцээс үл хамаарах цалин бодогдсон хүнийг оруулах боловч цалин бодогдоогүй болон идэвхгүй хүнийг хасахыг заасан.
 
-**How to apply:** Build the NДШ report from the selected month's saved payroll lines, require `daysWorked > 0` and `socialInsuranceSalary > 0`, then require the employee's current status to be active. Do not apply the current-status filter to historical payroll exports.
+**How to apply:** Тайланд сарын бүрэн хадгалсан бодолтыг ашиглана; цалингийн харагдах жагсаалтын орлогын шүүлтүүрийг дахин хэрэглэхгүй. Хадгалсан дүнг өнөөгийн тохиргоогоор солихгүй, дахин бодохгүй. Ажилтан бүртгэх тусдаа Excel болон цалингийн тооцооны татварын дүрмийг энэ шаардлагаар өөрчлөхгүй.
