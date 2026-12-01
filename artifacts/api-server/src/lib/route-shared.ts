@@ -244,6 +244,7 @@ export function weekdayDatesBetween(start: string, end: string) {
 export type SalaryHistoryRow = typeof employeeSalaryHistoryTable.$inferSelect;
 
 export type PayrollCalculationData = {
+  holidays?: import("./public-holidays.js").Holiday[];
   allEmployees: Array<typeof employeesTable.$inferSelect>;
   salaryHistory: Array<typeof employeeSalaryHistoryTable.$inferSelect>;
   records: Array<typeof attendanceTable.$inferSelect>;

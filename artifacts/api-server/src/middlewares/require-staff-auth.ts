@@ -15,6 +15,11 @@ const requireStaffAuth: RequestHandler = async (req, res, next) => {
     return;
   }
   // Explicit menu assignments grant read access independent of the legacy role.
+  if (/^\/public-holidays(?:\/|$)/i.test(req.path)) {
+    if (session.role === "admin" || req.method === "GET") { next(); return; }
+    res.status(403).json({ error: "Амралтын өдрийн тохиргоог зөвхөн админ өөрчилнө" });
+    return;
+  }
   // Mutations still pass through their existing role and handler-level guards.
   if (session.menuPaths !== null && req.method === "GET") {
     next();

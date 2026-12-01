@@ -18,6 +18,7 @@ export const STAFF_MENUS = [
   { path: "/ar-ap", label: "Авлага, Өглөг" },
   { path: "/deletion-requests", label: "Устгах хүсэлт" },
   { path: "/users", label: "Хэрэглэгчийн тохиргоо" },
+  { path: "/public-holidays", label: "Бүх нийтийн амралтын өдөр" },
 ] as const;
 
 export type StaffMenuPath = typeof STAFF_MENUS[number]["path"];

@@ -25,7 +25,8 @@ const {
   payrollScheduleSettingsTable, payrollAttendanceSnapshotsTable, payrollMonthClosuresTable,
 } = await import("@workspace/db");
 const { sql, asc } = await import("drizzle-orm");
-const { calculatePayrollMonth } = await import("../lib/payroll-calc-helpers.js");
+const { calculatePayrollMonth, payrollPeriod } = await import("../lib/payroll-calc-helpers.js");
+const { holidaysBetween } = await import("../lib/public-holidays.js");
 
 const fields = ["daysWorked", "gross", "socialInsuranceSalary", "socialInsurance", "incomeTax"] as const;
 type Finding = {
@@ -56,6 +57,8 @@ try {
         continue;
       }
       const snapshot = snapshots.find(row => row.month === month);
+      const period = payrollPeriod(month, schedule);
+      const holidays = await holidaysBetween(period.periodStart, period.periodEnd, tx);
       const savedLines = (snapshot?.payroll.lines ?? []) as Array<Record<string, unknown>>;
       for (const employee of employees) {
         const context = { month, closed, employeeId: employee.id, employeeName: employee.name };
@@ -66,7 +69,7 @@ try {
             allEmployees: [employee],
             salaryHistory: salaryHistory.filter(row => row.employeeId === employee.id),
             records: records.filter(row => row.employeeId === employee.id),
-            allAdjustments: [], allAdvanceApprovals: [],
+            allAdjustments: [], allAdvanceApprovals: [], holidays,
           }, schedule).lines[0];
           if (!fresh) continue;
           checkedEmployees++;

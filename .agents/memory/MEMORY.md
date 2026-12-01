@@ -56,3 +56,4 @@
 - [Payroll navigation design](payroll-navigation-design.md) — Two compact submenus; no dashboards or explanatory panels; controls share one desktop toolbar.
 - [Single login policy](single-login-policy.md) — Нэг нэрээр шинэ төхөөрөмжөөс нэвтрэхэд хуучин нэвтрэлтийг хүчингүй болгоно; ижил эрхтэй бусад нэрд нөлөөлөхгүй.
 - [Employee-funded purchases](inventory-receivable-payment-scope.md) — Inventory and supply purchases can partly clear employee receivables; pay the remainder later without duplicating cash.
+- [Public holiday settings](public-holiday-scope.md) — Монголын баяруудыг жил бүр автоматаар оруулж, сонгосон оффис/ээлжийн/5/2 бүлгийг цалин хасахгүй амраана.

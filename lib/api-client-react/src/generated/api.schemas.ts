@@ -5,6 +5,35 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface PublicHolidayInput {
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  date: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+  enabled: boolean;
+  officeRest: boolean;
+  shiftRest: boolean;
+  fiveTwoRest: boolean;
+}
+
+export type PublicHolidaySource = typeof PublicHolidaySource[keyof typeof PublicHolidaySource];
+
+
+export const PublicHolidaySource = {
+  statutory: 'statutory',
+  lunar: 'lunar',
+  custom: 'custom',
+} as const;
+
+export type PublicHoliday = PublicHolidayInput & {
+  id: string;
+  source: PublicHolidaySource;
+  overridden: boolean;
+};
+
 export type PartyLedgerPartyType = typeof PartyLedgerPartyType[keyof typeof PartyLedgerPartyType];
 
 
@@ -653,6 +682,7 @@ export type EmployeeEmployeeType = typeof EmployeeEmployeeType[keyof typeof Empl
 export const EmployeeEmployeeType = {
   shift: 'shift',
   office: 'office',
+  five_two: 'five_two',
 } as const;
 
 export type EmployeePayFrequency = typeof EmployeePayFrequency[keyof typeof EmployeePayFrequency];
@@ -798,6 +828,7 @@ export type EmployeeSalaryHistoryEmployeeType = typeof EmployeeSalaryHistoryEmpl
 export const EmployeeSalaryHistoryEmployeeType = {
   shift: 'shift',
   office: 'office',
+  five_two: 'five_two',
 } as const;
 
 export type EmployeeSalaryHistorySalaryType = typeof EmployeeSalaryHistorySalaryType[keyof typeof EmployeeSalaryHistorySalaryType];
@@ -870,6 +901,7 @@ export type EmployeeInputEmployeeType = typeof EmployeeInputEmployeeType[keyof t
 export const EmployeeInputEmployeeType = {
   shift: 'shift',
   office: 'office',
+  five_two: 'five_two',
 } as const;
 
 export type EmployeeInputSalaryType = typeof EmployeeInputSalaryType[keyof typeof EmployeeInputSalaryType];
@@ -955,6 +987,7 @@ export type EmployeeUpdateEmployeeType = typeof EmployeeUpdateEmployeeType[keyof
 export const EmployeeUpdateEmployeeType = {
   shift: 'shift',
   office: 'office',
+  five_two: 'five_two',
 } as const;
 
 export type EmployeeUpdateSalaryType = typeof EmployeeUpdateSalaryType[keyof typeof EmployeeUpdateSalaryType];
@@ -1209,6 +1242,7 @@ export type PayrollLineEmployeeType = typeof PayrollLineEmployeeType[keyof typeo
 export const PayrollLineEmployeeType = {
   shift: 'shift',
   office: 'office',
+  five_two: 'five_two',
 } as const;
 
 export interface PayrollLine {
@@ -1429,6 +1463,7 @@ export type PayrollAdvanceLineEmployeeType = typeof PayrollAdvanceLineEmployeeTy
 export const PayrollAdvanceLineEmployeeType = {
   shift: 'shift',
   office: 'office',
+  five_two: 'five_two',
 } as const;
 
 export interface PayrollAdvanceInstallment {
@@ -3343,6 +3378,14 @@ export const JournalStatusParameter = {
 export type MealCountsDateFromParameter = MealCountDate;
 
 export type MealCountsDateToParameter = MealCountDate;
+
+export type ListPublicHolidaysParams = {
+/**
+ * @minimum 2000
+ * @maximum 2100
+ */
+year: number;
+};
 
 export type GetConnectionProof200 = {
   /** @nullable */

@@ -18,6 +18,7 @@ import { PayrollConfigurationError, shiftInsuredDailySalary } from "./shift-insu
 import { defaultPayrollSchedule, scheduleDate, weekdayDatesBetween, type PayrollCalculationData, type SalaryHistoryRow, type DbClient } from "./route-shared.js";
 import { readMonthlyPayroll } from "./payroll-balance-store.js";
 import { hasPayrollAdvanceEntitlement } from "./payroll-advance-eligibility.js";
+import { holidaysBetween, paidHolidayDates, type Holiday } from "./public-holidays.js";
 
 export const monthlyIncomeTaxRelief = (socialInsuranceSalary: number) => {
   if (socialInsuranceSalary <= 500_000) return 20_000;
@@ -182,6 +183,7 @@ export function calculatePayrollMonth(
   );
 
   const lines = employees.map((employee) => {
+    const holidayRestDates = paidHolidayDates(employee, salaryHistory, data.holidays ?? [], monthStart, monthEnd);
     const employeeRecords = monthRecords.filter((record) => record.employeeId === employee.id);
     const eligibleWeekdays = weekdays.filter((date) =>
       date >= employee.joinedAt && (!employee.inactiveAt || date <= employee.inactiveAt)
@@ -214,13 +216,13 @@ export function calculatePayrollMonth(
     // Only the effective-dated full-salary exception can pay unworked weekdays.
     const workedDates = new Set(workedRecords.map(record => String(record.date)));
     const officeSalaryDates = eligibleWeekdays.filter(date =>
-      fullSalaryDates.includes(date) || workedDates.has(date));
+      fullSalaryDates.includes(date) || workedDates.has(date) || holidayRestDates.includes(date));
     const officeGross = officeSalaryDates.reduce((total, date) => {
       const salary = salaryAt(employee, salaryHistory, date);
-      return total + (salary.employeeType === "office" ? Number(salary.baseSalary) / weekdays.length : 0);
+      return total + (salary.employeeType !== "shift" ? Number(salary.baseSalary) / weekdays.length : 0);
     }, 0) + weekendWorkedRecords.reduce((total, record) => {
       const salary = salaryAt(employee, salaryHistory, String(record.date));
-      return total + (salary.employeeType === "office" && !salary.fullSalaryRegardlessAttendance ? Number(salary.baseSalary) / weekdays.length : 0);
+      return total + (salary.employeeType !== "shift" && !salary.fullSalaryRegardlessAttendance ? Number(salary.baseSalary) / weekdays.length : 0);
     }, 0);
     const fullShiftGross = fullSalaryDates.reduce((total, date) => {
       const salary = salaryAt(employee, salaryHistory, date);
@@ -228,9 +230,10 @@ export function calculatePayrollMonth(
           ? (salary.salaryType === "monthly" ? Number(salary.baseSalary) : Number(salary.baseSalary) * salary.monthlyExpectedWorkDays) / weekdays.length
         : 0);
     }, 0);
-    const attendedShiftGross = workedRecords
-      .reduce((total, record) => {
-        const salary = salaryAt(employee, salaryHistory, String(record.date));
+    const paidShiftDates = [...new Set([...workedDates, ...holidayRestDates])];
+    const attendedShiftGross = paidShiftDates
+      .reduce((total, date) => {
+        const salary = salaryAt(employee, salaryHistory, date);
         return total + (salary.employeeType === "shift" && !salary.fullSalaryRegardlessAttendance
           ? shiftDailyRate(salary)
           : 0);
@@ -240,7 +243,7 @@ export function calculatePayrollMonth(
     // Compare configured salaries, never attendance-prorated gross. Preserve
     // effective salary history rather than reading today's employee settings.
     const minimumInsuredSalary = 792_000;
-    const insuredRates = [...new Set([...insuredSalaryDates, ...workedDates])]
+    const insuredRates = [...new Set([...insuredSalaryDates, ...workedDates, ...holidayRestDates])]
       .map(date => salaryAt(employee, salaryHistory, date));
     const isFixedInsuredRate = (salary: SalaryHistoryRow) => !salary.payrollTaxExempt
       && Number(salary.socialInsuranceSalary) > 0
@@ -249,7 +252,7 @@ export function calculatePayrollMonth(
     const fixedInsuredSalary = Number(insuredRates[0]?.socialInsuranceSalary ?? 0);
     // Guaranteed salary is paid employment even without clocked attendance.
     // Only ordinary attendance-based employees need worked records for tax.
-    const payableFixedRates = new Set([...workedDates, ...fullSalaryDates]
+    const payableFixedRates = new Set([...workedDates, ...fullSalaryDates, ...holidayRestDates]
       .map(date => salaryAt(employee, salaryHistory, date))
       .filter(isFixedInsuredRate).map(salary => salary.effectiveFrom));
     // A base-salary change must not split an unchanged insurance base into
@@ -272,10 +275,9 @@ export function calculatePayrollMonth(
         ? 0 : Number(salary.socialInsuranceSalary) / weekdays.length);
     }, 0) + weekendWorkedRecords.reduce((total, record) => {
       const salary = salaryAt(employee, salaryHistory, String(record.date));
-      return total + (salary.payrollTaxExempt || isFixedInsuredRate(salary) || salary.fullSalaryRegardlessAttendance || salary.employeeType !== "office"
+      return total + (salary.payrollTaxExempt || isFixedInsuredRate(salary) || salary.fullSalaryRegardlessAttendance || salary.employeeType === "shift"
         ? 0 : Number(salary.socialInsuranceSalary) / weekdays.length);
-    }, 0) + workedRecords.reduce((total, record) => {
-      const date = String(record.date);
+    }, 0) + paidShiftDates.reduce((total, date) => {
       const salary = salaryAt(employee, salaryHistory, date);
       return total + (salary.employeeType === "shift" && !salary.fullSalaryRegardlessAttendance && !isFixedInsuredRate(salary)
         ? shiftInsuredDailySalary(salary, employee.name, date) : 0);
@@ -379,7 +381,7 @@ export async function getPayrollAdvanceSummary(
       lines,
     };
   }
-  const [allEmployees, records, salaryHistory] = await Promise.all([
+  const [allEmployees, records, salaryHistory, holidays] = await Promise.all([
     connection.select().from(employeesTable).where(employeeId ? eq(employeesTable.id, employeeId) : undefined),
     connection.select().from(attendanceTable).where(and(
       gte(attendanceTable.date, period.periodStart),
@@ -387,9 +389,10 @@ export async function getPayrollAdvanceSummary(
       employeeId ? eq(attendanceTable.employeeId, employeeId) : undefined,
     )),
     connection.select().from(employeeSalaryHistoryTable).where(employeeId ? eq(employeeSalaryHistoryTable.employeeId, employeeId) : undefined),
+    holidaysBetween(period.periodStart, period.advancePeriodEnd, connection),
   ]);
   const employees = allEmployees.filter((employee) => {
-    if (!hasPayrollAdvanceEntitlement(employee, records, salaryHistory, period.periodStart, period.advancePeriodEnd)) return false;
+    if (!hasPayrollAdvanceEntitlement(employee, records, salaryHistory, period.periodStart, period.advancePeriodEnd, holidays)) return false;
     return salaryAt(employee, salaryHistory, period.advancePeriodEnd).payFrequency === "twice";
   });
   const firstHalfRecords = records.filter((record) =>
@@ -402,6 +405,7 @@ export async function getPayrollAdvanceSummary(
     period.periodStart,
     period.periodEnd,
     period.advancePeriodEnd,
+    holidays,
   ));
   return {
     month,
@@ -425,6 +429,7 @@ export function calculatePayrollAdvanceLine(
   periodStart?: string,
   periodEnd?: string,
   advancePeriodEnd?: string,
+  holidays: Holiday[] = [],
 ) {
   const attendedRecords = records.filter((record) =>
     record.employeeId === employee.id
@@ -447,15 +452,17 @@ export function calculatePayrollAdvanceLine(
   // period; earlier months and future changes must not contribute a second half.
   const officeSalary = eligibleStart <= eligibleEnd
     ? datedHistory.filter((row, index) =>
-      row.employeeType === "office" && row.effectiveFrom <= eligibleEnd
+      row.employeeType !== "shift" && row.effectiveFrom <= eligibleEnd
       && (!datedHistory[index + 1] || datedHistory[index + 1].effectiveFrom > eligibleStart),
     ).at(-1)
     : undefined;
-  const shiftRecords = attendedRecords.map(record => ({
-    date: String(record.date), salary: salaryFor(String(record.date)),
+  const holidayDates = paidHolidayDates(employee, salaryHistory, holidays, eligibleStart, eligibleEnd);
+  const paidDates = [...new Set([...attendedRecords.map(record => String(record.date)), ...holidayDates])];
+  const shiftRecords = paidDates.map(date => ({
+    date, salary: salaryFor(date),
   })).filter(record => record.salary.employeeType === "shift");
   const shiftSalary = shiftRecords.reduce((total, record) => total + shiftDailyRate(record.salary), 0);
-  const entitled = hasPayrollAdvanceEntitlement(employee, records, salaryHistory, eligibleStart, cutoff);
+  const entitled = hasPayrollAdvanceEntitlement(employee, records, salaryHistory, eligibleStart, cutoff, holidays);
   const officeBase = entitled && officeSalary ? Number(officeSalary.baseSalary) : 0;
   const dailySalary = shiftRecords.length ? money(shiftDailyRate(shiftRecords[0].salary)) : 0;
   const totalSalary = money(officeBase + shiftSalary);

@@ -163,6 +163,7 @@ import type {
   ListLoginSessionsParams,
   ListMealCountsParams,
   ListMealScheduleParams,
+  ListPublicHolidaysParams,
   ListShiftPlansParams,
   LoginInput,
   LoginSessionPage,
@@ -209,6 +210,8 @@ import type {
   PendingPurchaseRegistration,
   PendingPurchaseSuggestion,
   PreviewBankPayableCashBackfillParams,
+  PublicHoliday,
+  PublicHolidayInput,
   RebuildPayrollBalances200,
   RebuildPayrollBalances422,
   RebuildPayrollBalancesParams,
@@ -279,6 +282,215 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListPublicHolidaysUrl = (params: ListPublicHolidaysParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/public-holidays?${stringifiedParams}` : `/api/public-holidays`
+}
+
+export const listPublicHolidays = async (params: ListPublicHolidaysParams, options?: Parameters<typeof customFetch>[1]): Promise<PublicHoliday[]> => {
+
+  return customFetch<PublicHoliday[]>(getListPublicHolidaysUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPublicHolidaysQueryKey = (params?: ListPublicHolidaysParams,) => {
+    return [
+    `/api/public-holidays`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPublicHolidaysQueryOptions = <TData = Awaited<ReturnType<typeof listPublicHolidays>>, TError = ErrorType<unknown>>(params: ListPublicHolidaysParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPublicHolidays>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPublicHolidaysQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPublicHolidays>>> = ({ signal }) => listPublicHolidays(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPublicHolidays>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPublicHolidaysQueryResult = NonNullable<Awaited<ReturnType<typeof listPublicHolidays>>>
+export type ListPublicHolidaysQueryError = ErrorType<unknown>
+
+
+
+export function useListPublicHolidays<TData = Awaited<ReturnType<typeof listPublicHolidays>>, TError = ErrorType<unknown>>(
+ params: ListPublicHolidaysParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPublicHolidays>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPublicHolidaysQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreatePublicHolidayUrl = () => {
+
+
+
+
+  return `/api/public-holidays`
+}
+
+export const createPublicHoliday = async (publicHolidayInput: PublicHolidayInput, options?: Parameters<typeof customFetch>[1]): Promise<PublicHoliday> => {
+
+  return customFetch<PublicHoliday>(getCreatePublicHolidayUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(publicHolidayInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePublicHolidayMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPublicHoliday>>, TError,{data: BodyType<PublicHolidayInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPublicHoliday>>, TError,{data: BodyType<PublicHolidayInput>}, TContext> => {
+
+const mutationKey = ['createPublicHoliday'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPublicHoliday>>, {data: BodyType<PublicHolidayInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPublicHoliday(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePublicHolidayMutationResult = NonNullable<Awaited<ReturnType<typeof createPublicHoliday>>>
+    export type CreatePublicHolidayMutationBody = BodyType<PublicHolidayInput>
+    export type CreatePublicHolidayMutationError = ErrorType<unknown>
+
+    export const useCreatePublicHoliday = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPublicHoliday>>, TError,{data: BodyType<PublicHolidayInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createPublicHoliday>>,
+        TError,
+        {data: BodyType<PublicHolidayInput>},
+        TContext
+      > => {
+      return useMutation(getCreatePublicHolidayMutationOptions(options));
+    }
+
+export const getUpdatePublicHolidayUrl = (id: string,) => {
+
+
+
+
+  return `/api/public-holidays/${id}`
+}
+
+export const updatePublicHoliday = async (id: string,
+    publicHolidayInput: PublicHolidayInput, options?: Parameters<typeof customFetch>[1]): Promise<PublicHoliday> => {
+
+  return customFetch<PublicHoliday>(getUpdatePublicHolidayUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(publicHolidayInput)
+  }
+);}
+
+
+
+
+
+export const getUpdatePublicHolidayMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePublicHoliday>>, TError,{id: string;data: BodyType<PublicHolidayInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePublicHoliday>>, TError,{id: string;data: BodyType<PublicHolidayInput>}, TContext> => {
+
+const mutationKey = ['updatePublicHoliday'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePublicHoliday>>, {id: string;data: BodyType<PublicHolidayInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updatePublicHoliday(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePublicHolidayMutationResult = NonNullable<Awaited<ReturnType<typeof updatePublicHoliday>>>
+    export type UpdatePublicHolidayMutationBody = BodyType<PublicHolidayInput>
+    export type UpdatePublicHolidayMutationError = ErrorType<unknown>
+
+    export const useUpdatePublicHoliday = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePublicHoliday>>, TError,{id: string;data: BodyType<PublicHolidayInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updatePublicHoliday>>,
+        TError,
+        {id: string;data: BodyType<PublicHolidayInput>},
+        TContext
+      > => {
+      return useMutation(getUpdatePublicHolidayMutationOptions(options));
+    }
 
 export const getListBankTransferSuggestionsUrl = (id: number,) => {
 
