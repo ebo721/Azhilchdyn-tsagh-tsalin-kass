@@ -330,7 +330,7 @@ router.get("/payroll/social-insurance-report", async (req, res, next) => {
       return;
     }
     const { month } = DownloadSocialInsuranceReportQueryParams.parse(req.query);
-    const summary = await readPayrollRegister(month);
+    const summary = await readSavedPayroll(month);
     const employees = await db.select().from(employeesTable);
     const workbook = await buildInsuranceWorkbook(summary.lines, employees);
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");

@@ -51,7 +51,7 @@
 - [Employee insurance import](employee-insurance-import-scope.md) — “Овог” in the registration template maps to parentName; keep duplicate choices explicit and salaries separate.
 - [Insurance registration roster](insurance-registration-roster.md) — Export only active, non-exempt employees with positive insured salary; registration lists do not require worked days.
 - [Payroll register scope](payroll-register-scope.md) — Show earned or guaranteed monthly salary, not debt-only staff; retain complete financial carryforwards separately.
-- [Social insurance upload roster](social-insurance-upload-roster.md) — The ndaatgal.mn workbook includes current active employees with worked days and positive insured salary; general payroll exports stay unchanged.
+- [Social insurance upload roster](social-insurance-upload-roster.md) — Monthly reports include all saved insured payroll, without workday or current-status filters; registration exports stay separate.
 - [Payroll and attendance closure](payroll-attendance-closure-scope.md) — Payroll closes attendance for the same effective period; only administrators may close or reopen.
 - [Payroll navigation design](payroll-navigation-design.md) — Two compact submenus; no dashboards or explanatory panels; controls share one desktop toolbar.
 - [Single login policy](single-login-policy.md) — Нэг нэрээр шинэ төхөөрөмжөөс нэвтрэхэд хуучин нэвтрэлтийг хүчингүй болгоно; ижил эрхтэй бусад нэрд нөлөөлөхгүй.

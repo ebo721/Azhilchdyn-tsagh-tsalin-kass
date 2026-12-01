@@ -44,9 +44,11 @@ describe("social insurance upload workbook", () => {
     await workbook.xlsx.load(data as never);
     assert.equal(workbook.worksheets[0].rowCount, 2);
   });
-  it("includes only currently active employees who worked and owe social insurance", async () => {
-    const inactive = { ...employee, id: 2, status: "inactive" as const, socialInsuranceProfile: null };
-    const activeNoWork = { ...employee, id: 3 };
+  it("includes every saved insured employee regardless of attendance or current status", async () => {
+    const inactive = { ...employee, id: 2, status: "inactive" as const,
+      socialInsuranceProfile: { ...employee.socialInsuranceProfile!, registrationNumber: "ТТ00000002" } };
+    const activeNoWork = { ...employee, id: 3,
+      socialInsuranceProfile: { ...employee.socialInsuranceProfile!, registrationNumber: "ТТ00000003" } };
     const data = await buildInsuranceWorkbook([
       line,
       { employeeId: 2, daysWorked: 5, socialInsuranceSalary: 800_000 },
@@ -55,11 +57,14 @@ describe("social insurance upload workbook", () => {
     ], [employee, inactive, activeNoWork]);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(data as never);
-    assert.equal(workbook.worksheets[0].rowCount, 2);
+    assert.equal(workbook.worksheets[0].rowCount, 4);
     assert.equal(workbook.worksheets[0].getCell("A2").value, "ТТ00000000");
-    await assert.rejects(buildInsuranceWorkbook([
+    assert.equal(workbook.worksheets[0].getCell("A3").value, "ТТ00000002");
+    assert.equal(workbook.worksheets[0].getCell("A4").value, "ТТ00000003");
+    assert.equal(workbook.worksheets[0].getCell("H4").value, 800_000);
+    await buildInsuranceWorkbook([
       { employeeId: 2, daysWorked: 5, socialInsuranceSalary: 800_000 },
-    ], [inactive]), /Сонгосон сард НДШ тооцох цалинтай ажилтан байхгүй/);
+    ], [inactive]);
   });
   it("blocks incomplete or duplicate registry metadata instead of exporting partial rows", async () => {
     await assert.rejects(buildInsuranceWorkbook([line], [{ ...employee, socialInsuranceProfile: null }]), /Регистр/);
