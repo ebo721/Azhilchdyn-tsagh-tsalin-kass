@@ -16,7 +16,7 @@ type Employee = typeof employeesTable.$inferSelect;
 type InsuredPayrollLine = { employeeId: number; daysWorked: number; socialInsuranceSalary: number };
 export class InsuranceReportValidationError extends Error {}
 
-/** All employees with saved insured pay in the selected month, regardless of attendance or current status. */
+/** Active employees with saved insured pay, including guaranteed salary without clocked attendance. */
 export async function buildInsuranceWorkbook(lines: InsuredPayrollLine[], employees: Employee[]) {
   const byId = new Map(employees.map(e => [e.id, e]));
   const included = lines.filter(line => line.socialInsuranceSalary > 0);
@@ -26,6 +26,7 @@ export async function buildInsuranceWorkbook(lines: InsuredPayrollLine[], employ
   for (const line of included) {
     const employee = byId.get(line.employeeId);
     if (!employee) throw new InsuranceReportValidationError("Ажилтны бүртгэл олдсонгүй. Тайланг дахин татна уу.");
+    if (employee.status !== "active") continue;
     const profile = employeeIdentityDefaults(employee);
     const missing = [
       ["registrationNumber", "Регистр"],

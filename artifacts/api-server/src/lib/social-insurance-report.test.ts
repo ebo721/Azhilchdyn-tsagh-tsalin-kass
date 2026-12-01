@@ -44,27 +44,31 @@ describe("social insurance upload workbook", () => {
     await workbook.xlsx.load(data as never);
     assert.equal(workbook.worksheets[0].rowCount, 2);
   });
-  it("includes every saved insured employee regardless of attendance or current status", async () => {
+  it("includes active guaranteed salary without attendance but excludes inactive or uncalculated employees", async () => {
     const inactive = { ...employee, id: 2, status: "inactive" as const,
       socialInsuranceProfile: { ...employee.socialInsuranceProfile!, registrationNumber: "ТТ00000002" } };
-    const activeNoWork = { ...employee, id: 3,
+    const activeNoWork = { ...employee, id: 3, fullSalaryRegardlessAttendance: true,
       socialInsuranceProfile: { ...employee.socialInsuranceProfile!, registrationNumber: "ТТ00000003" } };
+    const uncalculated = { ...employee, id: 5, socialInsuranceProfile: null };
     const data = await buildInsuranceWorkbook([
       line,
       { employeeId: 2, daysWorked: 5, socialInsuranceSalary: 800_000 },
       { employeeId: 3, daysWorked: 0, socialInsuranceSalary: 800_000 },
       { employeeId: 4, daysWorked: 2, socialInsuranceSalary: 0 },
-    ], [employee, inactive, activeNoWork]);
+      { employeeId: 5, daysWorked: 0, socialInsuranceSalary: 0 },
+    ], [employee, inactive, activeNoWork, uncalculated]);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(data as never);
-    assert.equal(workbook.worksheets[0].rowCount, 4);
+    assert.equal(workbook.worksheets[0].rowCount, 3);
     assert.equal(workbook.worksheets[0].getCell("A2").value, "ТТ00000000");
-    assert.equal(workbook.worksheets[0].getCell("A3").value, "ТТ00000002");
-    assert.equal(workbook.worksheets[0].getCell("A4").value, "ТТ00000003");
-    assert.equal(workbook.worksheets[0].getCell("H4").value, 800_000);
-    await buildInsuranceWorkbook([
+    assert.equal(workbook.worksheets[0].getCell("A3").value, "ТТ00000003");
+    assert.equal(workbook.worksheets[0].getCell("H3").value, 800_000);
+    await assert.rejects(buildInsuranceWorkbook([
       { employeeId: 2, daysWorked: 5, socialInsuranceSalary: 800_000 },
-    ], [inactive]);
+    ], [inactive]), /Сонгосон сард НДШ тооцох цалинтай ажилтан байхгүй/);
+    await assert.rejects(buildInsuranceWorkbook([
+      { employeeId: 5, daysWorked: 0, socialInsuranceSalary: 0 },
+    ], [uncalculated]), /Сонгосон сард НДШ тооцох цалинтай ажилтан байхгүй/);
   });
   it("blocks incomplete or duplicate registry metadata instead of exporting partial rows", async () => {
     await assert.rejects(buildInsuranceWorkbook([line], [{ ...employee, socialInsuranceProfile: null }]), /Регистр/);
