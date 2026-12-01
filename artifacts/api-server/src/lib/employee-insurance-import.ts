@@ -108,6 +108,8 @@ export function planEmployeeInsuranceUpdates(rows: InsuranceImportSource[], sele
     const phone = normalizeEmployeePhone(row.phone || employee.phone);
     const canonicalProfile = normalizeEmployeeIdentityProfile(profile);
     const errors = employeeIdentityErrors(canonicalProfile, phone);
+    // Excel contact fields are optional, even when the saved employee has none.
+    if (!phone) delete errors.phone;
     if (Object.keys(errors).length) throw new EmployeeImportError(
       `${row.rowNumber}-р мөр: ${Object.values(errors).join(" ")} Excel эсвэл ажилтны үндсэн мэдээллийг гүйцээнэ үү.`, 409);
     finalProfiles.set(employee.id, canonicalProfile);
