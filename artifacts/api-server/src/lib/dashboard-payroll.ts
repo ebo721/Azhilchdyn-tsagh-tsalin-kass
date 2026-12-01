@@ -22,7 +22,7 @@ export function summarizeDashboardPayroll(
   for (const line of lines) {
     const cents = Math.round(line.gross * 100);
     totalCents += cents;
-    if (line.employeeType === "office") {
+    if (line.employeeType !== "shift") {
       officeCents += cents;
       continue;
     }

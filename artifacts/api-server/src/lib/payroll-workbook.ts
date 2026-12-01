@@ -24,11 +24,12 @@ function dayBefore(date: string) {
   value.setUTCDate(value.getUTCDate() - 1);
   return value.toISOString().slice(0, 10);
 }
-const employeeTypeLabel = (type: string) => type === "office" ? "Оффис" : "Ээлж";
+import { paidHolidayDates, type Holiday } from "./public-holidays.js";
+const employeeTypeLabel = (type: string) => type === "office" ? "Оффис" : type === "five_two" ? "5/2" : "Ээлж";
 const salaryTypeLabel = (type: string) => type === "monthly" ? "Сарын" : "Өдрийн";
 
 /** Saved earnings only. Reporting metadata/rates are dated; no attendance reads or writes. */
-export async function buildPayrollWorkbook(summary: PayrollSummary, employees: Employee[], history: History[]) {
+export async function buildPayrollWorkbook(summary: PayrollSummary, employees: Employee[], history: History[], holidays: Holiday[] = []) {
   if (!summary.lines.length) throw new PayrollWorkbookError("Сонгосон сард хадгалсан цалингийн мөр байхгүй байна.", 422);
   const stale = summary.lines.filter(line => line.calculationReady === false
     || line.attendanceNeedsRefresh || line.openingBalanceReviewRequired);
@@ -91,9 +92,12 @@ export async function buildPayrollWorkbook(summary: PayrollSummary, employees: E
     if (intervals.length > 1) notes.push("Сарын дундуур тохиргоо өөрчлөгдсөн");
     let expected: number | string = "";
     if (eligibleStart > eligibleEnd) expected = 0;
-    else if (salary?.employeeType === "office") expected = weekdayDatesBetween(eligibleStart, eligibleEnd).length;
+    else if (salary && salary.employeeType !== "shift") expected = weekdayDatesBetween(eligibleStart, eligibleEnd).length;
     else if (salary && Number.isInteger(salary.monthlyExpectedWorkDays) && salary.monthlyExpectedWorkDays > 0) expected = salary.monthlyExpectedWorkDays;
     else notes.push("Ажиллах ёстой ээлжийн хоног тохируулаагүй");
+    if (typeof expected === "number" && employee) {
+      expected = Math.max(0, expected - paidHolidayDates(employee, history, holidays, eligibleStart, eligibleEnd).length);
+    }
     const row = sheet.addRow([
       index + 1, profile?.clanName?.trim() ?? "", profile?.parentName?.trim() ?? "",
        profile?.givenName?.trim() ?? "", profile?.registrationNumber?.trim().toUpperCase() ?? "", line.role,

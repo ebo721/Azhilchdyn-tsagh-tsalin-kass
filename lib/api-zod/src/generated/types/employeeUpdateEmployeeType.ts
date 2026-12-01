@@ -12,4 +12,5 @@ export type EmployeeUpdateEmployeeType = typeof EmployeeUpdateEmployeeType[keyof
 export const EmployeeUpdateEmployeeType = {
   shift: 'shift',
   office: 'office',
+  five_two: 'five_two',
 } as const;

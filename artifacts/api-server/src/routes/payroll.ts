@@ -7,6 +7,7 @@ import { settlePayrollReceivables } from "../lib/payroll-receivable-posting.js";
 import { DownloadPayrollWorkbookQueryParams, DownloadSocialInsuranceReportQueryParams } from "@workspace/api-zod";
 import { buildInsuranceWorkbook, InsuranceReportValidationError } from "../lib/social-insurance-report.js";
 import { buildPayrollWorkbook, PayrollWorkbookError } from "../lib/payroll-workbook.js";
+import { holidaysBetween } from "../lib/public-holidays.js";
 import { readPayrollRegister } from "../lib/payroll-register.js";
 import { readPayrollAdvanceRegister } from "../lib/payroll-advance-register.js";
 import { createServer } from "node:http";
@@ -306,7 +307,8 @@ router.get("/payroll/export", async (req, res, next) => {
       db.select().from(employeesTable),
       db.select().from(employeeSalaryHistoryTable),
     ]);
-    const workbook = await buildPayrollWorkbook(summary, employees, history);
+    const holidays = await holidaysBetween(summary.periodStart, summary.periodEnd);
+    const workbook = await buildPayrollWorkbook(summary, employees, history, holidays);
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", `attachment; filename="Payroll-${month}.xlsx"`);
     res.setHeader("Cache-Control", "private, no-store");

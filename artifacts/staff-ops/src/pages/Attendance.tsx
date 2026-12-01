@@ -21,6 +21,9 @@ import {
   useDeleteShift,
   useListAttendance,
   useListAttendanceClosures,
+  useListPublicHolidays,
+  getListPublicHolidaysQueryKey,
+  type PublicHoliday,
   useListEmployees,
   useListShiftPlans,
   useListShifts,
@@ -98,6 +101,35 @@ export function AttendancePage() {
   const dayLocked = (date: string) => closureUnavailable
     || (closures.data ?? []).some(period => period.periodStart <= date && date <= period.periodEnd);
   const copyLocked = closureUnavailable || Boolean(closures.data?.length);
+  const holidayYear = Number(month.slice(0, 4));
+  const holidays = useListPublicHolidays({ year: holidayYear }, { query: { queryKey: getListPublicHolidaysQueryKey({ year: holidayYear }), refetchOnMount: 'always', refetchOnWindowFocus: true } });
+  // Several enabled holidays may share a date: merge names and union group flags.
+  const holidayMap = useMemo(() => {
+    const merged = new Map<string, PublicHoliday>();
+    for (const holiday of holidays.data ?? []) {
+      if (!holiday.enabled) continue;
+      const prev = merged.get(holiday.date);
+      merged.set(holiday.date, prev ? {
+        ...prev,
+        name: `${prev.name} / ${holiday.name}`,
+        officeRest: prev.officeRest || holiday.officeRest,
+        shiftRest: prev.shiftRest || holiday.shiftRest,
+        fiveTwoRest: prev.fiveTwoRest || holiday.fiveTwoRest,
+        source: prev.source === 'lunar' || holiday.source === 'lunar' ? 'lunar' : prev.source,
+      } : holiday);
+    }
+    return merged;
+  }, [holidays.data]);
+  const isWeekend = (date: string) => { const [y, m, d] = date.split('-').map(Number); const dow = new Date(y, m - 1, d).getDay(); return dow === 0 || dow === 6; };
+  const holidayRestFor = (holiday: PublicHoliday | undefined, employee: { employeeType: string; joinedAt: string; inactiveAt: string | null }, date: string) => {
+    if (!holiday) return false;
+    if (employee.joinedAt && date < employee.joinedAt) return false;
+    if (employee.inactiveAt && date > employee.inactiveAt) return false;
+    if (employee.employeeType === EmployeeEmployeeType.shift) return holiday.shiftRest;
+    if (isWeekend(date)) return false; // office and 5/2 already rest on weekends
+    return employee.employeeType === EmployeeEmployeeType.five_two ? holiday.fiveTwoRest : holiday.officeRest;
+  };
+  const holidayGroups = (holiday: PublicHoliday) => [holiday.officeRest && 'Оффис', holiday.shiftRest && 'Ээлж', holiday.fiveTwoRest && '5/2'].filter(Boolean).join(', ') || 'цалинтай амралтгүй';
   const employees = useListEmployees();
   const shifts = useListShifts();
   const plans = useListShiftPlans({ month });
@@ -120,7 +152,8 @@ export function AttendancePage() {
       && employee.inactiveAt !== null && employee.inactiveAt >= days[0]));
   const officeEmployees = calendarEmployees.filter((employee) => employee.employeeType === EmployeeEmployeeType.office);
   const shiftEmployees = calendarEmployees.filter((employee) => employee.employeeType === EmployeeEmployeeType.shift);
-  const activeEmployees = [...officeEmployees, ...shiftEmployees];
+  const fiveTwoEmployees = calendarEmployees.filter((employee) => employee.employeeType === EmployeeEmployeeType.five_two);
+  const activeEmployees = [...officeEmployees, ...fiveTwoEmployees, ...shiftEmployees];
   const filteredEmployees = shiftFilter === 'all'
     ? activeEmployees
     : shiftEmployees.filter((employee) =>
@@ -182,14 +215,16 @@ export function AttendancePage() {
       <Button variant="outline" onClick={copyPreviousMonth} disabled={copyLocked || copyPreviousPlans.isPending || plans.isLoading} data-testid="button-copy-previous-shift-plans"><Copy className="size-4" />{copyPreviousPlans.isPending ? 'Хуулж байна...' : 'Ээлж хуулах'}</Button>
       <Button variant="outline" onClick={() => setSettingsOpen(true)} data-testid="button-shift-settings"><Clock3 className="size-4" />Ээлжийн тохиргоо</Button><div className="flex items-center overflow-hidden rounded-xl border border-border bg-card"><button type="button" onClick={() => setMonth((value) => shiftMonth(value, -1))} className="grid size-10 place-items-center border-r border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground" aria-label="Өмнөх сар" data-testid="button-attendance-previous-month"><ChevronRight className="size-4 rotate-180" /></button><div className="flex items-center gap-2 px-3"><CalendarDays className="size-4 text-primary" /><label className="relative flex h-10 min-w-28 cursor-pointer items-center text-sm font-medium"><span>{mongolianMonthLabel(month)}</span><input type="month" value={month} onChange={(event) => setMonth(event.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Ирцийн сар сонгох" data-testid="input-attendance-month" /></label></div><button type="button" onClick={() => setMonth((value) => shiftMonth(value, 1))} className="grid size-10 place-items-center border-l border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground" aria-label="Дараагийн сар" data-testid="button-attendance-next-month"><ChevronRight className="size-4" /></button></div></div>
     <section className="overflow-hidden rounded-2xl border border-border bg-card" data-testid="attendance-calendar">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4"><h2 className="text-base font-bold">{month.replace('-', ' оны ')} сарын ирц</h2><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-secondary px-3 py-1 text-[10px] font-bold">Оффис {officeEmployees.length}</span><span className="rounded-full bg-primary/10 px-3 py-1 text-[10px] font-bold text-primary">Ээлжийн {shiftEmployees.length}</span><span className="rounded-full bg-secondary px-3 py-1 font-mono text-[10px] font-bold">{days.length} хоног</span></div></div>
-      {query.isLoading || employees.isLoading || shifts.isLoading || plans.isLoading ? <div className="space-y-3 p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></div> : query.isError || employees.isError || shifts.isError || plans.isError ? <ErrorBlock onRetry={() => { query.refetch(); employees.refetch(); shifts.refetch(); plans.refetch(); }} /> : !activeEmployees.length ? <EmptyState title="Идэвхтэй ажилтан алга" detail="Эхлээд ажилтны бүртгэлээс ажилтан нэмнэ үү." icon={UsersRound} /> : !filteredEmployees.length ? <EmptyState title="Энэ ээлжид ажилтан алга" detail="Сонгосон сард тухайн ээлжээр төлөвлөсөн ажилтан байхгүй байна." icon={UsersRound} /> : <div className="overflow-x-auto"><table className="w-full table-fixed text-left" style={{ minWidth: `${208 + days.length * 84}px` }}><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="sticky left-0 z-10 w-52 border-r border-border bg-secondary/95 px-5 py-3">Ажилтан</th>{days.map((day) => <th className={cn('w-[84px] px-1 py-3 text-center', day === today() && 'bg-accent/35 text-foreground')} key={day}><div className="font-mono text-[11px]">{day.slice(8)}</div><div className="mt-1 text-[9px] uppercase">{mongolianWeekdayLabel(day)}</div></th>)}</tr></thead><tbody className="divide-y divide-border">{filteredEmployees.map((employee) => <tr key={employee.id} data-testid={`row-attendance-calendar-${employee.id}`} className={cn(employee.status === EmployeeStatus.inactive && 'bg-muted/50 [&>td:first-child]:bg-muted')}><td className="sticky left-0 z-10 border-r border-border bg-card px-5 py-3"><div className="flex items-center gap-2"><p className={cn('min-w-0 truncate text-sm font-semibold', employee.status === EmployeeStatus.inactive && 'text-muted-foreground')}>{employee.name}</p>{employee.status === EmployeeStatus.inactive && <span className="shrink-0 rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">Идэвхгүй</span>}</div><p className="truncate text-[11px] text-muted-foreground">{employee.role}</p><p className="mt-1 text-[10px] font-medium text-primary">{employee.employeeType === EmployeeEmployeeType.shift ? 'Ээлжийн' : 'Оффис'}</p></td>{days.map((day) => {
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4"><h2 className="text-base font-bold">{month.replace('-', ' оны ')} сарын ирц</h2><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-secondary px-3 py-1 text-[10px] font-bold">Оффис {officeEmployees.length}</span><span className="rounded-full bg-primary/10 px-3 py-1 text-[10px] font-bold text-primary">Ээлжийн {shiftEmployees.length}</span><span className="rounded-full bg-accent/25 px-3 py-1 text-[10px] font-bold" data-testid="count-attendance-five-two">5/2 {fiveTwoEmployees.length}</span>{holidayMap.size > 0 && <span className="rounded-full border border-accent px-3 py-1 text-[10px] font-bold" title="Амралтын өдрийн тэмдэглэгээ нь ирц үүсгэхгүй. Цалинд тусгахын тулд цалингийн хэсгээс ирцээ дахин татна.">Баярын өдөр: тэмдэглэгээ</span>}{holidays.isError && <button type="button" onClick={() => void holidays.refetch()} className="rounded-full border border-destructive/40 px-3 py-1 text-[10px] font-bold text-destructive" data-testid="button-retry-attendance-holidays">Баярын өдөр ачаалсангүй · дахин</button>}<span className="rounded-full bg-secondary px-3 py-1 font-mono text-[10px] font-bold">{days.length} хоног</span></div></div>
+      {query.isLoading || employees.isLoading || shifts.isLoading || plans.isLoading ? <div className="space-y-3 p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></div> : query.isError || employees.isError || shifts.isError || plans.isError ? <ErrorBlock onRetry={() => { query.refetch(); employees.refetch(); shifts.refetch(); plans.refetch(); }} /> : !activeEmployees.length ? <EmptyState title="Идэвхтэй ажилтан алга" detail="Эхлээд ажилтны бүртгэлээс ажилтан нэмнэ үү." icon={UsersRound} /> : !filteredEmployees.length ? <EmptyState title="Энэ ээлжид ажилтан алга" detail="Сонгосон сард тухайн ээлжээр төлөвлөсөн ажилтан байхгүй байна." icon={UsersRound} /> : <div className="overflow-x-auto"><table className="w-full table-fixed text-left" style={{ minWidth: `${208 + days.length * 84}px` }}><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="sticky left-0 z-10 w-52 border-r border-border bg-secondary/95 px-5 py-3">Ажилтан</th>{days.map((day) => { const holiday = holidayMap.get(day); return <th className={cn('w-[84px] px-1 py-3 text-center align-top', day === today() && 'bg-accent/35 text-foreground', holiday && 'bg-accent/20 text-foreground')} key={day} title={holiday ? `${holiday.name}${holiday.source === 'lunar' ? ' (тооцоолсон огноо)' : ''} · Цалинтай амралт: ${holidayGroups(holiday)}` : undefined} data-testid={holiday ? `holiday-attendance-${day}` : undefined}><div className="font-mono text-[11px]">{day.slice(8)}</div><div className="mt-1 text-[9px] uppercase">{mongolianWeekdayLabel(day)}</div>{holiday && <div className="mt-1 truncate text-[9px] font-bold normal-case tracking-normal">{holiday.name}</div>}</th>; })}</tr></thead><tbody className="divide-y divide-border">{filteredEmployees.map((employee) => <tr key={employee.id} data-testid={`row-attendance-calendar-${employee.id}`} className={cn(employee.status === EmployeeStatus.inactive && 'bg-muted/50 [&>td:first-child]:bg-muted')}><td className="sticky left-0 z-10 border-r border-border bg-card px-5 py-3"><div className="flex items-center gap-2"><p className={cn('min-w-0 truncate text-sm font-semibold', employee.status === EmployeeStatus.inactive && 'text-muted-foreground')}>{employee.name}</p>{employee.status === EmployeeStatus.inactive && <span className="shrink-0 rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">Идэвхгүй</span>}</div><p className="truncate text-[11px] text-muted-foreground">{employee.role}</p><p className="mt-1 text-[10px] font-medium text-primary">{employee.employeeType === EmployeeEmployeeType.shift ? 'Ээлжийн' : employee.employeeType === EmployeeEmployeeType.five_two ? '5/2' : 'Оффис'}</p></td>{days.map((day) => {
         const row = attendanceMap.get(`${employee.id}-${day}`);
         const plan = planMap.get(`${employee.id}-${day}`);
         const value = row?.status === 'leave' ? 'leave' : row ? 'worked' : '';
         const isShiftEmployee = employee.employeeType === EmployeeEmployeeType.shift;
         const locked = dayLocked(day);
-        return <td className={cn('border-l border-border/60 p-1 text-center', day === today() && 'bg-accent/10', locked && 'bg-muted/50')} key={day}>
+        const paidRest = holidayRestFor(holidayMap.get(day), employee, day);
+        return <td className={cn('border-l border-border/60 p-1 text-center', day === today() && 'bg-accent/10', paidRest && 'bg-accent/15', locked && 'bg-muted/50')} key={day}>
+          {paidRest && <div className="mb-1 rounded bg-accent/40 px-1 text-[9px] font-bold" title="Цалинтай амралт. Ирц бүртгэгдээгүй, ажилласан бол ирцээ оруулна." data-testid={`paid-rest-${employee.id}-${day}`}>Цалинтай амралт</div>}
           {isShiftEmployee && <select value={plan?.shiftId ?? ''} disabled={locked || upsertPlan.isPending} onChange={(event) => setPlan(employee.id, day, event.target.value)} className="h-8 w-full rounded-md border border-border bg-background px-1 text-[10px] font-semibold outline-none focus:ring-2 focus:ring-primary/30" aria-label={`${employee.name} ${day} ээлж`} data-testid={`select-shift-plan-${employee.id}-${day}`}><option value="">Ээлжгүй</option>{shifts.data?.map((shift) => <option value={shift.id} key={shift.id}>{shift.name}</option>)}</select>}
           <select value={value} disabled={locked || upsert.isPending || clearAttendance.isPending} onChange={(event) => setAttendance(employee.id, day, event.target.value)} className={cn(isShiftEmployee && 'mt-1', 'h-7 w-full rounded-md border-0 text-center font-mono text-[10px] font-bold outline-none transition-colors focus:ring-2 focus:ring-primary/30', value === 'worked' ? 'bg-primary text-primary-foreground' : value === 'leave' ? 'bg-sky-100 text-sky-800' : 'bg-secondary/60 text-muted-foreground/60')} aria-label={`${employee.name} ${day} ирц`} data-testid={`select-attendance-${employee.id}-${day}`}><option value="">Ирц</option><option value="worked">Ажилласан</option><option value="leave">Чөлөө</option></select>
         </td>;

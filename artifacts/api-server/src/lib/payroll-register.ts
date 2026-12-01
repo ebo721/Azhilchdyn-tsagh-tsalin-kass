@@ -1,5 +1,6 @@
-import { sql } from "drizzle-orm";
-import { db } from "@workspace/db";
+import { inArray, sql } from "drizzle-orm";
+import { db, employeesTable, employeeSalaryHistoryTable } from "@workspace/db";
+import { holidaysBetween, paidHolidayDates } from "./public-holidays.js";
 import { GetPayrollResponse } from "@workspace/api-zod";
 import { readSavedPayroll } from "./payroll-attendance-snapshot.js";
 import { payrollSummaryTotals } from "./payroll-calc-helpers.js";
@@ -64,6 +65,15 @@ export async function readPayrollRegister(month: string, connection?: Tx) {
           )
       `);
       for (const row of result.rows) eligible.add(row.id);
+      const holidays = await holidaysBetween(payroll.periodStart, payroll.periodEnd, tx);
+      if (holidays.some(h => h.enabled)) {
+        const employees = await tx.select().from(employeesTable).where(inArray(employeesTable.id, candidates));
+        const history = await tx.select().from(employeeSalaryHistoryTable)
+          .where(inArray(employeeSalaryHistoryTable.employeeId, candidates));
+        for (const employee of employees) {
+          if (paidHolidayDates(employee, history, holidays, payroll.periodStart, payroll.periodEnd).length) eligible.add(employee.id);
+        }
+      }
     }
     return projectPayrollRegister(payroll, eligible);
   };

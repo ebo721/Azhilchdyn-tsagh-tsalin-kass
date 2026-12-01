@@ -3,6 +3,7 @@ import { attendanceTable, db, employeesTable, employeeSalaryHistoryTable, payrol
 import { GetPayrollAdvanceResponse } from "@workspace/api-zod";
 import { getPayrollAdvanceSummary } from "./payroll-calc-helpers.js";
 import { hasPayrollAdvanceEntitlement } from "./payroll-advance-eligibility.js";
+import { holidaysBetween } from "./public-holidays.js";
 import { money } from "./date-utils.js";
 import { advanceSettledAmount } from "./payroll-advance-installments.js";
 import type { DbClient } from "./route-shared.js";
@@ -24,18 +25,19 @@ export async function readPayrollAdvanceRegister(month: string, connection: DbCl
   }));
   // A closed month's roster must not depend on today's employment status.
   if (closed.length) return GetPayrollAdvanceResponse.parse({ ...summary, lines: enriched });
-  const [records, history] = await Promise.all([
+  const [records, history, holidays] = await Promise.all([
     connection.select().from(attendanceTable).where(and(
       inArray(attendanceTable.employeeId, ids), gte(attendanceTable.date, summary.periodStart),
       lte(attendanceTable.date, summary.advancePeriodEnd))),
     connection.select().from(employeeSalaryHistoryTable).where(inArray(employeeSalaryHistoryTable.employeeId, ids)),
+    holidaysBetween(summary.periodStart, summary.advancePeriodEnd, connection),
   ]);
   const lines = enriched.filter(line => {
     // A zero-earnings employee with an existing settlement must remain visible
     // so an explicit refresh can show overpayment rather than hide the money.
     if (summary.approved && (advanceSettledAmount(line) > 0 || line.payments?.length || line.receivableJournalEntryId)) return true;
     const employee = byId.get(line.employeeId);
-    return employee && hasPayrollAdvanceEntitlement(employee, records, history, summary.periodStart, summary.advancePeriodEnd);
+    return employee && hasPayrollAdvanceEntitlement(employee, records, history, summary.periodStart, summary.advancePeriodEnd, holidays);
   });
   return GetPayrollAdvanceResponse.parse({
     ...summary, lines, totalAmount: money(lines.reduce((sum, line) => sum + line.advanceAmount, 0)),

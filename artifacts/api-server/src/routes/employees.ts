@@ -198,7 +198,7 @@ router.post("/employees", async (req, res, next) => {
       res.status(400).json({ error: "Ажилд орсон огноо буруу байна" });
       return;
     }
-    const salaryType = input.employeeType === "office" ? "monthly" : input.salaryType;
+    const salaryType = input.employeeType !== "shift" ? "monthly" : input.salaryType;
     if (needsShiftWorkDays({ ...input, salaryType }) && input.monthlyExpectedWorkDays <= 0) {
       res.status(400).json({ error: "Ээлжийн ажилтны цалин, НДШ тооцоход сард ажиллах ёстой хоногийг 1–31 гэж оруулна уу" });
       return;
@@ -321,7 +321,7 @@ router.patch("/employees/:id", async (req, res, next) => {
       }
     }
     const { salaryEffectiveDate: _salaryEffectiveDate, joinedAt: _joinedAt, identityReviewed: _identityReviewed, ...employeeInput } = input;
-    const normalizedSalaryType = (employeeInput.employeeType ?? current.employeeType) === "office"
+    const normalizedSalaryType = (employeeInput.employeeType ?? current.employeeType) !== "shift"
       ? "monthly"
       : (employeeInput.salaryType ?? (current.salaryType === "hourly" ? "daily" : current.salaryType));
     if (needsShiftWorkDays({ ...current, ...employeeInput, salaryType: normalizedSalaryType })
@@ -493,7 +493,7 @@ router.patch("/employees/:id/salary-history/:historyId", async (req, res, next) 
       return;
     }
     const target = history[index];
-    const targetSalaryType = target.employeeType === "office"
+    const targetSalaryType = target.employeeType !== "shift"
       ? "monthly"
       : (input.salaryType ?? (target.salaryType === "hourly" ? "daily" : target.salaryType));
     const targetDays = input.monthlyExpectedWorkDays ?? target.monthlyExpectedWorkDays;
@@ -544,7 +544,7 @@ router.patch("/employees/:id/salary-history/:historyId", async (req, res, next) 
             payrollTaxExempt: input.payrollTaxExempt,
           }),
           ...(input.salaryType === undefined ? {} : {
-            salaryType: employee.employeeType === "office" ? "monthly" : input.salaryType,
+            salaryType: employee.employeeType !== "shift" ? "monthly" : input.salaryType,
           }),
           ...(input.monthlyExpectedWorkDays === undefined ? {} : {
             monthlyExpectedWorkDays: input.monthlyExpectedWorkDays,
