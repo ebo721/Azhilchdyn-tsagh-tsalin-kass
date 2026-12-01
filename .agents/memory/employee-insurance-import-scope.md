@@ -32,3 +32,9 @@ For the insurance-system employee registration template, the column “Овог�
 **Why:** The user explicitly chose both surname types separately, initially required all four fields, then clarified that clan name is optional while registration numbers must stay unique.
 
 **How to apply:** Keep parent-name and clan-name distinct in employee forms and official reporting; never collapse them into one ambiguous “Овог” input. Do not require a clan name to save an employee or export an otherwise valid insurance row; preserve transactional duplicate-registration checks.
+
+Excel upload хийхэд утасны дугаар, email хаяг заавал шаардахгүй. Хоосон нүд өмнө хадгалсан холбоо барих мэдээллийг арилгахгүй.
+
+**Why:** Хэрэглэгч Excel upload-д утас, email-ийг заавал шаардахгүй болгохыг хүссэн.
+
+**How to apply:** Импортод эдгээр утга болон багана байхгүй байж болно. Утга оруулсан бол хэлбэрийн шалгалтыг хэвээр хадгална. Энэ нь ажилтан гараар нэмэх, засах маягтын утасны шаардлагыг өөрчлөх хүсэлт биш.

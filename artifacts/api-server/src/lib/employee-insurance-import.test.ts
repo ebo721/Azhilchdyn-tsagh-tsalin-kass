@@ -74,6 +74,28 @@ test("blank Excel cells never erase saved values; only identity metadata and pho
   const repeated = planEmployeeInsuranceUpdates([source], [{ rowNumber: 2, employeeId: 1 }], [{ ...roster[0], ...plan.updates[0] }]);
   assert.equal(repeated.unchanged, 1);
 });
+test("Excel import accepts blank phone and email when the employee has neither", async () => {
+  const rows = await parseEmployeeInsuranceXlsx(await xlsx([[...input.slice(0, 13), "", ""]]));
+  const roster = [employee(1, { phone: "" })];
+  assert.equal(previewInsuranceRows(rows, roster)[0].status, "matched");
+  const plan = planEmployeeInsuranceUpdates(rows, [{ rowNumber: 2, employeeId: 1 }], roster);
+  assert.equal(plan.updates.length, 1);
+  assert.equal(plan.updates[0].phone, "");
+  assert.equal(plan.updates[0].socialInsuranceProfile.email, "");
+});
+test("Excel import accepts missing contact columns but still rejects a supplied invalid phone or email", async () => {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("data");
+  sheet.addRow(["Регистрийн дугаар", "Ургийн овог", "Эцэг/эхийн нэр", "Нэр"]);
+  sheet.addRow(input.slice(0, 4));
+  const rows = await parseEmployeeInsuranceXlsx(Buffer.from(await workbook.xlsx.writeBuffer()));
+  const roster = [employee(1, { phone: "" })];
+  assert.equal(planEmployeeInsuranceUpdates(rows, [{ rowNumber: 2, employeeId: 1 }], roster).updates.length, 1);
+  assert.throws(() => planEmployeeInsuranceUpdates([{ ...source, phone: "123" }],
+    [{ rowNumber: 2, employeeId: 1 }], roster), /Утасны дугаар/);
+  const [badEmail] = await parseEmployeeInsuranceXlsx(await xlsx([[...input.slice(0, 13), "", "invalid-email"]]));
+  assert.ok(badEmail.issues.includes("Цахим шуудан буруу"));
+});
 test("every row requires a decision; invalid rows must be skipped and a person cannot receive two rows", () => {
   assert.throws(() => planEmployeeInsuranceUpdates([source], [], [employee()]), EmployeeImportError);
   assert.throws(() => planEmployeeInsuranceUpdates([source, { ...source, rowNumber: 3 }], [
