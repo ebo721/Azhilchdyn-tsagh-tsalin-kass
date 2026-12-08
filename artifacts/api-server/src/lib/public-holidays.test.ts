@@ -66,13 +66,51 @@ test("office and 5/2 rest preserve a full monthly salary without fake attendance
     assert.equal(line.socialInsurance, 253_000);
   }
 });
-test("working on a holiday and duplicate holidays never pay twice", () => {
+test("office holiday work adds one daily share while duplicate holidays add no further credits", () => {
   const rests = [holiday("2026-10-01"), holiday("2026-10-01", { id: "other" })];
   for (const employeeType of ["office", "five_two", "shift"]) {
     const e = { ...employee, employeeType };
     assert.equal(calculate(e, rests).gross, 100_000);
-    assert.equal(calculate(e, rests, [record("2026-10-01")]).gross, 100_000);
+    const line = calculate(e, rests, [record("2026-10-01")]);
+    const expected = employeeType === "office" ? 200_000 : 100_000;
+    assert.equal(line.gross, expected);
+    assert.equal(line.socialInsuranceSalary, expected);
+    assert.equal(line.daysWorked, 1);
   }
+});
+test("working all 22 office weekdays including a paid holiday earns 23 daily shares", () => {
+  const records = weekdayDatesBetween("2026-10-01", "2026-10-31").map(date => record(date));
+  const line = calculate(employee, [holiday("2026-10-01")], records);
+  assert.equal(line.gross, 2_300_000);
+  assert.equal(line.socialInsuranceSalary, 2_300_000);
+  assert.equal(line.socialInsurance, 264_500);
+  assert.equal(line.daysWorked, 22);
+  assert.equal(line.hours, 176);
+});
+test("office holiday supplement requires worked attendance and an enabled office rest policy", () => {
+  for (const status of ["absent", "leave"]) {
+    assert.equal(calculate(employee, [holiday("2026-10-01")], [record("2026-10-01", status)]).gross, 100_000);
+  }
+  assert.equal(calculate(employee, [holiday("2026-10-01")], [record("2026-10-01", "late")]).gross, 200_000);
+  for (const changes of [{ enabled: false }, { officeRest: false }]) {
+    const line = calculate(employee, [holiday("2026-10-01", changes)], [record("2026-10-01")]);
+    assert.equal(line.gross, 100_000);
+    assert.equal(line.socialInsuranceSalary, 100_000);
+  }
+});
+test("a holiday on a weekend earns ordinary weekend work without an extra rest credit", () => {
+  const line = calculate(employee, [holiday("2026-10-03")], [record("2026-10-03")]);
+  assert.equal(line.gross, 100_000);
+  assert.equal(line.socialInsuranceSalary, 100_000);
+});
+test("office holiday supplement uses dated rates and preserves fixed insurance bases", () => {
+  const updated = { ...history(), id: 2, effectiveFrom: "2026-10-15", baseSalary: 4_400_000,
+    socialInsuranceSalary: 4_400_000 };
+  const line = calculate(employee, [holiday("2026-10-15")], [record("2026-10-15")], [history(), updated]);
+  assert.equal(line.gross, 400_000);
+  assert.equal(line.socialInsuranceSalary, 400_000);
+  const fixed = { ...employee, socialInsuranceSalary: 792_000 };
+  assert.equal(calculate(fixed, [holiday("2026-10-01")], [record("2026-10-01")]).socialInsuranceSalary, 792_000);
 });
 test("each group and disabled holiday are independent; weekends are not substituted", () => {
   const rest = holiday("2026-10-01", { officeRest: false, shiftRest: false });
@@ -95,6 +133,7 @@ test("employment boundaries and dated employee types control paid rest", () => {
 test("salary guarantee is not increased by holidays", () => {
   const e = { ...employee, fullSalaryRegardlessAttendance: true };
   assert.equal(calculate(e, [holiday("2026-10-01"), holiday("2026-10-03")]).gross, 2_200_000);
+  assert.equal(calculate(e, [holiday("2026-10-01")], [record("2026-10-01")]).gross, 2_200_000);
   const shift = { ...e, employeeType: "shift" };
   assert.equal(calculate(shift, [holiday("2026-10-01"), holiday("2026-10-03")]).gross, 2_200_000);
 });

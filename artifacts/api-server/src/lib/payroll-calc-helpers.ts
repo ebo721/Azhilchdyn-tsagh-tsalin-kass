@@ -208,10 +208,14 @@ export function calculatePayrollMonth(
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const daysWorked = workedRecords.length;
     const hours = money(workedRecords.reduce((total, record) => total + Number(record.hours), 0));
-    // Weekend work is paid even when weekday leave keeps total attendance below
-    // the month's weekday count. Use the same dates for earnings and insurance.
-    const weekendWorkedRecords = workedRecords
-      .filter((record) => !weekdays.includes(String(record.date)));
+    // Weekend work and office work on a paid weekday holiday earn an extra
+    // daily share. Use the same dates for earnings and insurance; a holiday
+    // rest credit must not replace payment for actually working that day.
+    const supplementalOfficeWorkedRecords = workedRecords.filter((record) => {
+      const date = String(record.date);
+      return !weekdays.includes(date)
+        || (holidayRestDates.includes(date) && salaryAt(employee, salaryHistory, date).employeeType === "office");
+    });
     // Missing, absent and leave records never establish ordinary office pay.
     // Only the effective-dated full-salary exception can pay unworked weekdays.
     const workedDates = new Set(workedRecords.map(record => String(record.date)));
@@ -220,7 +224,7 @@ export function calculatePayrollMonth(
     const officeGross = officeSalaryDates.reduce((total, date) => {
       const salary = salaryAt(employee, salaryHistory, date);
       return total + (salary.employeeType !== "shift" ? Number(salary.baseSalary) / weekdays.length : 0);
-    }, 0) + weekendWorkedRecords.reduce((total, record) => {
+    }, 0) + supplementalOfficeWorkedRecords.reduce((total, record) => {
       const salary = salaryAt(employee, salaryHistory, String(record.date));
       return total + (salary.employeeType !== "shift" && !salary.fullSalaryRegardlessAttendance ? Number(salary.baseSalary) / weekdays.length : 0);
     }, 0);
@@ -273,7 +277,7 @@ export function calculatePayrollMonth(
       return total + (salary.payrollTaxExempt || isFixedInsuredRate(salary)
         || (salary.employeeType === "shift" && !salary.fullSalaryRegardlessAttendance)
         ? 0 : Number(salary.socialInsuranceSalary) / weekdays.length);
-    }, 0) + weekendWorkedRecords.reduce((total, record) => {
+    }, 0) + supplementalOfficeWorkedRecords.reduce((total, record) => {
       const salary = salaryAt(employee, salaryHistory, String(record.date));
       return total + (salary.payrollTaxExempt || isFixedInsuredRate(salary) || salary.fullSalaryRegardlessAttendance || salary.employeeType === "shift"
         ? 0 : Number(salary.socialInsuranceSalary) / weekdays.length);
