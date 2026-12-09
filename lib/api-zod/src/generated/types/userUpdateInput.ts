@@ -14,10 +14,15 @@ export interface UserUpdateInput {
   /** @minLength 1 */
   newPassword?: string;
   /**
-     * @maxItems 25
+     * @maxItems 30
      * @nullable
      */
   menuPaths?: string[] | null;
+  /**
+     * @maxItems 30
+     * @nullable
+     */
+  editableMenuPaths?: string[] | null;
   /**
      * @maxLength 120
      * @nullable

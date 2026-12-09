@@ -180,7 +180,8 @@ export const GetAuthSessionResponse = zod.object({
   "id": zod.number().int().nullable(),
   "role": zod.union([zod.literal('admin'),zod.literal('hr'),zod.literal('accountant'),zod.literal('warehouse'),zod.literal('viewer'),zod.literal('technologist'),zod.literal(null)]).nullable(),
   "username": zod.string().nullable(),
-  "menuPaths": zod.array(zod.string()).nullish()
+  "menuPaths": zod.array(zod.string()).nullish(),
+  "editableMenuPaths": zod.array(zod.string()).nullish()
 })
 
 
@@ -199,7 +200,8 @@ export const LoginHrManagerResponse = zod.object({
   "id": zod.number().int().nullable(),
   "role": zod.union([zod.literal('admin'),zod.literal('hr'),zod.literal('accountant'),zod.literal('warehouse'),zod.literal('viewer'),zod.literal('technologist'),zod.literal(null)]).nullable(),
   "username": zod.string().nullable(),
-  "menuPaths": zod.array(zod.string()).nullish()
+  "menuPaths": zod.array(zod.string()).nullish(),
+  "editableMenuPaths": zod.array(zod.string()).nullish()
 })
 
 
@@ -263,7 +265,9 @@ export const createUserBodyPasswordMax = 128;
 
 export const createUserBodyFullNameMax = 120;
 
-export const createUserBodyMenuPathsMax = 25;
+export const createUserBodyMenuPathsMax = 30;
+
+export const createUserBodyEditableMenuPathsMax = 30;
 
 
 export const createUserBodyCustodianEmployeeIdsMax = 1000;
@@ -276,6 +280,7 @@ export const CreateUserBody = zod.object({
   "password": zod.string().min(createUserBodyPasswordMin).max(createUserBodyPasswordMax),
   "fullName": zod.string().max(createUserBodyFullNameMax).nullish(),
   "menuPaths": zod.array(zod.string()).max(createUserBodyMenuPathsMax).nullish(),
+  "editableMenuPaths": zod.array(zod.string()).max(createUserBodyEditableMenuPathsMax).nullish(),
   "custodianEmployeeIds": zod.array(zod.number().int().min(1)).max(createUserBodyCustodianEmployeeIdsMax).optional()
 })
 
@@ -285,7 +290,8 @@ export const CreateUserResponse = zod.object({
   "fullName": zod.string().nullish(),
   "custodianEmployeeIds": zod.array(zod.number().int()).optional(),
   "role": zod.enum(['admin', 'hr', 'accountant', 'warehouse', 'viewer', 'technologist']),
-  "menuPaths": zod.array(zod.string()).nullish()
+  "menuPaths": zod.array(zod.string()).nullish(),
+  "editableMenuPaths": zod.array(zod.string()).nullish()
 })
 
 
@@ -298,7 +304,8 @@ export const ListUsersResponseItem = zod.object({
   "fullName": zod.string().nullish(),
   "custodianEmployeeIds": zod.array(zod.number().int()).optional(),
   "role": zod.enum(['admin', 'hr', 'accountant', 'warehouse', 'viewer', 'technologist']),
-  "menuPaths": zod.array(zod.string()).nullish()
+  "menuPaths": zod.array(zod.string()).nullish(),
+  "editableMenuPaths": zod.array(zod.string()).nullish()
 })
 export const ListUsersResponse = zod.array(ListUsersResponseItem)
 
@@ -312,7 +319,9 @@ export const UpdateUserParams = zod.object({
 
 
 
-export const updateUserBodyMenuPathsMax = 25;
+export const updateUserBodyMenuPathsMax = 30;
+
+export const updateUserBodyEditableMenuPathsMax = 30;
 
 export const updateUserBodyFullNameMax = 120;
 
@@ -324,6 +333,7 @@ export const UpdateUserBody = zod.object({
   "role": zod.enum(['admin', 'hr', 'accountant', 'warehouse', 'viewer', 'technologist']),
   "newPassword": zod.string().min(1).optional(),
   "menuPaths": zod.array(zod.string()).max(updateUserBodyMenuPathsMax).nullish(),
+  "editableMenuPaths": zod.array(zod.string()).max(updateUserBodyEditableMenuPathsMax).nullish(),
   "fullName": zod.string().max(updateUserBodyFullNameMax).nullish(),
   "custodianEmployeeIds": zod.array(zod.number().int().min(1)).optional()
 })
@@ -334,7 +344,8 @@ export const UpdateUserResponse = zod.object({
   "fullName": zod.string().nullish(),
   "custodianEmployeeIds": zod.array(zod.number().int()).optional(),
   "role": zod.enum(['admin', 'hr', 'accountant', 'warehouse', 'viewer', 'technologist']),
-  "menuPaths": zod.array(zod.string()).nullish()
+  "menuPaths": zod.array(zod.string()).nullish(),
+  "editableMenuPaths": zod.array(zod.string()).nullish()
 })
 
 

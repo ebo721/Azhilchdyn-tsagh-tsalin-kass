@@ -162,6 +162,7 @@ import {
   payrollScheduleSettingsTable,
 } from "@workspace/db";
 import { getStaffRole, getStaffSession, type StaffRole } from "../lib/hr-session.js";
+import { hasEditAccess } from "../lib/staff-menu-access.js";
 import { planPayrollAdvancePayment } from "../lib/payroll-advance-payment.js";
 import { advancePaidAmount, advancePayments } from "../lib/payroll-advance-installments.js";
 import { DeletePayrollAdvanceInstallmentParams } from "@workspace/api-zod";
@@ -380,7 +381,7 @@ router.post("/payroll/:month/reopen", async (req, res, next): Promise<void> => {
 router.post("/payroll/pull-attendance", async (req, res, next): Promise<void> => {
   try {
     const session = await getStaffSession(req);
-    if (!session || !["admin", "accountant", "hr"].includes(session.role)) {
+    if (!hasEditAccess(session, "/payroll", ["admin", "accountant", "hr"], "final")) {
       res.status(403).json({ error: "Цаг татах эрхгүй." });
       return;
     }
@@ -418,7 +419,7 @@ router.post("/payroll/opening-balances", async (req, res, next): Promise<void> =
 router.post("/payroll/:month/employees/:employeeId/refresh", async (req, res, next): Promise<void> => {
   try {
     const session = await getStaffSession(req);
-    if (!session || !["admin", "accountant", "hr"].includes(session.role)) {
+    if (!hasEditAccess(session, "/payroll", ["admin", "accountant", "hr"], "final")) {
       res.status(403).json({ error: "Цалингийн бодолт шинэчлэх эрхгүй." }); return;
     }
     const { month, employeeId } = RefreshEmployeePayrollParams.parse(req.params);

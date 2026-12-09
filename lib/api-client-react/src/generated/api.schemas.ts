@@ -410,6 +410,8 @@ export interface AuthSession {
   username: string | null;
   /** @nullable */
   menuPaths?: string[] | null;
+  /** @nullable */
+  editableMenuPaths?: string[] | null;
 }
 
 export type LoginSessionRecordStatus = typeof LoginSessionRecordStatus[keyof typeof LoginSessionRecordStatus];
@@ -471,6 +473,8 @@ export interface User {
   role: UserRole;
   /** @nullable */
   menuPaths?: string[] | null;
+  /** @nullable */
+  editableMenuPaths?: string[] | null;
 }
 
 export type UserInputRole = typeof UserInputRole[keyof typeof UserInputRole];
@@ -503,10 +507,15 @@ export interface UserInput {
      */
   fullName?: string | null;
   /**
-     * @maxItems 25
+     * @maxItems 30
      * @nullable
      */
   menuPaths?: string[] | null;
+  /**
+     * @maxItems 30
+     * @nullable
+     */
+  editableMenuPaths?: string[] | null;
   /**
      * @maxItems 1000
      * @items.minimum 1
@@ -533,10 +542,15 @@ export interface UserUpdateInput {
   /** @minLength 1 */
   newPassword?: string;
   /**
-     * @maxItems 25
+     * @maxItems 30
      * @nullable
      */
   menuPaths?: string[] | null;
+  /**
+     * @maxItems 30
+     * @nullable
+     */
+  editableMenuPaths?: string[] | null;
   /**
      * @maxLength 120
      * @nullable

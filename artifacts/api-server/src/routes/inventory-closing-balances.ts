@@ -13,6 +13,7 @@ import { inventoryCustodian, InventoryCustodianError } from "../lib/inventory-cu
 import { applyInventoryFifoConsumption, planInventoryFifoConsumption } from "../lib/inventory-fifo.js";
 import { isValidCalendarDate } from "../lib/route-shared.js";
 import { getStaffSession } from "../lib/hr-session.js";
+import { hasEditAccess } from "../lib/staff-menu-access.js";
 import { stockQuantity } from "../lib/inventory-lot-plan.js";
 import { money } from "../lib/date-utils.js";
 
@@ -117,7 +118,7 @@ router.post("/inventory/issues/:id/confirm", async (req, res, next) => {
   try {
     const { id } = ConfirmInventoryClosingIssueParams.parse(req.params);
     const session = await getStaffSession(req);
-    if (!session || !["admin", "warehouse"].includes(session.role)) throw new InventoryClosingError(403, "Зөрүү баталгаажуулах эрхгүй");
+    if (!session || !hasEditAccess(session, "/inventory", ["admin", "warehouse"], "issues")) throw new InventoryClosingError(403, "Зөрүү баталгаажуулах эрхгүй");
     const result = await db.transaction(async tx => {
       const [count] = await tx.select().from(inventoryClosingBalancesTable).where(eq(inventoryClosingBalancesTable.issueId, id)).for("update");
       if (!count) throw new InventoryClosingError(404, "Эцсийн үлдэгдлийн зөрүү олдсонгүй");

@@ -3826,6 +3826,9 @@ components:
         menuPaths:
           type: [array, "null"]
           items: { type: string }
+        editableMenuPaths:
+          type: [array, "null"]
+          items: { type: string }
     LoginSessionPage:
       type: object
       required: [items, page, pageSize, total, serverTime]
@@ -3868,6 +3871,9 @@ components:
         menuPaths:
           type: [array, "null"]
           items: { type: string }
+        editableMenuPaths:
+          type: [array, "null"]
+          items: { type: string }
     UserInput:
       type: object
       required: [username, role, password]
@@ -3879,7 +3885,12 @@ components:
         menuPaths:
           type: [array, "null"]
           uniqueItems: true
-          maxItems: 25
+          maxItems: 30
+          items: { type: string }
+        editableMenuPaths:
+          type: [array, "null"]
+          uniqueItems: true
+          maxItems: 30
           items: { type: string }
         custodianEmployeeIds:
           type: array
@@ -3896,7 +3907,12 @@ components:
         menuPaths:
           type: [array, "null"]
           uniqueItems: true
-          maxItems: 25
+          maxItems: 30
+          items: { type: string }
+        editableMenuPaths:
+          type: [array, "null"]
+          uniqueItems: true
+          maxItems: 30
           items: { type: string }
         fullName: { type: ["string", "null"], maxLength: 120 }
         custodianEmployeeIds:

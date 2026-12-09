@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearch } from 'wouter';
 import { getListJournalEntriesQueryKey, useListJournalEntries, useGetAuthSession, type JournalEntry } from '@workspace/api-client-react';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 import { PageHeading, EmptyState, LoadingBlock, ErrorBlock, StatCard } from '@/components/ui-primitives';
 import { formatMoney, formatDate } from './utils';
 import { Button } from '@/components/ui/button';
@@ -56,7 +57,7 @@ function JournalContent({ openNew = false, initialAccountCode, onCloseNew }: {
   const [showLedger, setShowLedger] = useState(false);
   const [showTrialBalance, setShowTrialBalance] = useState(false);
 
-  const canCreate = role === 'admin' || role === 'accountant';
+  const canCreate = useCanEditMenu('/journal');
   const visibleEntries = entries?.filter((entry) => entry.status !== 'void');
 
   const totalPosted = visibleEntries?.filter(e => e.status === 'posted').length || 0;

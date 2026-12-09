@@ -1,7 +1,7 @@
 import { Router, raw, type IRouter, type Response, type NextFunction } from "express";
 import { ListBankAdvanceTargetsParams, ListBankAdvanceTargetsResponse, ListBankPayrollTargetsParams, ListBankPayrollTargetsResponse, LinkBankPayrollParams, LinkBankPayrollBody, LinkBankPayrollResponse } from "@workspace/api-zod";
 import { allocateBankPaymentFifo, matchesPayableFifoSettlements } from "@workspace/api-zod/bank-payable-fifo";
-import { canUseMenuApi } from "../lib/staff-menu-access.js";
+import { canEditMenuApi, canUseMenuApi, hasEditAccess } from "../lib/staff-menu-access.js";
 import { listBankPayrollTargets, linkBankPayroll } from "../lib/bank-payroll.js";
 import { payrollOverpaymentAmount, payrollOverpaymentSource } from "../lib/bank-payroll-overpayment.js";
 import { PayrollSnapshotMissingError } from "../lib/payroll-attendance-snapshot.js";
@@ -113,6 +113,10 @@ router.use(async (req, res, next) => {
   const session = await getStaffSession(req);
   if (!session) return res.status(401).json({ error: "Нэвтрэх шаардлагатай" });
   if (req.method === "GET" && session.menuPaths !== null && canUseMenuApi(session, req.path, req.method)) return next();
+  if (req.method !== "GET" && session.role !== "admin" && session.editableMenuPaths !== null) {
+    if (canEditMenuApi(session, req.path, req.method)) return next();
+    return res.status(403).json({ error: "Энэ хэсэгт засварлах эрх олгоогүй байна" });
+  }
   if (session.role === "admin" || session.role === "accountant" || (session.role === "viewer" && req.method === "GET")) return next();
   return res.status(403).json({ error: "Энэ хэсэгт хандах эрхгүй" });
 });
@@ -338,7 +342,9 @@ router.post("/bank-accounts", async (req, res, next) => {
 router.get("/bank-transactions/:id/transfer-suggestions", async (req, res, next) => {
   try {
     const session = await getStaffSession(req);
-    if (!session || !["admin", "accountant"].includes(session.role)) return void res.status(403).json({ error: "Зөвхөн админ, нягтлан хослуулах санал харна" });
+    if (!session || (!["admin", "accountant"].includes(session.role) && !(session.menuPaths !== null && canUseMenuApi(session, req.path, "GET")))) {
+      return void res.status(403).json({ error: "Зөвхөн админ, нягтлан хослуулах санал харна" });
+    }
     const { id } = ListBankTransferSuggestionsParams.parse(req.params);
     const suggestions = await transferSuggestions(id);
     if (suggestions === null) return void res.status(404).json({ error: "Банкны гүйлгээ олдсонгүй" });
@@ -350,8 +356,8 @@ router.post("/bank-transactions/:id/pair-transfer", async (req, res, next) => {
     const { id } = PairBankTransferParams.parse(req.params);
     const { peerId } = PairBankTransferBody.parse(req.body);
     const session = await getStaffSession(req);
-    if (!session || !["admin", "accountant"].includes(session.role)) return void res.status(403).json({ error: "Хослуулах эрхгүй" });
-    const pair = await pairTransfer(id, peerId, session.id);
+    if (!hasEditAccess(session, "/bank-transactions", ["admin", "accountant"])) return void res.status(403).json({ error: "Хослуулах эрхгүй" });
+    const pair = await pairTransfer(id, peerId, session!.id);
     if (!pair) return void res.status(404).json({ error: "Банкны гүйлгээ олдсонгүй" });
     res.json(PairBankTransferResponse.parse(pair));
   } catch (error) { next(error); }
@@ -360,7 +366,7 @@ router.delete("/bank-transactions/:id/pair-transfer", async (req, res, next) => 
   try {
     const { id } = UnpairBankTransferParams.parse(req.params);
     const session = await getStaffSession(req);
-    if (!session || !["admin", "accountant"].includes(session.role)) return void res.status(403).json({ error: "Хос салгах эрхгүй" });
+    if (!hasEditAccess(session, "/bank-transactions", ["admin", "accountant"])) return void res.status(403).json({ error: "Хос салгах эрхгүй" });
     await unpairTransfer(id);
     res.status(204).send();
   } catch (error) { next(error); }

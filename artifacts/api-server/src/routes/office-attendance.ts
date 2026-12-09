@@ -33,7 +33,7 @@ import {
   officeAttendancePunchesTable,
 } from "@workspace/db";
 import { getStaffSession } from "../lib/hr-session.js";
-import { canUseMenuApi } from "../lib/staff-menu-access.js";
+import { canEditMenuApi, canUseMenuApi } from "../lib/staff-menu-access.js";
 import {
   deviceSigningText,
   enrollmentSigningText,
@@ -66,6 +66,13 @@ async function requireAttendanceStaff(req: Parameters<Parameters<IRouter["get"]>
     return false;
   }
   if (req.method === "GET" && session.menuPaths !== null) return true;
+  if (req.method !== "GET" && session.role !== "admin" && session.editableMenuPaths !== null) {
+    if (!canEditMenuApi(session, req.path, req.method)) {
+      sendInvalid(res, 403, "Энэ хэсэгт засварлах эрх олгоогүй байна");
+      return false;
+    }
+    return true;
+  }
   if (session.role !== "admin" && session.role !== "hr") {
     sendInvalid(res, 403, "Зөвхөн админ эсвэл хүний нөөцийн ажилтан хандах эрхтэй");
     return false;

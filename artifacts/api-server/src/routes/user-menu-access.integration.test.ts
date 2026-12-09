@@ -179,4 +179,55 @@ describe("staff account creation and role-bounded menus", () => {
     assert.equal((await call("/inventory/purchases", "POST", {}, cookie(saved))).status, 403);
     assert.equal((await call("/users", "POST", input("bad-section", "hr", ["/inventory?section=unknown"]))).status, 400);
   });
+
+  it("enforces per-module editableMenuPaths for writes, deletion requests, and admin-only boundaries", async () => {
+    // 1. Grant viewer edit rights on /cash only while /inventory stays view-only.
+    const created = await call("/users", "POST", {
+      ...input("edit-viewer", "viewer", ["/cash", "/inventory"]),
+      editableMenuPaths: ["/cash"],
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+    const user = await created.json();
+    assert.deepEqual(user.editableMenuPaths, ["/cash"]);
+    const [saved] = await db.select().from(usersTable).where(eq(usersTable.id, user.id));
+    const c = cookie(saved);
+    const me = await (await call("/auth/me", "GET", undefined, c)).json();
+    assert.deepEqual(me.editableMenuPaths, ["/cash"]);
+    // /cash write passes authorization.
+    assert.equal((await call("/cash", "POST", {}, c)).status, 200);
+    // /inventory write is blocked with 403 (view-only).
+    assert.equal((await call("/inventory/purchases", "POST", {}, c)).status, 403);
+    // Deletion request allowed for editable module, blocked for view-only module.
+    assert.equal((await call("/deletion-requests", "POST", { targetPath: "/cash/999999" }, c)).status, 200);
+    assert.equal((await call("/deletion-requests", "POST", { targetPath: "/inventory/purchases/999999" }, c)).status, 403);
+    // Direct DELETE without approved request stays blocked.
+    assert.equal((await call("/cash/999999", "DELETE", undefined, c)).status, 403);
+    // Admin-only mutations remain blocked even with editableMenuPaths configured.
+    assert.equal((await call("/chart-of-accounts", "POST", {}, c)).status, 403);
+    assert.equal((await call("/public-holidays", "POST", {}, c)).status, 403);
+    assert.equal((await call("/payroll/2026-10/close", "POST", {}, c)).status, 403);
+
+    // 2. Restrict an accountant to view-only on /cash.
+    const restricted = await call("/users", "POST", {
+      ...input("readonly-acc", "accountant", ["/cash"]),
+      editableMenuPaths: [],
+    });
+    assert.equal(restricted.status, 201);
+    const [acc] = await db.select().from(usersTable).where(eq(usersTable.id, (await restricted.json()).id));
+    const ac = cookie(acc);
+    assert.equal((await call("/cash", "GET", undefined, ac)).status, 200);
+    assert.equal((await call("/cash", "POST", {}, ac)).status, 403);
+    assert.equal((await call("/deletion-requests", "POST", { targetPath: "/cash/999999" }, ac)).status, 403);
+
+    // 3. Reject invalid editableMenuPaths (unopened menu or admin-only/read-only menus).
+    assert.equal((await call("/users", "POST", { ...input("bad-edit-1", "viewer", ["/cash"]), editableMenuPaths: ["/inventory"] })).status, 400);
+    assert.equal((await call("/users", "POST", { ...input("bad-edit-2", "viewer", ["/users"]), editableMenuPaths: ["/users"] })).status, 400);
+    assert.equal((await call("/users", "POST", { ...input("bad-edit-3", "viewer", ["/public-holidays"]), editableMenuPaths: ["/public-holidays"] })).status, 400);
+
+    // 4. Closing a menu automatically prunes its edit permission.
+    const pruneRes = await call(`/users/${user.id}`, "PUT", { username: user.username, role: "viewer", menuPaths: ["/inventory"] });
+    assert.equal(pruneRes.status, 200);
+    const pruned = await pruneRes.json();
+    assert.deepEqual(pruned.editableMenuPaths, []);
+  });
 });

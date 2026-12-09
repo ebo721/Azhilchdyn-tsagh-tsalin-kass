@@ -28,6 +28,7 @@ import {
 } from '@workspace/api-client-react';
 import { currentMonth, dateLabel, money, today } from '@/lib/app-shared';
 import { useQueueDeletion } from '@/hooks/useQueueDeletion';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 import { EmployeeInsuranceImport } from '@/components/EmployeeInsuranceImport';
 import { EmployeeIdentityFields } from '@/components/EmployeeIdentityFields';
 import { employeeIdentityDefaults, employeeIdentityErrors, employeeIdentityNeedsReview, normalizeEmployeeIdentityProfile, normalizeEmployeePhone } from '@workspace/api-zod/employee-identity';
@@ -304,7 +305,8 @@ export function Employees() {
   const deletion = useQueueDeletion();
   const qc = useQueryClient();
   const session = useGetAuthSession();
-  const canImportInsurance = session.data?.authenticated === true && (session.data.role === 'admin' || session.data.role === 'hr' || session.data.role === 'accountant');
+  const canEditEmployees = useCanEditMenu('/employees');
+  const canImportInsurance = canEditEmployees;
   const [importOpen, setImportOpen] = useState(false);
   const [importResult, setImportResult] = useState<EmployeeInsuranceImportResult | null>(null);
   const [modal, setModal] = useState<{ open: boolean; employee?: Employee }>({ open: false });

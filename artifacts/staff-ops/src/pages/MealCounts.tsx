@@ -8,6 +8,7 @@ import {
   Search,
   UtensilsCrossed,
 } from 'lucide-react';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 import {
   getListMealCountsQueryKey,
   useGetAuthSession,
@@ -56,7 +57,7 @@ function displaySync(value: string) {
 export function MealCounts() {
   const queryClient = useQueryClient();
   const session = useGetAuthSession();
-  const canImport = session.data?.role === 'admin' || session.data?.role === 'warehouse';
+  const canImport = useCanEditMenu('/meal-counts');
   const importCounts = useImportMealCounts();
   const [initialInterval] = useState<Interval>(() => {
     const today = new Date();

@@ -9,6 +9,7 @@ import {
 } from "@workspace/api-zod";
 import { isValidCalendarDate } from "../lib/route-shared.js";
 import { getStaffSession } from "../lib/hr-session.js";
+import { hasEditAccess } from "../lib/staff-menu-access.js";
 
 export const readerMealCountsStaffRouter: IRouter = Router();
 
@@ -59,8 +60,8 @@ function parseReaderRecords(payload: unknown): Array<{ date: string; mealType: s
 
 readerMealCountsStaffRouter.post("/meal-counts/import", async (req, res, next): Promise<void> => {
   const session = await getStaffSession(req);
-  if (!session || (session.role !== "admin" && session.role !== "warehouse")) {
-    res.status(session ? 403 : 401).json({ error: "Зөвхөн админ эсвэл агуулахын ажилтан импорт хийнэ" });
+  if (!session || !hasEditAccess(session, "/meal-counts", ["admin", "warehouse"])) {
+    res.status(session ? 403 : 401).json({ error: "Хоолны тоо импортлох эрхгүй" });
     return;
   }
   const parsedInput = ImportMealCountsBody.safeParse(req.body);

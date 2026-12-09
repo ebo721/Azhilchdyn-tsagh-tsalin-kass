@@ -2,7 +2,7 @@ import { Router, type IRouter, type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { count, eq, inArray, sql } from "drizzle-orm";
 import { db, employeesTable, inventoryCustodianEmployeesTable, usersTable, loginSessionsTable } from "@workspace/db";
-import { CreateUserBody, validMenuSelection } from "@workspace/api-zod";
+import { CreateUserBody, validEditableMenuSelection, validMenuSelection } from "@workspace/api-zod";
 import {
   createStaffSession,
   getStaffSession,
@@ -50,8 +50,19 @@ export async function bootstrapCanonicalUsers() {
   }
 }
 
-function safeUser(user: { id: number; username: string; role: string; fullName?: string | null; menuPaths?: string[] | null }, custodianEmployeeIds: number[] = []) {
-  return { id: user.id, username: user.username, role: user.role, fullName: user.fullName ?? null, menuPaths: user.menuPaths ?? null, custodianEmployeeIds };
+function safeUser(
+  user: { id: number; username: string; role: string; fullName?: string | null; menuPaths?: string[] | null; editableMenuPaths?: string[] | null },
+  custodianEmployeeIds: number[] = [],
+) {
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    fullName: user.fullName ?? null,
+    menuPaths: user.menuPaths ?? null,
+    editableMenuPaths: user.editableMenuPaths ?? null,
+    custodianEmployeeIds,
+  };
 }
 
 type UserTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -99,8 +110,8 @@ async function requireAdmin(req: Parameters<typeof getStaffSession>[0], res: Res
 router.get("/auth/me", async (req, res) => {
   const session = await getStaffSession(req);
   res.json(session
-    ? { authenticated: true, id: session.id, username: session.username, role: session.role, menuPaths: session.menuPaths }
-    : { authenticated: false, id: null, role: null, username: null, menuPaths: null });
+    ? { authenticated: true, id: session.id, username: session.username, role: session.role, menuPaths: session.menuPaths, editableMenuPaths: session.editableMenuPaths }
+    : { authenticated: false, id: null, role: null, username: null, menuPaths: null, editableMenuPaths: null });
 });
 
 router.post("/auth/login", async (req, res) => {
@@ -139,7 +150,7 @@ router.post("/auth/login", async (req, res) => {
     return;
   }
   res.cookie(hrCookie.name, createStaffSession(sessionUser, sessionId, expiresAt.getTime()), hrCookie.options);
-  res.json({ authenticated: true, id: sessionUser.id, role: sessionUser.role, username: sessionUser.username, menuPaths: sessionUser.menuPaths });
+  res.json({ authenticated: true, id: sessionUser.id, role: sessionUser.role, username: sessionUser.username, menuPaths: sessionUser.menuPaths, editableMenuPaths: sessionUser.editableMenuPaths });
 });
 
 router.post("/auth/logout", async (req, res) => {
@@ -153,7 +164,7 @@ router.post("/auth/logout", async (req, res) => {
 
 router.get("/users", async (req, res) => {
   if (!await requireAdmin(req, res, true)) return;
-  const users = await db.select({ id: usersTable.id, username: usersTable.username, role: usersTable.role, fullName: usersTable.fullName, menuPaths: usersTable.menuPaths })
+  const users = await db.select({ id: usersTable.id, username: usersTable.username, role: usersTable.role, fullName: usersTable.fullName, menuPaths: usersTable.menuPaths, editableMenuPaths: usersTable.editableMenuPaths })
     .from(usersTable).orderBy(usersTable.id);
   const links = await db.select().from(inventoryCustodianEmployeesTable);
   res.json(users.map((user) => safeUser(user, links.filter((link) => link.userId === user.id).map((link) => link.employeeId))));
@@ -167,10 +178,12 @@ router.post("/users", async (req, res, next) => {
   const input = parsed.data;
   const username = input.username.normalize("NFKC").trim().replace(/\s+/g, " ");
   const menuPaths = input.menuPaths ?? null;
+  const editableMenuPaths = input.role === "admin" ? null : (input.editableMenuPaths ?? null);
   if (!username || username.length > 80 || !validMenuSelection(input.role, menuPaths)
+    || !validEditableMenuSelection(input.role, menuPaths, editableMenuPaths)
     || (input.custodianEmployeeIds !== undefined && (input.role !== "warehouse"
       || new Set(input.custodianEmployeeIds).size !== input.custodianEmployeeIds.length))) {
-    res.status(400).json({ error: "Зөв цэс, хариуцагчийг сонгоно уу. Админы тохиргоо цэсийг хасахгүй" });
+    res.status(400).json({ error: "Зөв цэс, засварлах эрх, хариуцагчийг сонгоно уу. Админы тохиргоо цэсийг хасахгүй" });
     return;
   }
   try {
@@ -180,7 +193,7 @@ router.post("/users", async (req, res, next) => {
       await checkCustodians(tx, input.custodianEmployeeIds);
       const [created] = await tx.insert(usersTable).values({
         username, normalizedUsername: normalizeUsername(username), role: input.role, passwordHash,
-        fullName: input.fullName?.normalize("NFKC").trim().replace(/\s+/g, " ") || null, menuPaths,
+        fullName: input.fullName?.normalize("NFKC").trim().replace(/\s+/g, " ") || null, menuPaths, editableMenuPaths,
       }).returning();
       if (input.custodianEmployeeIds?.length) {
         await tx.insert(inventoryCustodianEmployeesTable).values(input.custodianEmployeeIds.map(employeeId => ({ userId: created.id, employeeId })));
@@ -201,6 +214,7 @@ router.put("/users/:id", async (req, res, next) => {
   const rawName = req.body?.fullName;
   const employeeIds = req.body?.custodianEmployeeIds;
   const menuPaths = req.body?.menuPaths;
+  const editableMenuPaths = req.body?.editableMenuPaths;
   if (employeeIds !== undefined && (!Array.isArray(employeeIds) || employeeIds.length > 1000
     || employeeIds.some((id: unknown) => !Number.isInteger(id) || Number(id) <= 0)
     || new Set(employeeIds).size !== employeeIds.length || role !== "warehouse")) {
@@ -233,11 +247,24 @@ router.put("/users/:id", async (req, res, next) => {
       await checkCustodians(tx, employeeIds);
       const selected = menuPaths !== undefined ? menuPaths
         : target.menuPaths === null ? null : [...target.menuPaths];
-      // Explicit assignments survive role changes; the role still controls writes.
+      // Explicit assignments survive role changes; the role still controls writes unless editableMenuPaths is set.
       if (role === "admin" && selected !== null && !selected.includes("/users")) selected.push("/users");
+      let selectedEditable: string[] | null;
+      if (role === "admin") {
+        selectedEditable = null;
+      } else if (editableMenuPaths !== undefined) {
+        if (!validEditableMenuSelection(role, selected, editableMenuPaths)) {
+          throw new AccountError(400, "Засварлах эрхийг зөвхөн нээсэн модуль дээр сонгоно уу");
+        }
+        selectedEditable = editableMenuPaths === null ? null : [...editableMenuPaths];
+      } else if (target.editableMenuPaths === null) {
+        selectedEditable = null;
+      } else {
+        selectedEditable = target.editableMenuPaths.filter(path => validEditableMenuSelection(role, selected, [path]));
+      }
       const [updated] = await tx.update(usersTable).set({
         username, normalizedUsername: normalizeUsername(username), role,
-        tokenVersion: sql`${usersTable.tokenVersion} + 1`, menuPaths: selected,
+        tokenVersion: sql`${usersTable.tokenVersion} + 1`, menuPaths: selected, editableMenuPaths: selectedEditable,
         ...(fullName !== undefined ? { fullName } : {}),
         ...(passwordHash ? { passwordHash } : {}),
       }).where(eq(usersTable.id, id)).returning();

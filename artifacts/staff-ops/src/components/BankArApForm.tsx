@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { LoadingBlock, Modal } from '@/components/ui-primitives';
 import { dateLabel } from '@/lib/app-shared';
 import { BankCounterpartyPicker } from './BankCounterpartyPicker';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 
 export type BankArApRow = {
   id: number; type: 'income' | 'expense'; amount: number; description: string;
@@ -23,8 +24,7 @@ const exactMoney = (value: number) => `${new Intl.NumberFormat('mn-MN', { minimu
 const cls = 'h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary';
 
 export function useBankDebtAccess() {
-  const session = useGetAuthSession();
-  return session.data?.role === 'admin' || session.data?.role === 'accountant';
+  return useCanEditMenu('/bank-transactions');
 }
 
 export function BankArApOpenButton({ row, onOpen, disabled, mode = 'create' }: { row: BankArApRow; onOpen: () => void; disabled?: boolean; mode?: 'create' | 'settle' }) {

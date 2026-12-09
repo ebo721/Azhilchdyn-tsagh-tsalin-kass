@@ -15,6 +15,7 @@ import { ErrorBlock, LoadingBlock, Modal } from '@/components/ui-primitives';
 import { MonthNavigator } from '@/components/MonthNavigator';
 import { dateLabel, currentMonth, money, today } from '@/lib/app-shared';
 import { useQueueDeletion } from '@/hooks/useQueueDeletion';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 import { PayrollOpeningBalances } from '@/components/PayrollOpeningBalances';
 import { AdvancePaymentHistory } from '@/components/AdvancePaymentHistory';
 import { AdvanceReceivableDeduction } from '@/components/AdvanceReceivableDeduction';
@@ -328,7 +329,7 @@ export function Payroll() {
   const [closureError, setClosureError] = useState<string | null>(null);
   const closed = Boolean(query.data?.closedAt);
   const role = session.data?.role;
-  const canEditPayroll = ['admin', 'accountant', 'hr'].includes(role ?? '');
+  const canEditPayroll = useCanEditMenu('/payroll', showAdvance ? 'advance' : 'final');
   const canClose = role === 'admin' && !showAdvance;
   useEffect(() => {
     if (closed) { setSelectedLine(null); setRefreshingAdvanceEmployeeId(null); setAdvanceAmounts({}); setAdvanceDates({}); }
