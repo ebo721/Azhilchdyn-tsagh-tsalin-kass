@@ -136,7 +136,11 @@
     {
       "filename": "20261201_public_holidays.sql",
       "releaseMode": "expand"
+    },
+    {
+      "filename": "20261209_user_editable_menus.sql",
+      "releaseMode": "expand"
     }
   ],
-  "schemaFingerprint": "6b8a62aa1b4dea026410f020b359e0f7bc79d7f89041a673349cdc8674a07620"
+  "schemaFingerprint": "30125eae62e7bbcabccae30066899e56e8f42b6ac2fc5a92c96344e3f5dbab0d"
 }
