@@ -53,7 +53,7 @@ export function UserSettings({ UnclearTransactionsSettings, ChartOfAccountsSetti
             <p className="text-sm font-semibold" data-testid={`text-user-name-${user.id}`}>{user.username}</p>
             {user.role === 'warehouse' && <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid={`text-user-custodians-${user.id}`}>Хариуцагч: {user.custodianEmployeeIds?.length ? user.custodianEmployeeIds.map((id) => employeeNames.get(id) ?? `#${id}`).join(', ') : 'сонгоогүй'}</p>}
             <p className="mt-1 text-xs text-muted-foreground">{userRoleLabels[user.role] ?? user.role}{user.fullName ? ` · ${user.fullName}` : ''}</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid={`text-user-menus-${user.id}`}>{user.menuPaths == null ? 'Цэс: үндсэн' : 'Цэс: '}{(() => { const n = visibleMenuPaths(user.role as MenuStaffRole, user.menuPaths).length; return n ? `${n}/${STAFF_MENUS.length}` : 'сонгоогүй'; })()}</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid={`text-user-menus-${user.id}`}>{user.menuPaths == null ? 'Цэс: үндсэн' : 'Цэс: '}{(() => { const n = visibleMenuPaths(user.role as MenuStaffRole, user.menuPaths).length; return n ? `${n}/${STAFF_MENUS.length}` : 'сонгоогүй'; })()}{user.role !== 'admin' && ` · ${user.editableMenuPaths == null ? 'Засварлах: үндсэн' : user.editableMenuPaths.length ? `Засварлах: ${user.editableMenuPaths.length}` : 'Зөвхөн харах'}`}</p>
           </div>
           {canManage && <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => setEditing(user)} data-testid={`button-edit-user-${user.id}`}><Pencil className="size-4" />Засах</Button>

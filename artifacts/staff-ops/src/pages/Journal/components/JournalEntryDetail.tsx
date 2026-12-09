@@ -9,6 +9,7 @@ import {
   type JournalEntry,
 } from '@workspace/api-client-react';
 import { Modal, ErrorBlock, LoadingBlock } from '@/components/ui-primitives';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 import { formatMoney, formatDate } from '../utils';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -52,7 +53,8 @@ export function JournalEntryDetail({ entryId, onClose, role, onEdit }: { entryId
   const totalCredit = Math.round(entry.lines.reduce((sum, line) => sum + Number(line.credit || 0), 0) * 100) / 100;
   const isBalanced = totalDebit === totalCredit;
   const accountLabels = new Map(accounts?.map((account) => [account.id, `${account.code} — ${account.name}`]) ?? []);
-  const canDelete = role === 'admin' || role === 'accountant';
+  const canEditJournal = useCanEditMenu('/journal');
+  const canDelete = canEditJournal;
 
   return (
     <Modal title={`Журнал #${entryId}`} detail={entry.description} onClose={onClose} wide>
@@ -117,9 +119,9 @@ export function JournalEntryDetail({ entryId, onClose, role, onEdit }: { entryId
           </div>
         </div>
 
-        {(canDelete || (isDraft && (role === 'admin' || role === 'accountant'))) && (
+        {(canDelete || (isDraft && canEditJournal)) && (
           <div className="flex justify-end gap-2 pt-4 border-t">
-            {isDraft && (role === 'admin' || role === 'accountant') && (
+            {isDraft && canEditJournal && (
               <Button variant="outline" onClick={() => onEdit(entry)}>Ноорог засах</Button>
             )}
             {canDelete ? (

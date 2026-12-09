@@ -25,10 +25,15 @@ export interface UserInput {
      */
   fullName?: string | null;
   /**
-     * @maxItems 25
+     * @maxItems 30
      * @nullable
      */
   menuPaths?: string[] | null;
+  /**
+     * @maxItems 30
+     * @nullable
+     */
+  editableMenuPaths?: string[] | null;
   /**
      * @maxItems 1000
      * @items.minimum 1

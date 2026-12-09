@@ -2,7 +2,7 @@ import type { RequestHandler } from "express";
 import { eq } from "drizzle-orm";
 import { db, deletionRequestsTable } from "@workspace/db";
 import { getStaffSession, type StaffRole } from "../lib/hr-session.js";
-import { bankDocumentLookupMenu, canUseMenuApi } from "../lib/staff-menu-access.js";
+import { bankDocumentLookupMenu, canEditMenuApi, canUseMenuApi } from "../lib/staff-menu-access.js";
 import { internalTransferMessage, transferFor } from "../lib/bank-internal-transfer.js";
 const requireStaffAuth: RequestHandler = async (req, res, next) => {
   const session = await getStaffSession(req);
@@ -22,6 +22,45 @@ const requireStaffAuth: RequestHandler = async (req, res, next) => {
   }
   // Mutations still pass through their existing role and handler-level guards.
   if (session.menuPaths !== null && req.method === "GET") {
+    next();
+    return;
+  }
+  if (session.role !== "admin" && session.editableMenuPaths !== null && req.method !== "GET") {
+    if (req.path === "/chart-of-accounts" || req.path.startsWith("/chart-of-accounts/")) {
+      res.status(403).json({ error: "Дансны төлөвлөгөөг зөвхөн админ өөрчилнө" });
+      return;
+    }
+    const editable = canEditMenuApi(session, req.path, req.method, req.body?.targetPath);
+    if (!editable) {
+      res.status(403).json({ error: "Энэ хэсэгт засварлах эрх олгоогүй байна" });
+      return;
+    }
+    if (req.method === "DELETE") {
+      const bankDelete = /^\/bank-transactions\/([1-9]\d*)\/?$/.exec(req.path);
+      if (bankDelete && await transferFor(db, Number(bankDelete[1]))) {
+        res.status(409).json({ error: internalTransferMessage });
+        return;
+      }
+      if (/^\/journal\/entries\/\d+$/.test(req.path)
+        || /^\/bank-transactions\/[1-9]\d*\/pair-transfer\/?$/.test(req.path)
+        || /^\/meals\/\d+\/ingredients\/\d+$/.test(req.path)) {
+        next();
+        return;
+      }
+      const requestId = Number(req.header("x-deletion-request-id"));
+      if (!Number.isInteger(requestId)) {
+        res.status(403).json({ error: "Устгах үйлдэлд админы баталсан хүсэлт шаардлагатай" });
+        return;
+      }
+      void db.select().from(deletionRequestsTable).where(eq(deletionRequestsTable.id, requestId)).then(([request]) => {
+        if (!request || request.status !== "executing" || request.targetPath !== req.url) {
+          res.status(403).json({ error: "Устгах хүсэлт хүчинтэй биш байна" });
+          return;
+        }
+        next();
+      }).catch(next);
+      return;
+    }
     next();
     return;
   }

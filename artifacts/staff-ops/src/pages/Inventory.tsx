@@ -10,6 +10,7 @@ import { InventoryPurchasePayment, invalidateInventoryPayments } from '@/compone
 import { InventorySectionSelect } from '@/components/InventorySectionSelect';
 import { inventorySectionHref, inventorySections, parseInventorySection, type InventorySection } from '@/lib/inventory-sections';
 import { hasMenuSection, type MenuStaffRole } from '@workspace/api-zod/staff-menu-policy';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 import { PendingPurchaseSuggestions } from '@/components/PendingPurchaseSuggestions';
 import { PurchaseBankConnection } from '@/components/PurchaseBankConnection';
 import { useRegisterPendingInventoryPurchase, getListPendingInventoryPurchasesQueryKey, type PendingInventoryPurchase } from '@workspace/api-client-react';
@@ -225,7 +226,7 @@ type InventoryForm = {
 export function Inventory() {
   const session = useGetAuthSession();
   const canReadSection = (key: string) => hasMenuSection((session.data?.role ?? 'viewer') as MenuStaffRole, session.data?.menuPaths, '/inventory', key);
-  const canManageMaterialRequests = session.data?.role === 'admin' || session.data?.role === 'warehouse';
+  const canManageMaterialRequests = useCanEditMenu('/inventory', 'requests');
   const purchasesQuery = useListInventoryPurchases({ query: { queryKey: getListInventoryPurchasesQueryKey(), enabled: canReadSection('purchases') || canReadSection('stock'), staleTime: 15000, refetchOnMount: 'always', refetchInterval: 15000 } });
   const suppliers = useListInventorySuppliers({ query: { queryKey: getListInventorySuppliersQueryKey(), enabled: canReadSection('suppliers') || canReadSection('purchases') } });
   const updateSupplier = useUpdateInventorySupplier();

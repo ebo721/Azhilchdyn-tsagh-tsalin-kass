@@ -12,6 +12,7 @@ import {
 import { and, asc, desc, eq, gte, lte, inArray, sql } from "drizzle-orm";
 import { db, bankTransactionsTable, cashTransactionsTable, chartOfAccountsTable, journalEntriesTable, journalLinesTable, receivablesTable, receivableAllocationsTable, payablesTable, payableAllocationsTable, employeesTable, inventorySuppliersTable, type JournalEntry, type JournalLine } from "@workspace/db";
 import { getStaffSession } from "../lib/hr-session.js";
+import { hasEditAccess } from "../lib/staff-menu-access.js";
 import {
   JournalValidationError, postJournalEntry, voidJournalEntry,
 } from "../lib/journal-posting.js";
@@ -43,8 +44,8 @@ function registerEmployeeBalance(kind: "receivable" | "payable") {
       }
       const date = journalDate(input.date);
       const session = await getStaffSession(req);
-      if (!session || (session.role !== "admin" && session.role !== "accountant")) {
-        return res.status(403).json({ error: "Зөвхөн админ, нягтлан бүртгэл үүсгэнэ" });
+      if (!session || !(hasEditAccess(session, "/ar-ap", ["admin", "accountant"]) || hasEditAccess(session, "/journal", ["admin", "accountant"]))) {
+        return res.status(403).json({ error: "Бүртгэл үүсгэх эрхгүй" });
       }
       const record = await db.transaction(async tx => {
         const [employee] = await tx.select({ id: employeesTable.id, name: employeesTable.name })
@@ -239,8 +240,8 @@ router.get("/journal/payables", async (req, res, next) => {
 router.post("/journal/suppliers", async (req, res, next) => {
   try {
     const session = await getStaffSession(req);
-    if (!session || (session.role !== "admin" && session.role !== "accountant")) {
-      return res.status(403).json({ error: "Зөвхөн админ, нягтлан харилцагч бүртгэнэ" });
+    if (!session || !(hasEditAccess(session, "/journal", ["admin", "accountant"]) || hasEditAccess(session, "/bank-transactions", ["admin", "accountant"]))) {
+      return res.status(403).json({ error: "Харилцагч бүртгэх эрхгүй" });
     }
     const parsed = CreateJournalSupplierBody.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Харилцагч / хувь хүний нэрийг 1–200 тэмдэгтээр оруулна уу" });

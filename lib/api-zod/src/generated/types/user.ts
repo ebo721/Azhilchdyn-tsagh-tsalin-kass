@@ -16,4 +16,6 @@ export interface User {
   role: UserRole;
   /** @nullable */
   menuPaths?: string[] | null;
+  /** @nullable */
+  editableMenuPaths?: string[] | null;
 }

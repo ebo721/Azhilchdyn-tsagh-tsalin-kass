@@ -12,7 +12,18 @@ import {
   useUpdateUser,
   type User,
 } from '@workspace/api-client-react';
-import { STAFF_MENUS, STAFF_MENU_SECTIONS, sectionMenuPath, defaultMenuPaths, validMenuSelection, type MenuStaffRole } from '@workspace/api-zod/staff-menu-policy';
+import {
+  NON_EDITABLE_MENU_PATHS,
+  STAFF_MENUS,
+  STAFF_MENU_SECTIONS,
+  defaultEditableMenuPaths,
+  defaultMenuPaths,
+  sectionMenuPath,
+  validEditableMenuSelection,
+  validMenuSelection,
+  type MenuStaffRole,
+  type StaffMenuPath,
+} from '@workspace/api-zod/staff-menu-policy';
 
 export const userRoleLabels: Record<string, string> = {
   admin: 'Админ',
@@ -46,6 +57,9 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string[]>(() => user?.menuPaths ?? defaultMenuPaths((user?.role ?? 'viewer') as MenuStaffRole));
   const [usingDefaults, setUsingDefaults] = useState(user?.menuPaths == null);
+  const [editable, setEditable] = useState<string[]>(() => user?.editableMenuPaths
+    ?? defaultEditableMenuPaths((user?.role ?? 'viewer') as MenuStaffRole, user?.menuPaths));
+  const [usingDefaultEdits, setUsingDefaultEdits] = useState(user?.editableMenuPaths == null);
   const [localError, setLocalError] = useState('');
 
   const q = search.trim().toLocaleLowerCase('mn-MN');
@@ -56,10 +70,18 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
   const menuRole = role as MenuStaffRole;
   const eligible = STAFF_MENUS;
   const effective = role === 'admin' && !selected.includes('/users') ? [...selected, '/users'] : selected;
+  const effectiveMenuArg = usingDefaults ? null : effective;
+  const effectiveEditable = useMemo(() => {
+    if (role === 'admin') return [];
+    return editable.filter(path => validEditableMenuSelection(menuRole, effectiveMenuArg, [path]));
+  }, [role, menuRole, editable, effectiveMenuArg]);
+
   const changeRole = (next: User['role']) => {
     setRole(next);
-    if (usingDefaults) setSelected(defaultMenuPaths(next as MenuStaffRole));
-    else if (next === 'admin') setSelected(current => current.includes('/users') ? current : [...current, '/users']);
+    const nextMenus = usingDefaults ? defaultMenuPaths(next as MenuStaffRole) : (next === 'admin' && !selected.includes('/users') ? [...selected, '/users'] : selected);
+    if (usingDefaults) setSelected(nextMenus);
+    else if (next === 'admin') setSelected(nextMenus);
+    if (usingDefaultEdits) setEditable(defaultEditableMenuPaths(next as MenuStaffRole, usingDefaults ? null : nextMenus));
     setLocalError('');
   };
   const toggleSection = (parent: string, key: string) => {
@@ -69,6 +91,39 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
       const expanded = current.includes(parent)
         ? [...current.filter(p => p !== parent), ...STAFF_MENU_SECTIONS.filter(s => s.parent === parent).map(s => sectionMenuPath(parent, s.key))]
         : current;
+      const next = expanded.includes(path) ? expanded.filter(p => p !== path) : [...expanded, path];
+      if (!next.includes(path)) {
+        setEditable(cur => cur.filter(p => p !== path && p !== parent));
+      }
+      return next;
+    });
+  };
+  const toggleParentEdit = (parent: StaffMenuPath) => {
+    setUsingDefaultEdits(false);
+    const children = STAFF_MENU_SECTIONS.filter(s => s.parent === parent).map(s => sectionMenuPath(parent, s.key));
+    setEditable(cur => {
+      const hasParent = cur.includes(parent);
+      const anyChild = children.some(c => cur.includes(c));
+      if (hasParent || (children.length > 0 && !effective.includes(parent) && anyChild)) {
+        return cur.filter(p => p !== parent && !children.includes(p));
+      }
+      if (effective.includes(parent)) {
+        return [...cur.filter(p => !children.includes(p)), parent];
+      }
+      const accessibleChildren = children.filter(c => effective.includes(c));
+      return [...cur.filter(p => p !== parent && !children.includes(p)), ...accessibleChildren];
+    });
+  };
+  const toggleSectionEdit = (parent: StaffMenuPath, key: string) => {
+    setUsingDefaultEdits(false);
+    const path = sectionMenuPath(parent, key);
+    const siblingPaths = STAFF_MENU_SECTIONS.filter(s => s.parent === parent)
+      .map(s => sectionMenuPath(parent, s.key))
+      .filter(p => effective.includes(parent) || effective.includes(p));
+    setEditable(cur => {
+      const expanded = cur.includes(parent)
+        ? [...cur.filter(p => p !== parent), ...siblingPaths]
+        : cur;
       return expanded.includes(path) ? expanded.filter(p => p !== path) : [...expanded, path];
     });
   };
@@ -95,13 +150,16 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
 
   const save = () => {
     const menuPaths = usingDefaults ? null : effective;
+    const editableMenuPaths = role === 'admin' || usingDefaultEdits ? null : effectiveEditable;
     if (!validMenuSelection(menuRole, menuPaths)) { setLocalError('Цэсийн сонголт буруу байна.'); return; }
+    if (!validEditableMenuSelection(menuRole, menuPaths, editableMenuPaths)) { setLocalError('Засварлах эрхийн сонголт буруу байна.'); return; }
     setLocalError('');
     const common = {
       username: username.trim(),
       role,
       fullName: fullName.trim() || null,
       menuPaths,
+      editableMenuPaths,
       ...(role === 'warehouse' ? { custodianEmployeeIds: ids } : {}),
     };
     if (creating) {
@@ -133,26 +191,55 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
       </div>}
 
       <fieldset className="space-y-2 rounded-xl border border-border p-3 text-xs" data-testid="group-user-menus">
-        <legend className="px-1 font-semibold">Нээх модуль, дэд модуль</legend>
+        <legend className="px-1 font-semibold">Нээх модуль ба засварлах эрх</legend>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-muted-foreground">Бүх эрхэд ижил цэс сонгоно. Сонгосон хэсэгт нэвтэрнэ; хийх үйлдлийн эрх тусдаа хэвээр.</span>
-          <Button type="button" variant="outline" size="sm" onClick={() => { setSelected(defaultMenuPaths(menuRole)); setUsingDefaults(true); }} data-testid="button-reset-user-menus">Үндсэн цэс рүү буцаах</Button>
+          <span className="text-muted-foreground">{role === 'admin' ? 'Админ эрх нь нээсэн бүх модульд бүрэн засварлах эрхтэй.' : 'Нээсэн модуль бүрт «Харах» эсвэл «Засварлах» (нэмэх, засах, устгах хүсэлт илгээх) эрхийг тохируулна.'}</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => {
+            const defaults = defaultMenuPaths(menuRole);
+            setSelected(defaults);
+            setUsingDefaults(true);
+            setEditable(defaultEditableMenuPaths(menuRole));
+            setUsingDefaultEdits(true);
+          }} data-testid="button-reset-user-menus">Үндсэн эрх рүү буцаах</Button>
         </div>
-        <div className="grid gap-x-3 sm:grid-cols-2">{eligible.map((m) => {
+        <div className="grid gap-x-3 gap-y-0.5 sm:grid-cols-2">{eligible.map((m) => {
           const locked = role === 'admin' && m.path === '/users';
           const children = STAFF_MENU_SECTIONS.filter(s => s.parent === m.path);
-          return <div key={m.path}><label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 font-normal hover:bg-secondary/40">
-            <input type="checkbox" checked={locked || effective.includes(m.path)} disabled={locked} onChange={() => {
+          const parentOpened = locked || effective.includes(m.path);
+          const anyChildOpened = children.some(c => effective.includes(sectionMenuPath(m.path, c.key)));
+          const supportsEdit = role !== 'admin' && !NON_EDITABLE_MENU_PATHS.includes(m.path);
+          const parentEditable = effectiveEditable.includes(m.path)
+            || (children.length > 0 && !effective.includes(m.path) && children.some(c => effectiveEditable.includes(sectionMenuPath(m.path, c.key))));
+          const slug = m.path === '/' ? 'home' : m.path.slice(1).replace(/\//g, '-');
+          return <div key={m.path} className="rounded-md py-0.5"><div className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-secondary/40"><label className="flex flex-1 cursor-pointer items-center gap-2 font-normal">
+            <input type="checkbox" checked={parentOpened} disabled={locked} onChange={() => {
               setUsingDefaults(false);
-              setSelected(cur => cur.includes(m.path)
-                ? cur.filter(p => p !== m.path && !children.some(s => p === sectionMenuPath(m.path, s.key)))
-                : [...cur.filter(p => !children.some(s => p === sectionMenuPath(m.path, s.key))), m.path]);
-            }} data-testid={`checkbox-user-menu-${m.path === '/' ? 'home' : m.path.slice(1).replace(/\//g, '-')}`} />
-            <span>{m.label}</span>{locked && <span className="ml-auto text-[10px] text-muted-foreground">Заавал</span>}
-          </label>{children.map(child => <label key={child.key} className="ml-5 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 font-normal text-muted-foreground hover:bg-secondary/40">
-            <input type="checkbox" checked={effective.includes(m.path) || effective.includes(sectionMenuPath(m.path, child.key))}
-              onChange={() => toggleSection(m.path, child.key)} data-testid={`checkbox-user-section-${m.path.slice(1)}-${child.key}`} />{child.label}
-          </label>)}</div>;
+              setSelected(cur => {
+                const next = cur.includes(m.path)
+                  ? cur.filter(p => p !== m.path && !children.some(s => p === sectionMenuPath(m.path, s.key)))
+                  : [...cur.filter(p => !children.some(s => p === sectionMenuPath(m.path, s.key))), m.path];
+                if (!next.includes(m.path)) {
+                  setEditable(e => e.filter(p => p !== m.path && !children.some(s => p === sectionMenuPath(m.path, s.key))));
+                }
+                return next;
+              });
+            }} data-testid={`checkbox-user-menu-${slug}`} />
+            <span>{m.label}</span>
+          </label>
+          {locked ? <span className="text-[10px] text-muted-foreground">Заавал</span>
+            : supportsEdit && (parentOpened || anyChildOpened) ? <button type="button" onClick={() => toggleParentEdit(m.path)} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${parentEditable ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground hover:text-foreground'}`} data-testid={`toggle-user-edit-${slug}`}>{parentEditable ? 'Засварлах' : 'Харах'}</button>
+            : role !== 'admin' && parentOpened ? <span className="text-[10px] text-muted-foreground">Харах</span> : null}
+          </div>{children.map(child => {
+            const childPath = sectionMenuPath(m.path, child.key);
+            const childOpened = parentOpened || effective.includes(childPath);
+            const childEditable = effectiveEditable.includes(m.path) || effectiveEditable.includes(childPath);
+            return <div key={child.key} className="ml-5 flex items-center gap-2 rounded-md px-2 py-1 text-muted-foreground hover:bg-secondary/40"><label className="flex flex-1 cursor-pointer items-center gap-2 font-normal">
+              <input type="checkbox" checked={childOpened}
+                onChange={() => toggleSection(m.path, child.key)} data-testid={`checkbox-user-section-${m.path.slice(1)}-${child.key}`} />{child.label}
+            </label>
+            {supportsEdit && childOpened && <button type="button" onClick={() => toggleSectionEdit(m.path, child.key)} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${childEditable ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground hover:text-foreground'}`} data-testid={`toggle-user-edit-section-${m.path.slice(1)}-${child.key}`}>{childEditable ? 'Засварлах' : 'Харах'}</button>}
+            </div>;
+          })}</div>;
         })}</div>
         {effective.length === 0 && <p className="rounded-lg bg-accent/25 px-3 py-2 font-semibold" data-testid="text-user-menus-empty">Цэс сонгоогүй тул энэ хэрэглэгчид нээгдэх цэс байхгүй.</p>}
       </fieldset>

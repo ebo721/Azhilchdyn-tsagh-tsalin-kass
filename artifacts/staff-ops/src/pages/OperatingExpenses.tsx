@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
 import { cn } from '@/lib/utils';
@@ -119,7 +120,7 @@ export function OperatingExpenses() {
   const query = useListOperatingExpenses({ query: { queryKey: getListOperatingExpensesQueryKey(), refetchOnMount: 'always', refetchInterval: 60_000 } });
   const accounts = useListChartOfAccounts();
   const session = useGetAuthSession();
-  const isViewer = session.data?.authenticated && session.data.role === 'viewer';
+  const isViewer = !useCanEditMenu('/operating-expenses');
   const qc = useQueryClient();
   const deletion = useQueueDeletion();
   const cancelPayment = useCancelOperatingExpensePayment();

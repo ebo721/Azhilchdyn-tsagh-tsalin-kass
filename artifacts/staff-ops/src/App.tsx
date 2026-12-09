@@ -31,7 +31,7 @@ import { UnclearTransactionsSettings } from '@/pages/settings/UnclearTransaction
 import { HrLogin } from '@/pages/HrLogin';
 import NotFound from '@/pages/not-found';
 import { useGetAuthSession, useLogoutHrManager } from '@workspace/api-client-react';
-import { canOpenMenuPage, menuLandingHref } from '@workspace/api-zod/staff-menu-policy';
+import { canEditMenu, canOpenMenuPage, menuLandingHref } from '@workspace/api-zod/staff-menu-policy';
 import { BankTransactionJournalReview } from '@/pages/BankTransactionJournalReview';
 import { Route, Switch, useLocation, useSearch, Router as WouterRouter } from 'wouter';
 
@@ -52,6 +52,9 @@ function Router() {
   const allowed = role ? accessibleMenuPaths(role, menuPaths) : [];
   const visible = role ? visibleMenuPaths(role, menuPaths) : [];
   const landingByRole = { admin: '/', hr: '/employees', accountant: '/hour-balance', warehouse: '/inventory', viewer: '/employees', technologist: '/meals' } as const;
+  const editableMenuPaths = session.data?.editableMenuPaths;
+  const canCreateArAp = !!role && canEditMenu(role, menuPaths, editableMenuPaths, '/ar-ap');
+  const canCreateJournal = !!role && canEditMenu(role, menuPaths, editableMenuPaths, '/journal');
   const preferred = role ? landingByRole[role] : '/';
   const landingPath = visible.find(path => path === preferred) ?? visible[0];
   const landing = landingPath ? menuLandingHref(landingPath, menuPaths) : undefined;
@@ -59,7 +62,7 @@ function Router() {
   const journalWritePage = location === '/journal/new';
   const pageAllowed = !!currentMenu && allowed.includes(currentMenu)
     && !!role && canOpenMenuPage(role, menuPaths, location, search)
-    && (!journalWritePage || role === 'admin' || role === 'accountant');
+    && (!journalWritePage || canCreateJournal);
   const previousIdentity = useRef<number | null | undefined>(undefined);
   useEffect(() => {
     if (!session.data) return;
@@ -85,9 +88,9 @@ function Router() {
   </AppShell>;
   if (currentMenu && !pageAllowed) return <LoadingBlock className="h-32" />;
   if (location === '/ar-ap') {
-    return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}><ArAp canCreate={role === 'admin' || role === 'accountant'} /></AppShell></ErrorBoundary>;
+    return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}><ArAp canCreate={canCreateArAp} /></AppShell></ErrorBoundary>;
   }
-  if (location === '/journal/new' && (role === 'admin' || role === 'accountant')) {
+  if (location === '/journal/new' && canCreateJournal) {
     const account = new URLSearchParams(search).get('account');
     const initialAccountCode = account === '1200' || account === '2000' ? account : undefined;
     return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}><JournalNew initialAccountCode={initialAccountCode} onClose={() => navigate('/journal')} /></AppShell></ErrorBoundary>;

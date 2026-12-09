@@ -1,4 +1,4 @@
-import { accessibleMenuPaths, hasMenuSection, type MenuStaffRole, type StaffMenuPath } from "@workspace/api-zod";
+import { accessibleMenuPaths, canEditMenu, hasMenuSection, type MenuStaffRole, type StaffMenuPath } from "@workspace/api-zod";
 
 /** Bank settlement may read source lists, but not source details or mutations. */
 export function bankDocumentLookupMenu(path: string, method: string): StaffMenuPath | undefined {
@@ -91,4 +91,87 @@ export function canUseMenuApi(
     return requiredMenus(deletionTarget.split("?")[0], "DELETE").some(menu => allowed.includes(menu));
   }
   return requiredMenus(path, method).some(menu => allowed.includes(menu));
+}
+
+export function isAdminOnlyMutation(path: string, method: string): boolean {
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return false;
+  const p = path.toLowerCase().replace(/\/+$/, "") || "/";
+  const starts = (prefix: string) => p === prefix || p.startsWith(`${prefix}/`);
+  if (starts("/public-holidays") || starts("/chart-of-accounts") || starts("/unclear-transactions") || starts("/users")) return true;
+  if (p === "/payroll/close" || p === "/payroll/reopen" || starts("/payroll/opening-balances/confirm")) return true;
+  if (/^\/payroll-advance\/[^/]+\/unapprove$/.test(p)) return true;
+  if (starts("/cash/backfill")) return true;
+  if (p.startsWith("/deletion-requests/")) return true;
+  return false;
+}
+
+function inventorySectionForPath(normalized: string): string | null {
+  if (!normalized.startsWith("/inventory/")) return null;
+  if (normalized.startsWith("/inventory/purchases") || normalized.startsWith("/inventory/pending-purchases")) return "purchases";
+  if (normalized.startsWith("/inventory/issues")) return "issues";
+  if (normalized.startsWith("/inventory/suppliers")) return "suppliers";
+  if (normalized.startsWith("/inventory/material-requests")) return "requests";
+  if (normalized.startsWith("/inventory/opening-balances") || normalized.startsWith("/inventory/closing-balances")) return "stock";
+  return null;
+}
+
+/**
+ * Evaluates explicit per-user edit permissions (`editableMenuPaths`) for write requests.
+ * Returns `null` when `editableMenuPaths` is unset so callers fall back to legacy role rules.
+ */
+export function canEditMenuApi(
+  session: { role: MenuStaffRole; menuPaths?: string[] | null; editableMenuPaths?: string[] | null },
+  path: string,
+  method: string,
+  deletionTarget?: unknown,
+): boolean | null {
+  if (session.role === "admin") return true;
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return true;
+  if (isAdminOnlyMutation(path, method)) return false;
+  if (session.editableMenuPaths == null) return null;
+
+  const allowsTarget = (targetPath: string, targetMethod: string): boolean => {
+    const normalized = targetPath.toLowerCase().replace(/\/+$/, "") || "/";
+    if (isAdminOnlyMutation(normalized, targetMethod)) return false;
+    const invSection = inventorySectionForPath(normalized);
+    if (invSection) {
+      if (canEditMenu(session.role, session.menuPaths, session.editableMenuPaths, "/inventory", invSection)) return true;
+      if (invSection === "requests" && (
+        canEditMenu(session.role, session.menuPaths, session.editableMenuPaths, "/meals")
+        || canEditMenu(session.role, session.menuPaths, session.editableMenuPaths, "/meal-schedule")
+      )) return true;
+      return false;
+    }
+    if (normalized.startsWith("/payroll-advance")) {
+      return canEditMenu(session.role, session.menuPaths, session.editableMenuPaths, "/payroll", "advance");
+    }
+    if (normalized === "/payroll" || normalized.startsWith("/payroll/")
+      || normalized.startsWith("/payroll-adjustments") || normalized.startsWith("/payroll-schedule")) {
+      return canEditMenu(session.role, session.menuPaths, session.editableMenuPaths, "/payroll", "final");
+    }
+    return requiredMenus(normalized, targetMethod).some(menu =>
+      canEditMenu(session.role, session.menuPaths, session.editableMenuPaths, menu));
+  };
+
+  const normalized = path.toLowerCase().replace(/\/+$/, "") || "/";
+  if (method === "POST" && normalized === "/deletion-requests") {
+    if (typeof deletionTarget !== "string") return false;
+    return allowsTarget(deletionTarget.split("?")[0], "DELETE");
+  }
+  return allowsTarget(path, method);
+}
+
+/** Shared handler-level guard honoring explicit `editableMenuPaths` with legacy role fallback. */
+export function hasEditAccess(
+  session: { role: MenuStaffRole; menuPaths?: string[] | null; editableMenuPaths?: string[] | null } | null | undefined,
+  menu: StaffMenuPath,
+  legacyRoles: readonly MenuStaffRole[],
+  section?: string,
+): boolean {
+  if (!session) return false;
+  if (session.role === "admin") return true;
+  if (session.editableMenuPaths != null) {
+    return canEditMenu(session.role, session.menuPaths, session.editableMenuPaths, menu, section);
+  }
+  return legacyRoles.includes(session.role);
 }

@@ -17,4 +17,6 @@ export interface AuthSession {
   username: string | null;
   /** @nullable */
   menuPaths?: string[] | null;
+  /** @nullable */
+  editableMenuPaths?: string[] | null;
 }

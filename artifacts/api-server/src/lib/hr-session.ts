@@ -56,7 +56,7 @@ export function createStaffSession(user: Pick<User, "id" | "role" | "tokenVersio
   return `${payload}.${signature(payload)}`;
 }
 
-type StaffSession = Pick<User, "id" | "username" | "tokenVersion" | "menuPaths"> & { role: StaffRole; sessionId?: string };
+export type StaffSession = Pick<User, "id" | "username" | "tokenVersion" | "menuPaths" | "editableMenuPaths"> & { role: StaffRole; sessionId?: string };
 const requestSessions = new WeakMap<Request, Promise<StaffSession | null>>();
 export function getStaffSession(req: Request): Promise<StaffSession | null> {
   let pending = requestSessions.get(req);
@@ -83,6 +83,7 @@ async function readStaffSession(req: Request): Promise<StaffSession | null> {
       role: usersTable.role,
       tokenVersion: usersTable.tokenVersion,
       menuPaths: usersTable.menuPaths,
+      editableMenuPaths: usersTable.editableMenuPaths,
     }).from(usersTable).where(eq(usersTable.id, userId));
     if (!user || !isStaffRole(user.role) || user.tokenVersion !== data.tokenVersion) return null;
     if (data.sid !== undefined) {

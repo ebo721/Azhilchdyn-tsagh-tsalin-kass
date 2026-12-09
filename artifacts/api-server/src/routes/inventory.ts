@@ -170,6 +170,7 @@ import {
   payrollScheduleSettingsTable,
 } from "@workspace/db";
 import { getStaffRole, getStaffSession, type StaffRole } from "../lib/hr-session.js";
+import { hasEditAccess } from "../lib/staff-menu-access.js";
 import { planPayrollAdvancePayment } from "../lib/payroll-advance-payment.js";
 import { planShiftPlanCopy } from "../lib/shift-plan-copy.js";
 import { reconcileOperatingExpenses } from "../lib/operating-expense-sync.js";
@@ -218,7 +219,7 @@ router.get("/inventory/pending-purchases/:id/suggestions", async (req, res, next
 router.post("/inventory/pending-purchases/:id/register", async (req, res, next) => {
   try {
     const session = await getStaffSession(req);
-    if (!session || !["admin", "warehouse"].includes(session.role)) {
+    if (!hasEditAccess(session, "/inventory", ["admin", "warehouse"], "purchases")) {
       return res.status(403).json({ error: "Худалдан авалт бүртгэх эрхгүй" });
     }
     const { id } = RegisterPendingInventoryPurchaseParams.parse(req.params);

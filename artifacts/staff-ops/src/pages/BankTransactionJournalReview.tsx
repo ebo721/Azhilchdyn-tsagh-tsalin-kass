@@ -12,6 +12,7 @@ import { BankArApForm, BankArApOpenButton } from '@/components/BankArApForm';
 import { BankDocumentLinkPanel } from '@/components/BankDocumentLinkPanel';
 import { InternalTransferDialog, InternalTransferOpenButton } from '@/components/InternalTransfer';
 import { BankPendingPurchaseButton } from '@/components/BankPendingPurchaseButton';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 import {
   useListBankTransactionJournalReview,
   usePostBankTransactionJournal,
@@ -36,7 +37,7 @@ export function BankTransactionJournalReview() {
   const qc = useQueryClient();
   const session = useGetAuthSession();
   const list = useListBankTransactionJournalReview();
-  const canMutate = session.data?.role === 'admin' || session.data?.role === 'accountant';
+  const canMutate = useCanEditMenu('/bank-transactions');
   const accounts = useListChartOfAccounts({
     query: {
       enabled: canMutate,

@@ -11,6 +11,7 @@ import { BankPayrollLinkPanel } from '@/components/BankPayrollLinkPanel';
 import { BankCashSuggestionCard } from '@/components/BankCashSuggestionCard';
 import { BankPendingPurchaseButton } from '@/components/BankPendingPurchaseButton';
 import { BankPayableCashBackfill } from '@/components/BankPayableCashBackfill';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 import { cn } from '@/lib/utils';
 import { Link, useSearch } from 'wouter';
 import { InternalTransferBadge, InternalTransferDialog, InternalTransferOpenButton } from '@/components/InternalTransfer';
@@ -254,7 +255,8 @@ export function Cash() {
   const [filterCategory, setFilterCategory] = useState('all');
   const form = useForm<CashForm>({ defaultValues: { type: 'income', category: '', description: '', amount: '', date: today() } });
   const closedDates = new Set(closures.data?.map((closure) => closure.date) ?? []);
-  const canPostJournal = session.data?.role === 'admin' || session.data?.role === 'accountant';
+  const canEditCash = useCanEditMenu('/cash');
+  const canPostJournal = canEditCash;
   const journalAccounts = (chartAccounts.data ?? []).filter((account) => account.isActive && !['1000', '1200'].includes(account.code));
   const cashCategories = [...CASH_EXPENSE_CATEGORIES, PAYABLE_SETTLEMENT_CATEGORY];
   const bankSuggestions = useListCashTransactionBankSuggestions(journalCash?.id ?? 0, {
@@ -361,7 +363,7 @@ export function Cash() {
     });
   };
   return <div className="page-enter">
-    <div className="mb-7 flex flex-wrap items-center justify-end gap-2">{session.data?.role === 'admin' && <BankPayableCashBackfill />}<CashDayCloseControls /><Button onClick={startCreate} data-testid="button-add-cash"><Plus className="size-4" />Гүйлгээ оруулах</Button></div>
+    <div className="mb-7 flex flex-wrap items-center justify-end gap-2">{session.data?.role === 'admin' && <BankPayableCashBackfill />}{canEditCash && <CashDayCloseControls />}{canEditCash && <Button onClick={startCreate} data-testid="button-add-cash"><Plus className="size-4" />Гүйлгээ оруулах</Button>}</div>
     <section className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="flex flex-col justify-between gap-4 border-b border-border px-5 py-4 lg:flex-row lg:items-end">
         <div><h2 className="text-base font-bold">Кассын гүйлгээ</h2><p className="mt-1 text-xs text-muted-foreground">Сар, орлого зарлага болон ангиллаар шүүж харах</p></div>
@@ -381,7 +383,7 @@ export function Cash() {
         return <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4 transition-colors hover:bg-secondary/35" key={row.id} data-testid={`row-cash-${row.id}`}>
           <time dateTime={row.date} title={dateLabel(row.date)} aria-label={dateLabel(row.date)} className={cn('flex size-9 shrink-0 items-center justify-center rounded-xl text-center font-mono text-sm font-semibold tabular-nums', row.type === CashTransactionType.income ? 'bg-primary/10 text-primary' : 'bg-orange-100 text-orange-800')} data-testid={`date-cash-${row.id}`}>{Number(row.date.slice(8, 10))}</time>
           <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{row.description}</p><span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800">{row.category}</span>{row.journalEntryId && <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-800" data-testid={`badge-cash-journal-${row.id}`}>Журнал бичигдсэн #{row.journalEntryId}</span>}{(row.bankVerifiedAt || row.bankTransactionId) && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Банкны хуулгаар баталгаажсан</span>}</div><p className="mt-0.5 text-xs text-muted-foreground">{dateLabel(row.date)}{row.type === CashTransactionType.income && row.incomeMonth ? ` · ${mongolianMonthLabel(row.incomeMonth)}-ийн орлого` : ''}{closed ? ' · Өндөрлөсөн' : ''}</p><AccountLabel code={row.accountCode} name={row.accountName} className="mt-1" /></div>
-          {(session.data?.role === 'admin' || row.editable || journalEligible || (canPostJournal && bankLinked && supportedPair)) && <div className="flex flex-wrap justify-end gap-1">{journalEligible && <Button size="sm" variant="outline" disabled={closed || postJournal.isPending || restoreBankJournal.isPending || unlinkBankCash.isPending} title={closed ? 'Өндөрлөсөн өдрийн гүйлгээ' : bankLinked ? 'Журнал дахин бичих' : 'Журнал бичих'} onClick={() => startJournal(row)} data-testid={`button-post-cash-journal-${row.id}`}><BookOpen className="size-4" />{bankLinked ? 'Журнал дахин бичих' : 'Журнал бичих'}</Button>}{canPostJournal && bankLinked && supportedPair && <Button size="sm" variant="outline" disabled={closed || unlinkBankCash.isPending || restoreBankJournal.isPending} onClick={() => unlinkCash(row)} title={closed ? 'Өндөрлөсөн өдрийн гүйлгээ' : 'Буруу холбосон банк–кассын холбоос салгах'} data-testid={`button-unlink-bank-cash-${row.id}`}>Холбоос салгах</Button>}{session.data?.role === 'admin' && <Button size="icon" variant="ghost" disabled={closed} title={closed ? 'Өндөрлөсөн өдрийн гүйлгээ' : 'Засах'} onClick={() => startEdit(row)} data-testid={`button-edit-cash-${row.id}`}><Pencil className="size-4" /></Button>}{row.editable && <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={closed || deletion.isPending} title={closed ? 'Өндөрлөсөн өдрийн гүйлгээ' : deletion.isAdmin ? 'Гүйлгээ устгах' : 'Устгах хүсэлт илгээх'} aria-label={`${row.description} гүйлгээг устгах`} onClick={() => deleteRow(row)} data-testid={`button-delete-cash-${row.id}`}><Trash2 className="size-4" />Устгах</Button>}</div>}
+          {(session.data?.role === 'admin' || (canEditCash && row.editable) || journalEligible || (canPostJournal && bankLinked && supportedPair)) && <div className="flex flex-wrap justify-end gap-1">{journalEligible && <Button size="sm" variant="outline" disabled={closed || postJournal.isPending || restoreBankJournal.isPending || unlinkBankCash.isPending} title={closed ? 'Өндөрлөсөн өдрийн гүйлгээ' : bankLinked ? 'Журнал дахин бичих' : 'Журнал бичих'} onClick={() => startJournal(row)} data-testid={`button-post-cash-journal-${row.id}`}><BookOpen className="size-4" />{bankLinked ? 'Журнал дахин бичих' : 'Журнал бичих'}</Button>}{canPostJournal && bankLinked && supportedPair && <Button size="sm" variant="outline" disabled={closed || unlinkBankCash.isPending || restoreBankJournal.isPending} onClick={() => unlinkCash(row)} title={closed ? 'Өндөрлөсөн өдрийн гүйлгээ' : 'Буруу холбосон банк–кассын холбоос салгах'} data-testid={`button-unlink-bank-cash-${row.id}`}>Холбоос салгах</Button>}{session.data?.role === 'admin' && <Button size="icon" variant="ghost" disabled={closed} title={closed ? 'Өндөрлөсөн өдрийн гүйлгээ' : 'Засах'} onClick={() => startEdit(row)} data-testid={`button-edit-cash-${row.id}`}><Pencil className="size-4" /></Button>}{canEditCash && row.editable && <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={closed || deletion.isPending} title={closed ? 'Өндөрлөсөн өдрийн гүйлгээ' : deletion.isAdmin ? 'Гүйлгээ устгах' : 'Устгах хүсэлт илгээх'} aria-label={`${row.description} гүйлгээг устгах`} onClick={() => deleteRow(row)} data-testid={`button-delete-cash-${row.id}`}><Trash2 className="size-4" />Устгах</Button>}</div>}
           <Button size="sm" variant="outline" onClick={() => setDetailId(row.id)} aria-label={`${row.description} гүйлгээг харах`} data-testid={`button-view-cash-${row.id}`}>Харах</Button>
           <p className={cn('font-mono text-sm font-bold', row.type === CashTransactionType.income ? 'text-primary' : 'text-orange-800')}>{row.type === CashTransactionType.income ? '+' : '−'}{money(row.amount)}</p>
         </div>;
@@ -460,7 +462,7 @@ export function BankTransactions() {
   const deletion = useQueueDeletion();
   const markUnclear = useMarkTransactionUnclear();
   const session = useGetAuthSession();
-  const canManage = session.data?.role === 'admin' || session.data?.role === 'accountant';
+  const canManage = useCanEditMenu('/bank-transactions');
   const journalReview = useListBankTransactionJournalReview({
     query: {
       queryKey: getListBankTransactionJournalReviewQueryKey(),
