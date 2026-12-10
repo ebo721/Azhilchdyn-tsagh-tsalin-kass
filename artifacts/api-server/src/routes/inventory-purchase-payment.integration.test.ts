@@ -375,4 +375,119 @@ describe("inventory purchase payment", () => {
       await db.delete(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, [purchase.id, cashPayment.id]));
     }
   });
+
+  it("pays a purchase across multiple bank transactions and cancels all linked rows atomically", async () => {
+    const [account] = await db.select({ id: chartOfAccountsTable.id }).from(chartOfAccountsTable)
+      .where(eq(chartOfAccountsTable.code, "1500")).limit(1);
+    assert.ok(account);
+    const [purchase] = await db.insert(inventoryPurchasesTable).values({
+      materialType: "food",
+      accountId: account.id,
+      documentName: "Multi-Bank Purchase Test",
+      hasReceipt: true,
+      date: "2099-04-10",
+      totalAmount: 100_000,
+    }).returning();
+    const [bankA, bankB] = await db.insert(bankTransactionsTable).values([
+      {
+        transactionAt: new Date("2099-04-11T09:00:00Z"),
+        type: "expense",
+        amount: 40_000,
+        accountId: account.id,
+        account: "5001",
+        description: "Multi bank part 1",
+        fingerprint: `multi-bank-1-${Date.now()}`,
+      },
+      {
+        transactionAt: new Date("2099-04-12T10:00:00Z"),
+        type: "expense",
+        amount: 60_000,
+        accountId: account.id,
+        account: "5001",
+        description: "Multi bank part 2",
+        fingerprint: `multi-bank-2-${Date.now()}`,
+      },
+    ]).returning();
+    try {
+      const mismatch = await fetch(`${baseUrl}/api/inventory/purchases/${purchase.id}/payment`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ date: "2099-04-11", amount: 40_000, bankTransactionIds: [bankA.id] }),
+      });
+      assert.equal(mismatch.status, 409);
+
+      const confirmed = await fetch(`${baseUrl}/api/inventory/purchases/${purchase.id}/payment`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          date: "2099-04-12",
+          amount: 100_000,
+          bankTransactionId: bankA.id,
+          bankTransactionIds: [bankA.id, bankB.id],
+        }),
+      });
+      assert.equal(confirmed.status, 200);
+      const paidBody = await confirmed.json() as {
+        paid: boolean;
+        paymentDate: string | null;
+        paymentAmount: number | null;
+        bankConnection: { id: number } | null;
+        bankConnections?: Array<{ id: number; amount: number }>;
+      };
+      assert.equal(paidBody.paid, true);
+      assert.equal(paidBody.paymentDate, "2099-04-12");
+      assert.equal(paidBody.paymentAmount, 100_000);
+      assert.deepEqual((paidBody.bankConnections ?? []).map((b) => b.id), [bankA.id, bankB.id]);
+
+      const cashRows = await db.select().from(cashTransactionsTable).where(and(
+        eq(cashTransactionsTable.sourceType, "inventory_purchase"),
+        inArray(cashTransactionsTable.sourceKey, [
+          `purchase:${purchase.id}:bank:${bankA.id}`,
+          `purchase:${purchase.id}:bank:${bankB.id}`,
+        ]),
+      ));
+      assert.equal(cashRows.length, 2);
+      assert.equal(cashRows.reduce((s, r) => s + Number(r.amount), 0), 100_000);
+
+      const cancelled = await fetch(`${baseUrl}/api/inventory/purchases/${purchase.id}/payment`, {
+        method: "DELETE",
+        headers: { cookie: adminCookie },
+      });
+      assert.equal(cancelled.status, 200);
+      const cancelBody = await cancelled.json() as { paid: boolean; bankConnections?: unknown[] };
+      assert.equal(cancelBody.paid, false);
+      assert.deepEqual(cancelBody.bankConnections, []);
+
+      const banksAfter = await db.select().from(bankTransactionsTable)
+        .where(inArray(bankTransactionsTable.id, [bankA.id, bankB.id]));
+      for (const b of banksAfter) {
+        assert.equal(b.cashTransactionId, null);
+        assert.equal(b.journalEntryId, null);
+        assert.equal(b.transferredAt, null);
+      }
+    } finally {
+      const sourceEntries = await db.select({ id: journalEntriesTable.id }).from(journalEntriesTable).where(and(
+        eq(journalEntriesTable.sourceType, "inventory_purchase"),
+        eq(journalEntriesTable.sourceId, purchase.id),
+      ));
+      const reversalEntries = sourceEntries.length
+        ? await db.select({ id: journalEntriesTable.id }).from(journalEntriesTable).where(and(
+          eq(journalEntriesTable.sourceType, "reversal"),
+          inArray(journalEntriesTable.sourceId, sourceEntries.map((row) => row.id)),
+        ))
+        : [];
+      await db.update(bankTransactionsTable)
+        .set({ cashTransactionId: null, transferredAt: null, journalEntryId: null })
+        .where(inArray(bankTransactionsTable.id, [bankA.id, bankB.id]));
+      await db.delete(cashTransactionsTable).where(inArray(cashTransactionsTable.sourceKey, [
+        `purchase:${purchase.id}`,
+        `purchase:${purchase.id}:bank:${bankA.id}`,
+        `purchase:${purchase.id}:bank:${bankB.id}`,
+      ]));
+      if (reversalEntries.length) await db.delete(journalEntriesTable).where(inArray(journalEntriesTable.id, reversalEntries.map((row) => row.id)));
+      if (sourceEntries.length) await db.delete(journalEntriesTable).where(inArray(journalEntriesTable.id, sourceEntries.map((row) => row.id)));
+      await db.delete(bankTransactionsTable).where(inArray(bankTransactionsTable.id, [bankA.id, bankB.id]));
+      await db.delete(inventoryPurchasesTable).where(eq(inventoryPurchasesTable.id, purchase.id));
+    }
+  });
 });

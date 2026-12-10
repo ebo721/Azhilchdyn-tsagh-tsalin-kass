@@ -1,17 +1,21 @@
+import { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { ChevronRight, Clock3, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock3, X } from 'lucide-react';
 import { getListPendingInventoryPurchasesQueryKey, useListPendingInventoryPurchases, type PendingInventoryPurchase } from '@workspace/api-client-react';
 import { ErrorBlock, LoadingBlock } from '@/components/ui-primitives';
-import { dateLabel } from '@/lib/app-shared';
+import { dateLabel, mongolianMonthLabel, shiftMonth } from '@/lib/app-shared';
 import { cn } from '@/lib/utils';
 
 type Scope = { month: string; materialType: 'food' | 'supply' };
 const amount = (n: number) => `${new Intl.NumberFormat('mn-MN', { maximumFractionDigits: 2 }).format(n)} ₮`;
+const materialTypeLabel = (materialType: 'food' | 'supply') => (materialType === 'food' ? 'Хүнсний материал' : 'Хангамжийн материал');
 
 function usePendingRows({ month, materialType }: Scope) {
   const query = useListPendingInventoryPurchases({ query: { queryKey: getListPendingInventoryPurchasesQueryKey() } });
-  const rows = query.data?.filter((row) => row.date.startsWith(month) && row.materialType === materialType) ?? [];
-  return { query, rows };
+  const materialRows = query.data?.filter((row) => row.materialType === materialType) ?? [];
+  const rows = materialRows.filter((row) => row.date.startsWith(month));
+  const otherMonthsCount = materialRows.length - rows.length;
+  return { query, rows, otherMonthsCount };
 }
 
 /** Toolbar launcher: bank-paid purchases awaiting item registration. */
@@ -25,12 +29,17 @@ export function PendingPurchasesLauncher({ onOpen, ...scope }: Scope & { onOpen:
 }
 
 /** Right-side drawer (fullscreen on phones) listing pending registrations. */
-export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegister, onRegister, monthLabel, ...scope }: Scope & {
-  open: boolean; onOpenChange: (open: boolean) => void; canRegister: boolean; monthLabel: string;
+export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegister, onRegister, month, materialType }: Scope & {
+  open: boolean; onOpenChange: (open: boolean) => void; canRegister: boolean; monthLabel?: string;
   onRegister: (row: PendingInventoryPurchase) => void;
 }) {
-  const { query, rows } = usePendingRows(scope);
+  const [activeMonth, setActiveMonth] = useState(month);
+  useEffect(() => {
+    if (open) setActiveMonth(month);
+  }, [open, month]);
+  const { query, rows, otherMonthsCount } = usePendingRows({ month: activeMonth, materialType });
   const total = rows.reduce((t, r) => t + r.amount, 0);
+  const activeMonthLabel = `${mongolianMonthLabel(activeMonth)} · ${materialTypeLabel(materialType)}`;
   return <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/30 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
@@ -38,10 +47,21 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
         <header className="flex items-start justify-between gap-4 border-b border-border px-5 pb-4 pt-[calc(env(safe-area-inset-top)+1rem)] sm:px-6">
           <div>
             <Dialog.Title className="text-lg font-bold tracking-tight">Бүртгэл хүлээгдэж буй ({rows.length})</Dialog.Title>
-            <Dialog.Description className="mt-1 text-xs text-muted-foreground">Банкаар төлөгдсөн, касс ба журнал бичигдсэн. Бараа, тоо хэмжээ, харилцагч бүртгэгдээгүй тул үлдэгдэлд ороогүй. {monthLabel}.</Dialog.Description>
+            <Dialog.Description className="mt-1 text-xs text-muted-foreground">Банкаар төлөгдсөн, касс ба журнал бичигдсэн. Бараа, тоо хэмжээ, харилцагч бүртгэгдээгүй тул үлдэгдэлд ороогүй. {activeMonthLabel}.</Dialog.Description>
           </div>
           <Dialog.Close className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label="Хаах" data-testid="button-close-pending-purchases"><X className="size-4" /></Dialog.Close>
         </header>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/25 px-5 py-2.5 sm:px-6">
+          <div className="inline-flex h-9 items-center rounded-lg border border-border bg-card">
+            <button type="button" className="grid size-9 place-items-center text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label="Өмнөх сар" onClick={() => setActiveMonth((value) => shiftMonth(value, -1))} data-testid="button-pending-purchases-prev-month"><ChevronLeft className="size-4" /></button>
+            <label className="relative flex h-full cursor-pointer items-center px-2.5 text-xs font-bold">
+              <span data-testid="value-pending-purchases-month">{mongolianMonthLabel(activeMonth)}</span>
+              <input type="month" value={activeMonth} onChange={(event) => { if (event.target.value) setActiveMonth(event.target.value); }} aria-label="Сар сонгох" className="absolute inset-0 cursor-pointer opacity-0" data-testid="input-pending-purchases-month" />
+            </label>
+            <button type="button" className="grid size-9 place-items-center text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label="Дараах сар" onClick={() => setActiveMonth((value) => shiftMonth(value, 1))} data-testid="button-pending-purchases-next-month"><ChevronRight className="size-4" /></button>
+          </div>
+          {otherMonthsCount > 0 && <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900" data-testid="value-pending-purchases-other-months">Бусад сард: {otherMonthsCount}</span>}
+        </div>
         {rows.length > 0 && <div className="flex items-center justify-between border-b border-border bg-secondary/40 px-5 py-2 text-xs sm:px-6"><span className="font-semibold text-muted-foreground">Нийт банкны дүн</span><strong className="font-mono" data-testid="value-pending-purchases-total">{amount(total)}</strong></div>}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {query.isLoading ? <div className="space-y-2 p-5"><LoadingBlock className="h-16" /><LoadingBlock className="h-16" /><LoadingBlock className="h-16" /></div>

@@ -13,7 +13,12 @@ import {
   ListPendingPurchaseSuggestionsParams, ListPendingPurchaseSuggestionsResponse,
 } from "@workspace/api-zod";
 import { adoptPendingInventoryPayment, pendingInventoryPaymentCondition, listPendingInventoryPurchases, pendingPurchaseSuggestions } from "../lib/pending-inventory-purchases.js";
-import { inventoryPurchaseBankLinks } from "../lib/inventory-purchase-bank-links.js";
+import {
+  inventoryPurchaseBankLinks,
+  inventoryPurchaseCashCondition,
+  inventoryPurchaseCashKeysCondition,
+  purchaseBankSourceKey,
+} from "../lib/inventory-purchase-bank-links.js";
 import { linkBankPurchase } from "../lib/bank-document-linking.js";
 import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import {
@@ -285,7 +290,8 @@ router.get("/inventory/purchases", async (_req, res, next) => {
       totalAmount: Number(row.purchase.totalAmount),
       ...inventoryPurchasePaymentView(row.purchase, receivableSettlements),
       paymentGroupBankTransactionId: paymentGroupByPurchase.get(row.purchase.id) ?? null,
-      bankConnection: bankLinks.get(row.purchase.id) ?? null,
+      bankConnection: (bankLinks.get(row.purchase.id) ?? [])[0] ?? null,
+      bankConnections: bankLinks.get(row.purchase.id) ?? [],
       createdAt: row.purchase.createdAt.toISOString(),
       editable: !closedDates.has(row.purchase.date) && receivableSettlements.length === 0,
       items: items
@@ -393,10 +399,7 @@ router.put("/inventory/suppliers/:id", async (req, res, next) => {
           .where(inArray(inventoryPurchasesTable.id, purchaseIds));
         await tx.update(cashTransactionsTable)
           .set({ description: name })
-          .where(and(
-            eq(cashTransactionsTable.sourceType, "inventory_purchase"),
-            inArray(cashTransactionsTable.sourceKey, purchaseIds.map((purchaseId) => `purchase:${purchaseId}`)),
-          ));
+          .where(inventoryPurchaseCashKeysCondition(purchaseIds));
       }
       return updated;
     });
@@ -963,10 +966,7 @@ router.put("/inventory/purchases/:id", async (req, res, next) => {
         const cashAccount = await cashAccountForCategory(tx, cashCategory);
         await tx.update(cashTransactionsTable)
           .set({ category: cashCategory, accountId: cashAccount?.id ?? null, description: supplier.name })
-          .where(and(
-            eq(cashTransactionsTable.sourceType, "inventory_purchase"),
-            eq(cashTransactionsTable.sourceKey, `purchase:${id}`),
-          ));
+          .where(inventoryPurchaseCashCondition(id));
       }
       return { kind: "updated" as const, purchase, savedItems, account };
     });
@@ -1100,6 +1100,16 @@ router.put("/inventory/purchases/:id/payment", async (req, res, next) => {
       return;
     }
     const input = parsed.data;
+    const rawBankIds = input.bankTransactionIds?.length
+      ? input.bankTransactionIds
+      : input.bankTransactionId !== undefined
+        ? [input.bankTransactionId]
+        : [];
+    const bankIds = [...new Set(rawBankIds)].sort((a, b) => a - b);
+    if (bankIds.length === 0 || bankIds.length !== rawBankIds.length) {
+      res.status(400).json({ error: "Төлбөр батлахын тулд давхцаагүй нэг буюу хэд хэдэн банкны гүйлгээ сонгоно уу" });
+      return;
+    }
     if (!isValidCalendarDate(input.date)) {
       res.status(400).json({ error: "Хуанлийн огноо буруу байна" });
       return;
@@ -1114,75 +1124,44 @@ router.put("/inventory/purchases/:id/payment", async (req, res, next) => {
       return;
     }
     const result = await db.transaction(async (tx) => {
-      await lockCashDate(tx, input.date);
       const [currentPurchase] = await tx.select().from(inventoryPurchasesTable)
         .where(eq(inventoryPurchasesTable.id, id))
         .for("update");
       if (!currentPurchase) return "purchase_missing" as const;
       if (currentPurchase.paymentDate !== null) return "already_paid" as const;
       if (await activePurchasePaymentGroup(tx, id)) return "grouped" as const;
-      const [closure] = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
-        .where(eq(cashClosuresTable.date, input.date));
-      if (closure) return "cash_closed" as const;
-      const [existingCash] = await tx.select().from(cashTransactionsTable).where(and(
-        eq(cashTransactionsTable.sourceType, "inventory_purchase"),
-        eq(cashTransactionsTable.sourceKey, `purchase:${id}`),
-      ));
-      const [bank] = await tx.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, input.bankTransactionId)).for("update");
-      if (!bank) return "bank_missing" as const;
-      await assertNotInternalTransfer(tx, bank.id);
-      const bankDate = bank.transactionAt.toISOString().slice(0, 10);
+      const existingCashRows = await tx.select().from(cashTransactionsTable)
+        .where(inventoryPurchaseCashCondition(id));
+      if (existingCashRows.length > 0) return "bank_conflict" as const;
+      const banks: Array<typeof bankTransactionsTable.$inferSelect> = [];
+      for (const bankId of bankIds) {
+        const [bank] = await tx.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId)).for("update");
+        if (!bank) return "bank_missing" as const;
+        await assertNotInternalTransfer(tx, bank.id);
+        banks.push(bank);
+      }
+      const bankDates = banks.map((bank) => bank.transactionAt.toISOString().slice(0, 10));
+      const allDates = [...new Set([input.date, ...bankDates])].sort();
+      for (const date of allDates) await lockCashDate(tx, date);
+      const closures = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
+        .where(inArray(cashClosuresTable.date, allDates));
+      if (closures.length > 0) return "cash_closed" as const;
+      const latestBankDate = [...bankDates].sort().at(-1)!;
+      const selectedTotal = money(banks.reduce((sum, bank) => sum + Number(bank.amount), 0));
       const settlements = await inventoryReceivableSettlements(tx, [id]);
       const remaining = money(Number(currentPurchase.totalAmount) - settlements.reduce((sum, row) => sum + Number(row.amount), 0));
-      if (remaining <= 0 || money(input.amount) !== remaining) return "bank_mismatch" as const;
-      if (bank.type !== "expense" || bank.unclearAt !== null || bankDate !== input.date || currentPurchase.date > bankDate || money(Number(bank.amount)) !== money(input.amount)) {
-        return "bank_mismatch" as const;
+      if (remaining <= 0 || money(input.amount) !== remaining || selectedTotal !== remaining) return "bank_mismatch" as const;
+      if (latestBankDate !== input.date) return "bank_mismatch" as const;
+      for (let i = 0; i < banks.length; i++) {
+        const bank = banks[i];
+        const bankDate = bankDates[i];
+        if (bank.type !== "expense" || bank.unclearAt !== null || currentPurchase.date > bankDate) {
+          return "bank_mismatch" as const;
+        }
       }
-      if (existingCash?.bankTransactionId && existingCash.bankTransactionId !== bank.id) return "bank_conflict" as const;
-      if (!existingCash && await adoptPendingInventoryPayment(tx, bank, currentPurchase)) return "paid" as const;
-      if (bank.journalEntryId !== null || existingCash?.journalEntryId) return "bank_conflict" as const;
-      if ((bank.cashTransactionId !== null || bank.transferredAt !== null) && bank.cashTransactionId !== existingCash?.id) {
-        return "bank_conflict" as const;
-      }
-      await tx.update(inventoryPurchasesTable)
-        .set({ paymentDate: input.date, paymentAmount: money(input.amount) })
-        .where(eq(inventoryPurchasesTable.id, id));
       const verifiedAt = new Date();
       const cashCategory = inventoryMaterialLabel(currentPurchase.materialType);
       const cashAccount = await cashAccountForCategory(tx, cashCategory);
-      const [cash] = await tx.insert(cashTransactionsTable).values({
-        type: "expense",
-        category: cashCategory,
-        accountId: cashAccount?.id ?? null,
-        description: currentPurchase.documentName,
-        amount: money(input.amount),
-        date: input.date,
-        sourceType: "inventory_purchase",
-        sourceKey: `purchase:${id}`,
-        bankTransactionId: bank.id,
-        bankVerifiedAt: verifiedAt,
-      }).onConflictDoUpdate({
-        target: [cashTransactionsTable.sourceType, cashTransactionsTable.sourceKey],
-        set: {
-          category: cashCategory,
-          accountId: cashAccount?.id ?? null,
-          description: currentPurchase.documentName,
-          amount: money(input.amount),
-          date: input.date,
-          bankTransactionId: bank.id, bankVerifiedAt: verifiedAt,
-        },
-      }).returning({ id: cashTransactionsTable.id });
-      if (bank.cashTransactionId !== cash!.id) {
-        const [updatedBank] = await tx.update(bankTransactionsTable)
-          .set({ cashTransactionId: cash!.id, transferredAt: verifiedAt })
-          .where(and(
-            eq(bankTransactionsTable.id, bank.id),
-            isNull(bankTransactionsTable.cashTransactionId),
-            isNull(bankTransactionsTable.transferredAt),
-          ))
-          .returning({ id: bankTransactionsTable.id });
-        if (!updatedBank) throw new InventoryBankPaymentConflictError();
-      }
       if (currentPurchase.accountId === null) {
         throw new Error("Inventory purchase account is missing");
       }
@@ -1201,21 +1180,59 @@ router.put("/inventory/purchases/:id/payment", async (req, res, next) => {
       if (!creditAccount) {
         throw new Error(`Settlement account ${creditCode} is missing or inactive`);
       }
-      const posting = await postJournalEntry(tx, {
-        date: input.date,
-        description: currentPurchase.documentName,
-        sourceType: "inventory_purchase",
-        sourceId: currentPurchase.id,
-        createdBy: null,
-        lines: [
-          { accountId: inventoryAccount.id, debit: input.amount, credit: 0 },
-          { accountId: creditAccount.id, debit: 0, credit: input.amount },
-        ],
-      });
-      if (posting.status !== "posted") {
-        throw new Error("Inventory purchase journal entry must be balanced");
+      for (let i = 0; i < banks.length; i++) {
+        const bank = banks[i];
+        const bankDate = bankDates[i];
+        const bankAmount = money(Number(bank.amount));
+        const sourceKey = purchaseBankSourceKey(id, bank.id, banks.length);
+        const adopted = await adoptPendingInventoryPayment(tx, bank, currentPurchase, {
+          sourceKey,
+          skipPurchaseUpdate: true,
+        });
+        if (adopted) continue;
+        if (bank.journalEntryId !== null || bank.cashTransactionId !== null || bank.transferredAt !== null) {
+          throw new InventoryBankPaymentConflictError();
+        }
+        const [cash] = await tx.insert(cashTransactionsTable).values({
+          type: "expense",
+          category: cashCategory,
+          accountId: cashAccount?.id ?? null,
+          description: currentPurchase.documentName,
+          amount: bankAmount,
+          date: bankDate,
+          sourceType: "inventory_purchase",
+          sourceKey,
+          bankTransactionId: bank.id,
+          bankVerifiedAt: verifiedAt,
+        }).returning({ id: cashTransactionsTable.id });
+        const [updatedBank] = await tx.update(bankTransactionsTable)
+          .set({ cashTransactionId: cash!.id, transferredAt: verifiedAt })
+          .where(and(
+            eq(bankTransactionsTable.id, bank.id),
+            isNull(bankTransactionsTable.cashTransactionId),
+            isNull(bankTransactionsTable.transferredAt),
+          ))
+          .returning({ id: bankTransactionsTable.id });
+        if (!updatedBank) throw new InventoryBankPaymentConflictError();
+        const posting = await postJournalEntry(tx, {
+          date: bankDate,
+          description: currentPurchase.documentName,
+          sourceType: "inventory_purchase",
+          sourceId: currentPurchase.id,
+          createdBy: null,
+          lines: [
+            { accountId: inventoryAccount.id, debit: bankAmount, credit: 0 },
+            { accountId: creditAccount.id, debit: 0, credit: bankAmount },
+          ],
+        });
+        if (posting.status !== "posted") {
+          throw new Error("Inventory purchase journal entry must be balanced");
+        }
+        await linkSettlementJournal(tx, cash!.id, posting.journalEntryId);
       }
-      await linkSettlementJournal(tx, cash!.id, posting.journalEntryId);
+      await tx.update(inventoryPurchasesTable)
+        .set({ paymentDate: latestBankDate, paymentAmount: selectedTotal })
+        .where(eq(inventoryPurchasesTable.id, id));
       return "paid" as const;
     });
     if (result === "purchase_missing") {
@@ -1273,46 +1290,50 @@ router.delete("/inventory/purchases/:id/payment", async (req, res, next) => {
     }
     const result = await db.transaction(async (tx) => {
       const before = await inventoryReceivableSettlements(tx, [id]);
-      const dates = new Set([existing.paymentDate, ...before.map(s => s.date)].filter((d): d is string => !!d));
+      const beforeCash = await tx.select().from(cashTransactionsTable)
+        .where(inventoryPurchaseCashCondition(id));
+      const dates = new Set([
+        existing.paymentDate,
+        ...before.map(s => s.date),
+        ...beforeCash.map(c => c.date),
+      ].filter((d): d is string => !!d));
       for (const date of [...dates].sort()) await lockCashDate(tx, date);
       const [currentPurchase] = await tx.select().from(inventoryPurchasesTable)
         .where(eq(inventoryPurchasesTable.id, id))
         .for("update");
       if (!currentPurchase) return "missing" as const;
       const currentSettlements = await inventoryReceivableSettlements(tx, [id]);
+      const cashRows = await tx.select().from(cashTransactionsTable)
+        .where(inventoryPurchaseCashCondition(id));
       if ((currentPurchase.paymentDate && !dates.has(currentPurchase.paymentDate))
-        || currentSettlements.some(s => !dates.has(s.date))) {
+        || currentSettlements.some(s => !dates.has(s.date))
+        || cashRows.some(c => !dates.has(c.date))) {
         throw new InventoryReceivableError("Төлбөрийн мэдээлэл өөрчлөгдсөн байна. Шинэчлээд дахин оролдоно уу");
       }
       if (await activePurchasePaymentGroup(tx, id)) return "grouped" as const;
-      if (currentPurchase.paymentDate) {
-        const [closure] = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
-          .where(eq(cashClosuresTable.date, currentPurchase.paymentDate));
-        if (closure) return "closed" as const;
+      if (dates.size > 0) {
+        const closures = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
+          .where(inArray(cashClosuresTable.date, [...dates]));
+        if (closures.length > 0) return "closed" as const;
       }
       await cancelInventoryReceivableSettlements(tx, id);
-      const [cash] = await tx.select().from(cashTransactionsTable).where(and(
-        eq(cashTransactionsTable.sourceType, "inventory_purchase"),
-        eq(cashTransactionsTable.sourceKey, `purchase:${id}`),
-      ));
-      if (cash?.bankTransactionId) {
-        await tx.update(bankTransactionsTable)
-          .set({ cashTransactionId: null, transferredAt: null, journalEntryId: null })
-          .where(and(
-            eq(bankTransactionsTable.id, cash.bankTransactionId),
-            eq(bankTransactionsTable.cashTransactionId, cash.id),
-          ));
-      }
-      if (cash?.journalEntryId) {
-        await voidJournalEntry(tx, { journalEntryId: cash.journalEntryId, voidedBy: null });
+      for (const cash of cashRows) {
+        if (cash.bankTransactionId) {
+          await tx.update(bankTransactionsTable)
+            .set({ cashTransactionId: null, transferredAt: null, journalEntryId: null })
+            .where(and(
+              eq(bankTransactionsTable.id, cash.bankTransactionId),
+              eq(bankTransactionsTable.cashTransactionId, cash.id),
+            ));
+        }
+        if (cash.journalEntryId) {
+          await voidJournalEntry(tx, { journalEntryId: cash.journalEntryId, voidedBy: null });
+        }
       }
       await tx.update(inventoryPurchasesTable)
         .set({ paymentDate: null, paymentAmount: null, journalEntryId: null })
         .where(eq(inventoryPurchasesTable.id, id));
-      await tx.delete(cashTransactionsTable).where(and(
-        eq(cashTransactionsTable.sourceType, "inventory_purchase"),
-        eq(cashTransactionsTable.sourceKey, `purchase:${id}`),
-      ));
+      await tx.delete(cashTransactionsTable).where(inventoryPurchaseCashCondition(id));
       return "cancelled" as const;
     });
     if (result === "missing") {
@@ -1352,25 +1373,31 @@ router.delete("/inventory/purchases/:id", async (req, res, next) => {
       if (!lockedPurchase) return { kind: "missing" as const };
       if (await activePurchasePaymentGroup(tx, id)) return { kind: "grouped" as const };
       await assertNoInventoryReceivableSettlement(tx, id);
-      const [cash] = await tx.select().from(cashTransactionsTable).where(and(
-        eq(cashTransactionsTable.sourceType, "inventory_purchase"),
-        eq(cashTransactionsTable.sourceKey, `purchase:${id}`),
-      ));
+      const cashRows = await tx.select().from(cashTransactionsTable)
+        .where(inventoryPurchaseCashCondition(id));
+      const cashDates = [...new Set(cashRows.map((c) => c.date))];
+      if (cashDates.length > 0) {
+        const closures = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
+          .where(inArray(cashClosuresTable.date, cashDates));
+        if (closures.length > 0) return { kind: "closed" as const };
+      }
       const lines = await tx.select().from(inventoryPurchaseItemsTable).where(eq(inventoryPurchaseItemsTable.purchaseId, id));
       const consumedLine = lines.find((line) => Number(line.remainingQuantity) < Number(line.quantity));
       if (consumedLine) {
         return { kind: "consumed" as const };
       }
-      if (cash?.journalEntryId) {
-        await voidJournalEntry(tx, { journalEntryId: cash.journalEntryId, voidedBy: null });
-      }
-      if (cash?.bankTransactionId) {
-        await tx.update(bankTransactionsTable)
-          .set({ cashTransactionId: null, transferredAt: null, journalEntryId: null })
-          .where(and(
-            eq(bankTransactionsTable.id, cash.bankTransactionId),
-            eq(bankTransactionsTable.cashTransactionId, cash.id),
-          ));
+      for (const cash of cashRows) {
+        if (cash.journalEntryId) {
+          await voidJournalEntry(tx, { journalEntryId: cash.journalEntryId, voidedBy: null });
+        }
+        if (cash.bankTransactionId) {
+          await tx.update(bankTransactionsTable)
+            .set({ cashTransactionId: null, transferredAt: null, journalEntryId: null })
+            .where(and(
+              eq(bankTransactionsTable.id, cash.bankTransactionId),
+              eq(bankTransactionsTable.cashTransactionId, cash.id),
+            ));
+        }
       }
       for (const line of lines) {
         if (line.inventoryItemId) {
@@ -1379,13 +1406,14 @@ router.delete("/inventory/purchases/:id", async (req, res, next) => {
             .where(eq(inventoryItemsTable.id, line.inventoryItemId));
         }
       }
-      await tx.delete(cashTransactionsTable).where(and(
-        eq(cashTransactionsTable.sourceType, "inventory_purchase"),
-        eq(cashTransactionsTable.sourceKey, `purchase:${id}`),
-      ));
+      await tx.delete(cashTransactionsTable).where(inventoryPurchaseCashCondition(id));
       await tx.delete(inventoryPurchasesTable).where(eq(inventoryPurchasesTable.id, id));
       return { kind: "deleted" as const };
     });
+    if (result.kind === "closed") {
+      res.status(409).json({ error: "Өндөрлөсөн өдрийн худалдан авалтыг устгах боломжгүй" });
+      return;
+    }
     if (result.kind === "consumed") {
       res.status(409).json({ error: "Энэ худалдан авалтын бараа аль хэдийн зарлагдсан тул устгах боломжгүй" });
       return;

@@ -2639,6 +2639,8 @@ export interface InventoryPurchase {
   paymentGroupBankTransactionId: number | null;
   /** Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status. */
   bankConnection?: PurchaseBankConnection | null;
+  /** All reciprocal bank links when one purchase is paid across multiple bank transactions. */
+  bankConnections?: PurchaseBankConnection[];
   createdAt: string;
   editable: boolean;
   items: InventoryPurchaseItem[];
@@ -2719,7 +2721,12 @@ export interface InventoryPurchasePaymentInput {
   /** @exclusiveMinimum 0 */
   amount: number;
   /** @minimum 1 */
-  bankTransactionId: number;
+  bankTransactionId?: number;
+  /**
+     * @minItems 1
+     * @items.minimum 1
+     */
+  bankTransactionIds?: number[];
 }
 
 export interface InventoryPurchaseBankSuggestion {
