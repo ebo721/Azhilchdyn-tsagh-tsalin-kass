@@ -3065,6 +3065,53 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FixedAsset"
+  /fixed-assets/pending:
+    get:
+      operationId: listPendingFixedAssets
+      tags: [fixed-assets]
+      responses:
+        "200":
+          description: Bank-funded fixed asset expenses awaiting asset registration
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PendingFixedAsset"
+  /fixed-assets/pending/{id}/suggestions:
+    get:
+      operationId: listPendingFixedAssetSuggestions
+      tags: [fixed-assets]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Unlinked fixed assets ranked by amount and date match
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PendingFixedAssetSuggestion"
+  /fixed-assets/pending/{id}/register:
+    post:
+      operationId: registerPendingFixedAsset
+      tags: [fixed-assets]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankFixedAssetLinkInput"
+      responses:
+        "200":
+          description: Completed without another cash or journal posting
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankFixedAssetLinkResult"
   /fixed-assets/bank-suggestions:
     get:
       operationId: listFixedAssetBankSuggestions
@@ -5312,6 +5359,31 @@ components:
         accountCode: { type: string }
         accountName: { type: string }
         materialType: { type: string, enum: [food, supply] }
+    PendingFixedAsset:
+      type: object
+      required: [id, date, amount, description, bankAccount, accountCode, accountName]
+      properties:
+        id: { type: integer }
+        date: { type: string }
+        amount: { type: number }
+        description: { type: string }
+        bankAccount: { type: string }
+        accountCode: { type: string }
+        accountName: { type: string }
+    PendingFixedAssetSuggestion:
+      type: object
+      required: [id, name, date, unitPrice, quantity, totalAmount, purchased, sameAmount, sameDate, linkable]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        date: { type: string }
+        unitPrice: { type: number }
+        quantity: { type: integer }
+        totalAmount: { type: number }
+        purchased: { type: boolean }
+        sameAmount: { type: boolean }
+        sameDate: { type: boolean }
+        linkable: { type: boolean }
     InventoryPurchaseItemInput:
       type: object
       required: [name, category, unit, quantity, unitPrice]

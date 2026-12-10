@@ -77,6 +77,7 @@ import { loadBankRecognitionContext, recognizeBankTransaction } from "../lib/ban
 import { inventoryPurchaseAccountCodes } from "../lib/route-shared.js";
 import { bankSuggestionScore } from "../lib/bank-suggestion-score.js";
 import { postPendingInventoryPurchase } from "../lib/pending-inventory-purchases.js";
+import { postPendingFixedAsset } from "../lib/pending-fixed-assets.js";
 import { checkBankLinkEligibility } from "../lib/bank-link-eligibility.js";
 import { accountByCode, postBankCashJournal, unlinkBankCash, restoreBankCashJournal, attachBankCash, BankCashLinkConflictError } from "../lib/bank-cash-lifecycle.js";
 import {
@@ -714,7 +715,12 @@ router.post("/bank-transactions/:id/post-journal", async (req, res, next) => {
           }
           return postPendingInventoryPurchase(tx, bank, account);
         }
-        if (account?.code === "1800" || assignedAccount?.code === "1800") return "fixed-asset-document-required" as const;
+        if (account?.code === "1800" || assignedAccount?.code === "1800") {
+          if (!account || account.code !== "1800" || allocation || settlements) {
+            return "fixed-asset-document-required" as const;
+          }
+          return postPendingFixedAsset(tx, bank, account);
+        }
       }
       const allowed = bank.type === "income"
         ? account?.type === "revenue" || ((allocation !== undefined || settlements !== undefined) && ["1200", "2000"].includes(account?.code ?? ""))

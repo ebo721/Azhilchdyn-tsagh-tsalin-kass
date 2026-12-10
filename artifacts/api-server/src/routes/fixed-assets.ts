@@ -10,6 +10,12 @@ import {
   ListFixedAssetsResponse,
   ListFixedAssetBankSuggestionsQueryParams,
   ListFixedAssetBankSuggestionsResponse,
+  ListPendingFixedAssetsResponse,
+  ListPendingFixedAssetSuggestionsParams,
+  ListPendingFixedAssetSuggestionsResponse,
+  RegisterPendingFixedAssetParams,
+  RegisterPendingFixedAssetBody,
+  RegisterPendingFixedAssetResponse,
 } from "@workspace/api-zod";
 import { and, desc, eq, gte, isNull, lte } from "drizzle-orm";
 import {
@@ -26,6 +32,7 @@ import { postJournalEntry, voidJournalEntry } from "../lib/journal-posting.js";
 import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import { isCashDateClosed, isValidCalendarDate, money, type Tx } from "../lib/route-shared.js";
 import { fixedAssetDetails, fixedAssetView } from "../lib/fixed-asset-details.js";
+import { listPendingFixedAssets, pendingFixedAssetSuggestions, registerPendingFixedAsset } from "../lib/pending-fixed-assets.js";
 
 const router: IRouter = Router();
 
@@ -91,6 +98,67 @@ router.get("/fixed-assets", async (_req, res, next) => {
       bankTransactionId: bankTransactionBySourceKey.get(`fixed-asset:${asset.id}`) ?? null,
       createdAt: asset.createdAt.toISOString(),
     }))));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/fixed-assets/pending", async (_req, res, next) => {
+  try {
+    res.json(ListPendingFixedAssetsResponse.parse(await listPendingFixedAssets()));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/fixed-assets/pending/:id/suggestions", async (req, res, next) => {
+  try {
+    const { id } = ListPendingFixedAssetSuggestionsParams.parse(req.params);
+    const suggestions = await pendingFixedAssetSuggestions(id);
+    if (!suggestions) {
+      res.status(404).json({ error: "Бүртгэл хүлээгдэж буй эд хөрөнгө олдсонгүй" });
+      return;
+    }
+    res.json(ListPendingFixedAssetSuggestionsResponse.parse(suggestions));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/fixed-assets/pending/:id/register", async (req, res, next) => {
+  try {
+    const { id } = RegisterPendingFixedAssetParams.parse(req.params);
+    const body = RegisterPendingFixedAssetBody.parse(req.body);
+    if (!("fixedAssetId" in body) && !isValidCalendarDate(body.date)) {
+      res.status(400).json({ error: "Огноо буруу байна" });
+      return;
+    }
+    const result = await registerPendingFixedAsset(id, body);
+    if (result === "missing") {
+      res.status(404).json({ error: "Бүртгэл хүлээгдэж буй эд хөрөнгийн гүйлгээ олдсонгүй" });
+      return;
+    }
+    if (result === "missing_fixed_asset") {
+      res.status(404).json({ error: "Эд хөрөнгө олдсонгүй" });
+      return;
+    }
+    if (result === "invalid") {
+      res.status(400).json({ error: "Эд хөрөнгийн мэдээлэл буруу байна" });
+      return;
+    }
+    if (result === "mismatch") {
+      res.status(409).json({ error: "Хөрөнгийн огноо болон нийт дүн банкны гүйлгээтэй яг таарах ёстой" });
+      return;
+    }
+    if (result === "conflict") {
+      res.status(409).json({ error: "Сонгосон эд хөрөнгө өөр банкны гүйлгээнд холбогдсон эсвэл огноо, дүн зөрж байна" });
+      return;
+    }
+    if (result === "closed") {
+      res.status(409).json({ error: "Өндөрлөсөн өдрийн кассын бичилтийг өөрчлөх боломжгүй" });
+      return;
+    }
+    res.json(RegisterPendingFixedAssetResponse.parse(result));
   } catch (error) {
     next(error);
   }

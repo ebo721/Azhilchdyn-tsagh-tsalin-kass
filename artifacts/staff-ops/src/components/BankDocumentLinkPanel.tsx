@@ -92,13 +92,22 @@ export function BankDocumentLinkPanel({
   const selectedPurchasesMatch = selectedPurchaseIds.length > 0
     && selectedPurchaseTotalCents === bankAmountCents
     && selectedPurchaseMaterialTypes.size === 1;
-  const matchingFixedAssets = useMemo(
-    () => (fixedAssets.data ?? []).filter((item) =>
-      item.date === row.date
-      && item.bankTransactionId === null
-      && Math.round(item.totalAmount * 100) === Math.round(row.amount * 100)),
+  const unlinkedFixedAssets = useMemo(
+    () => (fixedAssets.data ?? [])
+      .filter((item) => item.bankTransactionId === null)
+      .map((item) => {
+        const sameDate = item.date === row.date;
+        const sameAmount = Math.round(item.totalAmount * 100) === Math.round(row.amount * 100);
+        return { ...item, sameDate, sameAmount, linkable: sameDate && sameAmount };
+      })
+      .sort((a, b) => Number(b.linkable) - Number(a.linkable)
+        || Number(b.sameAmount) - Number(a.sameAmount)
+        || Number(b.sameDate) - Number(a.sameDate)
+        || b.date.localeCompare(a.date)
+        || b.id - a.id),
     [fixedAssets.data, row.date, row.amount],
   );
+  const selectedFixedAsset = unlinkedFixedAssets.find((item) => String(item.id) === existingId && item.linkable);
   const purchaseTotal = useMemo(
     () => items.reduce((total, item) => total + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0),
     [items],
@@ -187,15 +196,64 @@ export function BankDocumentLinkPanel({
               <Button type="button" size="sm" variant={type === 'fixed-asset' ? 'default' : 'outline'} disabled={!!initialPurchaseMaterialType} onClick={() => { setType('fixed-asset'); setExistingId(''); setSelectedPurchaseIds([]); }}>Эд хөрөнгө</Button>
             </div>
           )}
-          {(type === 'expense' ? unpaidExpenses.length > 0 : type === 'fixed-asset' && matchingFixedAssets.length > 0) && (
+          {type === 'expense' && unpaidExpenses.length > 0 && (
             <div className="mb-4 flex gap-2">
               <select value={existingId} onChange={(event) => setExistingId(event.target.value)} className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm" data-testid={`select-existing-document-${row.id}`}>
                 <option value="">Таарсан төлөгдөөгүй баримт сонгох...</option>
-                {type === 'expense'
-                  ? unpaidExpenses.map((item) => <option key={item.id} value={item.id}>{item.description} · {money(item.amount)}</option>)
-                  : matchingFixedAssets.map((item) => <option key={item.id} value={item.id}>{item.name} · {money(item.totalAmount)} · {item.purchased ? 'Худалдан авсан' : 'Бүртгэсэн'}</option>)}
+                {unpaidExpenses.map((item) => <option key={item.id} value={item.id}>{item.description} · {money(item.amount)}</option>)}
               </select>
               <Button type="button" size="sm" disabled={!existingId || linking} onClick={submitExisting}>Холбох</Button>
+            </div>
+          )}
+          {type === 'fixed-asset' && (
+            <div className="mb-4 space-y-3 rounded-lg border border-border/70 bg-background p-3" data-testid={`unlinked-fixed-assets-list-${row.id}`}>
+              <div>
+                <p className="text-xs font-semibold">Төлбөр холбогдоогүй эд хөрөнгүүд ({unlinkedFixedAssets.length})</p>
+                <p className="text-xs text-muted-foreground">Огноо болон нийт дүн банкны гүйлгээтэй яг таарсан хөрөнгийг сонгож холбоно.</p>
+              </div>
+              {unlinkedFixedAssets.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Төлбөр холбогдоогүй эд хөрөнгө алга. Доорх маягтаар шинээр үүсгэж холбож болно.</p>
+              ) : (
+                <div className="max-h-52 space-y-1.5 overflow-y-auto">
+                  {unlinkedFixedAssets.map((item) => (
+                    <label
+                      key={item.id}
+                      className={`flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${item.linkable ? 'cursor-pointer border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50' : 'border-border/60 opacity-65'}`}
+                      data-testid={`unlinked-fixed-asset-item-${row.id}-${item.id}`}
+                    >
+                      <input
+                        type="radio"
+                        name={`existing-fixed-asset-${row.id}`}
+                        checked={existingId === String(item.id)}
+                        disabled={!item.linkable || linking}
+                        onChange={() => setExistingId(String(item.id))}
+                        className="mt-0.5"
+                        data-testid={`radio-link-fixed-asset-${row.id}-${item.id}`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <strong className="truncate">{item.name}</strong>
+                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">{item.purchased ? 'Худалдан авсан' : 'Бүртгэсэн'}</span>
+                          {item.linkable ? (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">Таарсан</span>
+                          ) : (
+                            <span className="text-[10px] text-muted-foreground">
+                              {!item.sameDate && !item.sameAmount ? 'Огноо, дүн өөр' : !item.sameDate ? 'Огноо өөр' : 'Дүн зөрүүтэй'}
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-muted-foreground">{item.date} · {item.quantity} ш</span>
+                      </span>
+                      <span className="shrink-0 font-mono font-semibold">{money(item.totalAmount)}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <div className="flex justify-end border-t border-border/70 pt-2">
+                <Button type="button" size="sm" disabled={!selectedFixedAsset || linking} onClick={submitExisting} data-testid={`button-link-selected-fixed-asset-${row.id}`}>
+                  {linking ? 'Холбож байна...' : 'Сонгосон хөрөнгө холбох'}
+                </Button>
+              </div>
             </div>
           )}
           {type === 'purchase' && (

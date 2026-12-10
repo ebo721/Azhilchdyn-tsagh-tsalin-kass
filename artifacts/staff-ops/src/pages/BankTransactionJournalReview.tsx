@@ -328,6 +328,14 @@ export function BankTransactionJournalReview() {
                         <InternalTransferOpenButton row={row} onOpen={() => setTransferRow(row)} disabled={isPending} />
                         <BankArApOpenButton row={row} onOpen={() => { setDebtMode('create'); setDebtRow(row); }} disabled={isPending} />
                         {!isIncome && purchaseMaterialType(selectedAccounts[row.id] || row.suggestedAccountId) && <BankPendingPurchaseButton id={row.id} accountId={(selectedAccounts[row.id] || row.suggestedAccountId)!} disabled={isPending} />}
+                        {!isIncome && isFixedAssetAccount(selectedAccounts[row.id] || row.suggestedAccountId) && (
+                          <BankPendingPurchaseButton
+                            id={row.id}
+                            accountId={(selectedAccounts[row.id] || row.suggestedAccountId)!}
+                            disabled={isPending}
+                            label="Эд хөрөнгийг дараа бүртгэх · Касс, журналд бичих"
+                          />
+                        )}
                         <BankArApOpenButton mode="settle" row={row} onOpen={() => { setDebtMode('settle'); setDebtRow(row); }} disabled={isPending} />
                         {isIncome === false && (
                           !isFixedAssetAccount(selectedAccounts[row.id] || row.suggestedAccountId) && (
