@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { usePostBankTransactionJournal } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 
-export function BankPendingPurchaseButton({ id, accountId, disabled, onSaved }: {
-  id: number; accountId: number; disabled?: boolean; onSaved?: () => void;
+export function BankPendingPurchaseButton({ id, accountId, disabled, onSaved, label }: {
+  id: number; accountId: number; disabled?: boolean; onSaved?: () => void; label?: string;
 }) {
   const post = usePostBankTransactionJournal();
   const qc = useQueryClient();
@@ -13,10 +13,10 @@ export function BankPendingPurchaseButton({ id, accountId, disabled, onSaved }: 
       onClick={() => post.mutate({ id, data: { accountId } }, {
         onSuccess: () => {
           void qc.invalidateQueries({ predicate: q => typeof q.queryKey[0] === 'string'
-            && ['/api/bank-transactions', '/api/inventory', '/api/cash', '/api/journal', '/api/dashboard'].some(prefix => String(q.queryKey[0]).startsWith(prefix)) });
+            && ['/api/bank-transactions', '/api/inventory', '/api/fixed-assets', '/api/cash', '/api/journal', '/api/dashboard'].some(prefix => String(q.queryKey[0]).startsWith(prefix)) });
           onSaved?.();
         },
-      })}>{post.isPending ? 'Бичиж байна...' : 'Барааны задаргааг дараа бүртгэх · Касс, журналд бичих'}</Button>
+      })}>{post.isPending ? 'Бичиж байна...' : (label ?? 'Барааны задаргааг дараа бүртгэх · Касс, журналд бичих')}</Button>
     {post.isError && <p role="alert" className="text-xs text-destructive">{(post.error as { data?: { error?: string } }).data?.error ?? 'Бүртгэж чадсангүй. Дахин оролдоно уу.'}</p>}
   </div>;
 }

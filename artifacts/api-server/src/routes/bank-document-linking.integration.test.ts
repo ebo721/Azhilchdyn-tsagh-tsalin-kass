@@ -616,7 +616,7 @@ describe("bank document linking", () => {
     const headers = { cookie, "content-type": "application/json" };
     const responses = await Promise.all([
       fetch(`${baseUrl}/api/bank-transactions/${bankRows[0]}/post-journal`, {
-        method: "POST", headers, body: JSON.stringify({ accountId: fixedAssetAccount.id }),
+        method: "POST", headers, body: JSON.stringify({ accountId }),
       }),
       fetch(`${baseUrl}/api/bank-transactions/${bankRows[1]}/transfer-to-cash`, {
         method: "POST", headers, body: JSON.stringify({ incomeMonth: null }),
@@ -1450,5 +1450,80 @@ describe("bank document linking", () => {
     assert.equal((await db.select().from(operatingExpensesTable).where(eq(operatingExpensesTable.description, "Should roll back"))).length, 0);
     assert.equal((await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, bankId))).length, 0);
     assert.equal((await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.description, "Should roll back"))).length, 0);
+  });
+
+  it("posts GL 1800 bank expenses as pending fixed assets and adopts cash/journal on registration", async () => {
+    const [fixedAssetAccount] = await db.select({ id: chartOfAccountsTable.id })
+      .from(chartOfAccountsTable).where(eq(chartOfAccountsTable.code, "1800"));
+    assert.ok(fixedAssetAccount);
+    const headers = { cookie, "content-type": "application/json" };
+    const date = "2099-08-28";
+    const bankForExisting = await bank(date, 180_000, "pending-fixed-asset-existing");
+    const bankForNew = await bank(date, 240_000, "pending-fixed-asset-new");
+
+    const [existingAsset] = await db.insert(fixedAssetsTable).values({
+      name: "Unlinked Pending Laptop",
+      unitPrice: 180_000,
+      quantity: 1,
+      date,
+      purchased: false,
+    }).returning();
+    fixedAssetIds.push(existingAsset.id);
+
+    const [postA, postB] = await Promise.all([
+      fetch(`${baseUrl}/api/bank-transactions/${bankForExisting}/post-journal`, {
+        method: "POST", headers, body: JSON.stringify({ accountId: fixedAssetAccount.id }),
+      }),
+      fetch(`${baseUrl}/api/bank-transactions/${bankForNew}/post-journal`, {
+        method: "POST", headers, body: JSON.stringify({ accountId: fixedAssetAccount.id }),
+      }),
+    ]);
+    assert.equal(postA.status, 200);
+    assert.equal(postB.status, 200);
+    const postedA = await postA.json() as { id: number; journalEntryId: number };
+    const postedB = await postB.json() as { id: number; journalEntryId: number };
+    journalIds.push(postedA.journalEntryId, postedB.journalEntryId);
+
+    const pendingRes = await fetch(`${baseUrl}/api/fixed-assets/pending`, { headers });
+    assert.equal(pendingRes.status, 200);
+    const pendingList = await pendingRes.json() as Array<{ id: number; amount: number }>;
+    assert.ok(pendingList.some((row) => row.id === bankForExisting && row.amount === 180_000));
+    assert.ok(pendingList.some((row) => row.id === bankForNew && row.amount === 240_000));
+
+    const sugRes = await fetch(`${baseUrl}/api/fixed-assets/pending/${bankForExisting}/suggestions`, { headers });
+    assert.equal(sugRes.status, 200);
+    const suggestions = await sugRes.json() as Array<{ id: number; linkable: boolean }>;
+    assert.ok(suggestions.some((row) => row.id === existingAsset.id && row.linkable));
+
+    const regExistingRes = await fetch(`${baseUrl}/api/fixed-assets/pending/${bankForExisting}/register`, {
+      method: "POST", headers, body: JSON.stringify({ fixedAssetId: existingAsset.id }),
+    });
+    assert.equal(regExistingRes.status, 200);
+    const regExisting = await regExistingRes.json() as { cashTransactionId: number; journalEntryId: number; fixedAssetId: number };
+    cashIds.push(regExisting.cashTransactionId);
+    assert.equal(regExisting.fixedAssetId, existingAsset.id);
+    assert.equal(regExisting.journalEntryId, postedA.journalEntryId);
+
+    const regNewRes = await fetch(`${baseUrl}/api/fixed-assets/pending/${bankForNew}/register`, {
+      method: "POST", headers, body: JSON.stringify({
+        name: "Pending Registered Printer",
+        unitPrice: 240_000,
+        quantity: 1,
+        date,
+        details: { category: "Тоног төхөөрөмж", location: "Оффис", commissionedAt: date, depreciationEnabled: false },
+      }),
+    });
+    assert.equal(regNewRes.status, 200);
+    const regNew = await regNewRes.json() as { cashTransactionId: number; journalEntryId: number; fixedAssetId: number };
+    cashIds.push(regNew.cashTransactionId);
+    fixedAssetIds.push(regNew.fixedAssetId);
+    assert.equal(regNew.journalEntryId, postedB.journalEntryId);
+
+    const pendingAfter = await (await fetch(`${baseUrl}/api/fixed-assets/pending`, { headers })).json() as Array<{ id: number }>;
+    assert.ok(!pendingAfter.some((row) => row.id === bankForExisting || row.id === bankForNew));
+
+    const [journalA] = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, postedA.journalEntryId));
+    assert.equal(journalA.sourceType, "fixed_asset");
+    assert.equal(journalA.sourceId, existingAsset.id);
   });
 });

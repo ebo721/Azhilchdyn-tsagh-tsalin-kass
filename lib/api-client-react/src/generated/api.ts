@@ -206,6 +206,8 @@ import type {
   PayrollSchedule,
   PayrollScheduleInput,
   PayrollSummary,
+  PendingFixedAsset,
+  PendingFixedAssetSuggestion,
   PendingInventoryPurchase,
   PendingPurchaseRegistration,
   PendingPurchaseSuggestion,
@@ -13508,6 +13510,214 @@ export const useCreateFixedAsset = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateFixedAssetMutationOptions(options));
+    }
+
+export const getListPendingFixedAssetsUrl = () => {
+
+
+
+
+  return `/api/fixed-assets/pending`
+}
+
+export const listPendingFixedAssets = async ( options?: Parameters<typeof customFetch>[1]): Promise<PendingFixedAsset[]> => {
+
+  return customFetch<PendingFixedAsset[]>(getListPendingFixedAssetsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPendingFixedAssetsQueryKey = () => {
+    return [
+    `/api/fixed-assets/pending`
+    ] as const;
+    }
+
+
+export const getListPendingFixedAssetsQueryOptions = <TData = Awaited<ReturnType<typeof listPendingFixedAssets>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPendingFixedAssets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPendingFixedAssetsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPendingFixedAssets>>> = ({ signal }) => listPendingFixedAssets({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPendingFixedAssets>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPendingFixedAssetsQueryResult = NonNullable<Awaited<ReturnType<typeof listPendingFixedAssets>>>
+export type ListPendingFixedAssetsQueryError = ErrorType<unknown>
+
+
+
+export function useListPendingFixedAssets<TData = Awaited<ReturnType<typeof listPendingFixedAssets>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPendingFixedAssets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPendingFixedAssetsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPendingFixedAssetSuggestionsUrl = (id: number,) => {
+
+
+
+
+  return `/api/fixed-assets/pending/${id}/suggestions`
+}
+
+export const listPendingFixedAssetSuggestions = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<PendingFixedAssetSuggestion[]> => {
+
+  return customFetch<PendingFixedAssetSuggestion[]>(getListPendingFixedAssetSuggestionsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPendingFixedAssetSuggestionsQueryKey = (id: number,) => {
+    return [
+    `/api/fixed-assets/pending/${id}/suggestions`
+    ] as const;
+    }
+
+
+export const getListPendingFixedAssetSuggestionsQueryOptions = <TData = Awaited<ReturnType<typeof listPendingFixedAssetSuggestions>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPendingFixedAssetSuggestions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPendingFixedAssetSuggestionsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPendingFixedAssetSuggestions>>> = ({ signal }) => listPendingFixedAssetSuggestions(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPendingFixedAssetSuggestions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPendingFixedAssetSuggestionsQueryResult = NonNullable<Awaited<ReturnType<typeof listPendingFixedAssetSuggestions>>>
+export type ListPendingFixedAssetSuggestionsQueryError = ErrorType<unknown>
+
+
+
+export function useListPendingFixedAssetSuggestions<TData = Awaited<ReturnType<typeof listPendingFixedAssetSuggestions>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPendingFixedAssetSuggestions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPendingFixedAssetSuggestionsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRegisterPendingFixedAssetUrl = (id: number,) => {
+
+
+
+
+  return `/api/fixed-assets/pending/${id}/register`
+}
+
+export const registerPendingFixedAsset = async (id: number,
+    bankFixedAssetLinkInput: NonReadonly<BankFixedAssetLinkInput>, options?: Parameters<typeof customFetch>[1]): Promise<BankFixedAssetLinkResult> => {
+
+  return customFetch<BankFixedAssetLinkResult>(getRegisterPendingFixedAssetUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(bankFixedAssetLinkInput)
+  }
+);}
+
+
+
+
+
+export const getRegisterPendingFixedAssetMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerPendingFixedAsset>>, TError,{id: number;data: BodyType<NonReadonly<BankFixedAssetLinkInput>>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerPendingFixedAsset>>, TError,{id: number;data: BodyType<NonReadonly<BankFixedAssetLinkInput>>}, TContext> => {
+
+const mutationKey = ['registerPendingFixedAsset'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerPendingFixedAsset>>, {id: number;data: BodyType<NonReadonly<BankFixedAssetLinkInput>>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  registerPendingFixedAsset(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterPendingFixedAssetMutationResult = NonNullable<Awaited<ReturnType<typeof registerPendingFixedAsset>>>
+    export type RegisterPendingFixedAssetMutationBody = BodyType<NonReadonly<BankFixedAssetLinkInput>>
+    export type RegisterPendingFixedAssetMutationError = ErrorType<unknown>
+
+    export const useRegisterPendingFixedAsset = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerPendingFixedAsset>>, TError,{id: number;data: BodyType<NonReadonly<BankFixedAssetLinkInput>>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof registerPendingFixedAsset>>,
+        TError,
+        {id: number;data: BodyType<NonReadonly<BankFixedAssetLinkInput>>},
+        TContext
+      > => {
+      return useMutation(getRegisterPendingFixedAssetMutationOptions(options));
     }
 
 export const getListFixedAssetBankSuggestionsUrl = (params: ListFixedAssetBankSuggestionsParams,) => {

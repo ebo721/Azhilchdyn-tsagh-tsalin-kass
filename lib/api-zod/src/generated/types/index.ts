@@ -321,6 +321,8 @@ export * from './payrollPayables';
 export * from './payrollSchedule';
 export * from './payrollScheduleInput';
 export * from './payrollSummary';
+export * from './pendingFixedAsset';
+export * from './pendingFixedAssetSuggestion';
 export * from './pendingInventoryPurchase';
 export * from './pendingInventoryPurchaseMaterialType';
 export * from './pendingPurchaseRegistration';

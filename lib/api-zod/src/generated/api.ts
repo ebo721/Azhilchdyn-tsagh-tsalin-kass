@@ -6338,6 +6338,133 @@ export const CreateFixedAssetResponse = zod.object({
 })
 
 
+export const ListPendingFixedAssetsResponseItem = zod.object({
+  "id": zod.number().int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "bankAccount": zod.string(),
+  "accountCode": zod.string(),
+  "accountName": zod.string()
+})
+export const ListPendingFixedAssetsResponse = zod.array(ListPendingFixedAssetsResponseItem)
+
+
+
+
+
+export const ListPendingFixedAssetSuggestionsParams = zod.object({
+  "id": zod.coerce.number().int().min(1)
+})
+
+export const ListPendingFixedAssetSuggestionsResponseItem = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "date": zod.string(),
+  "unitPrice": zod.number(),
+  "quantity": zod.number().int(),
+  "totalAmount": zod.number(),
+  "purchased": zod.boolean(),
+  "sameAmount": zod.boolean(),
+  "sameDate": zod.boolean(),
+  "linkable": zod.boolean()
+})
+export const ListPendingFixedAssetSuggestionsResponse = zod.array(ListPendingFixedAssetSuggestionsResponseItem)
+
+
+
+
+
+export const RegisterPendingFixedAssetParams = zod.object({
+  "id": zod.coerce.number().int().min(1)
+})
+
+
+
+export const registerPendingFixedAssetBodyOneAssetUpdateUnitPriceExclusiveMin = 0;
+
+
+export const registerPendingFixedAssetBodyOneAssetUpdateDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const registerPendingFixedAssetBodyOneAssetUpdateDetailsCategoryMax = 100;
+
+export const registerPendingFixedAssetBodyOneAssetUpdateDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const registerPendingFixedAssetBodyOneAssetUpdateDetailsLocationMax = 200;
+
+
+export const registerPendingFixedAssetBodyOneAssetUpdateDetailsUsefulLifeMonthsMax = 1200;
+
+export const registerPendingFixedAssetBodyOneAssetUpdateDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
+export const registerPendingFixedAssetBodyOneAssetUpdateDetailsSalvageValueMin = 0;
+
+
+export const registerPendingFixedAssetBodyTwoUnitPriceExclusiveMin = 0;
+
+
+export const registerPendingFixedAssetBodyTwoDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const registerPendingFixedAssetBodyTwoDetailsCategoryMax = 100;
+
+export const registerPendingFixedAssetBodyTwoDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const registerPendingFixedAssetBodyTwoDetailsLocationMax = 200;
+
+
+export const registerPendingFixedAssetBodyTwoDetailsUsefulLifeMonthsMax = 1200;
+
+export const registerPendingFixedAssetBodyTwoDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
+export const registerPendingFixedAssetBodyTwoDetailsSalvageValueMin = 0;
+
+
+
+export const RegisterPendingFixedAssetBody = zod.union([zod.object({
+  "fixedAssetId": zod.number().int().min(1),
+  "assetUpdate": zod.object({
+  "name": zod.string().min(1),
+  "unitPrice": zod.number().gt(registerPendingFixedAssetBodyOneAssetUpdateUnitPriceExclusiveMin),
+  "quantity": zod.number().int().min(1),
+  "date": zod.string().regex(registerPendingFixedAssetBodyOneAssetUpdateDateRegExp),
+  "details": zod.object({
+  "category": zod.string().max(registerPendingFixedAssetBodyOneAssetUpdateDetailsCategoryMax).optional(),
+  "commissionedAt": zod.string().regex(registerPendingFixedAssetBodyOneAssetUpdateDetailsCommissionedAtRegExp).nullish(),
+  "location": zod.string().max(registerPendingFixedAssetBodyOneAssetUpdateDetailsLocationMax).optional(),
+  "responsibleEmployeeId": zod.number().int().min(1).nullish(),
+  "responsibleName": zod.string().nullish(),
+  "depreciationEnabled": zod.boolean().optional(),
+  "usefulLifeMonths": zod.number().int().min(1).max(registerPendingFixedAssetBodyOneAssetUpdateDetailsUsefulLifeMonthsMax).nullish(),
+  "depreciationStartMonth": zod.string().regex(registerPendingFixedAssetBodyOneAssetUpdateDetailsDepreciationStartMonthRegExp).nullish(),
+  "salvageValue": zod.number().min(registerPendingFixedAssetBodyOneAssetUpdateDetailsSalvageValueMin).optional()
+}).optional()
+}).optional()
+}),zod.object({
+  "name": zod.string().min(1),
+  "unitPrice": zod.number().gt(registerPendingFixedAssetBodyTwoUnitPriceExclusiveMin),
+  "quantity": zod.number().int().min(1),
+  "date": zod.string().regex(registerPendingFixedAssetBodyTwoDateRegExp),
+  "details": zod.object({
+  "category": zod.string().max(registerPendingFixedAssetBodyTwoDetailsCategoryMax).optional(),
+  "commissionedAt": zod.string().regex(registerPendingFixedAssetBodyTwoDetailsCommissionedAtRegExp).nullish(),
+  "location": zod.string().max(registerPendingFixedAssetBodyTwoDetailsLocationMax).optional(),
+  "responsibleEmployeeId": zod.number().int().min(1).nullish(),
+  "responsibleName": zod.string().nullish(),
+  "depreciationEnabled": zod.boolean().optional(),
+  "usefulLifeMonths": zod.number().int().min(1).max(registerPendingFixedAssetBodyTwoDetailsUsefulLifeMonthsMax).nullish(),
+  "depreciationStartMonth": zod.string().regex(registerPendingFixedAssetBodyTwoDetailsDepreciationStartMonthRegExp).nullish(),
+  "salvageValue": zod.number().min(registerPendingFixedAssetBodyTwoDetailsSalvageValueMin).optional()
+}).optional()
+})])
+
+
+
+
+
+
+
+export const RegisterPendingFixedAssetResponse = zod.object({
+  "bankTransactionId": zod.number().int().min(1),
+  "fixedAssetId": zod.number().int().min(1),
+  "cashTransactionId": zod.number().int().min(1),
+  "journalEntryId": zod.number().int().min(1)
+})
+
+
 /**
  * @summary Suggest unclaimed bank expenses for a fixed asset form
  */

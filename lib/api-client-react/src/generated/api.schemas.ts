@@ -2693,6 +2693,29 @@ export interface PendingInventoryPurchase {
   materialType: PendingInventoryPurchaseMaterialType;
 }
 
+export interface PendingFixedAsset {
+  id: number;
+  date: string;
+  amount: number;
+  description: string;
+  bankAccount: string;
+  accountCode: string;
+  accountName: string;
+}
+
+export interface PendingFixedAssetSuggestion {
+  id: number;
+  name: string;
+  date: string;
+  unitPrice: number;
+  quantity: number;
+  totalAmount: number;
+  purchased: boolean;
+  sameAmount: boolean;
+  sameDate: boolean;
+  linkable: boolean;
+}
+
 export interface InventoryReceivablePaymentInput {
   /** @pattern ^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$ */
   date: string;
