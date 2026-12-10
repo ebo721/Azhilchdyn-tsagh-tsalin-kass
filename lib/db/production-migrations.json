@@ -140,7 +140,11 @@
     {
       "filename": "20261209_user_editable_menus.sql",
       "releaseMode": "expand"
+    },
+    {
+      "filename": "20261210_inventory_purchase_discount.sql",
+      "releaseMode": "expand"
     }
   ],
-  "schemaFingerprint": "30125eae62e7bbcabccae30066899e56e8f42b6ac2fc5a92c96344e3f5dbab0d"
+  "schemaFingerprint": "9e2e75c7f8441c8dd5a8ee25dcd4221a7abc4aaee0902c19434aaeb872e24758"
 }

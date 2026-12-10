@@ -490,4 +490,66 @@ describe("inventory purchase payment", () => {
       await db.delete(inventoryPurchasesTable).where(eq(inventoryPurchasesTable.id, purchase.id));
     }
   });
+
+  it("subtracts discountAmount from purchase total on create and update, and rejects invalid discounts", async () => {
+    let createdId: number | null = null;
+    try {
+      const invalidRes = await fetch(`${baseUrl}/api/inventory/purchases`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          materialType: "food",
+          supplierName: "Discount Test Supplier",
+          hasReceipt: true,
+          date: "2099-05-10",
+          discountAmount: 50_000,
+          items: [{ name: `Discount Item ${Date.now()}`, category: "Хүнс", unit: "ширхэг", quantity: 2, unitPrice: 25_000 }],
+        }),
+      });
+      assert.equal(invalidRes.status, 400);
+
+      const itemName = `Discount Item ${Date.now()}`;
+      const createRes = await fetch(`${baseUrl}/api/inventory/purchases`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          materialType: "food",
+          supplierName: "Discount Test Supplier",
+          hasReceipt: true,
+          date: "2099-05-10",
+          discountAmount: 7_500,
+          items: [{ name: itemName, category: "Хүнс", unit: "ширхэг", quantity: 2, unitPrice: 25_000 }],
+        }),
+      });
+      assert.equal(createRes.status, 201);
+      const created = await createRes.json() as { id: number; discountAmount: number; totalAmount: number };
+      createdId = created.id;
+      assert.equal(created.discountAmount, 7_500);
+      assert.equal(created.totalAmount, 42_500);
+
+      const updateRes = await fetch(`${baseUrl}/api/inventory/purchases/${created.id}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          materialType: "food",
+          supplierName: "Discount Test Supplier",
+          hasReceipt: true,
+          date: "2099-05-10",
+          discountAmount: 10_000,
+          items: [{ name: itemName, category: "Хүнс", unit: "ширхэг", quantity: 2, unitPrice: 25_000 }],
+        }),
+      });
+      assert.equal(updateRes.status, 200);
+      const updated = await updateRes.json() as { discountAmount: number; totalAmount: number };
+      assert.equal(updated.discountAmount, 10_000);
+      assert.equal(updated.totalAmount, 40_000);
+    } finally {
+      if (createdId !== null) {
+        await fetch(`${baseUrl}/api/inventory/purchases/${createdId}`, {
+          method: "DELETE",
+          headers: { cookie: adminCookie },
+        });
+      }
+    }
+  });
 });
