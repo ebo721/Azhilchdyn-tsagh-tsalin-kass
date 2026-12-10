@@ -4843,6 +4843,14 @@ export const ListInventoryPurchasesResponseItem = zod.object({
   "account": zod.string(),
   "kind": zod.enum(['single', 'group'])
 }),zod.null()]).optional().describe('Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status.'),
+  "bankConnections": zod.array(zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "account": zod.string(),
+  "kind": zod.enum(['single', 'group'])
+})).optional().describe('All reciprocal bank links when one purchase is paid across multiple bank transactions.'),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
   "items": zod.array(zod.object({
@@ -4933,6 +4941,14 @@ export const CreateInventoryPurchaseResponse = zod.object({
   "account": zod.string(),
   "kind": zod.enum(['single', 'group'])
 }),zod.null()]).optional().describe('Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status.'),
+  "bankConnections": zod.array(zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "account": zod.string(),
+  "kind": zod.enum(['single', 'group'])
+})).optional().describe('All reciprocal bank links when one purchase is paid across multiple bank transactions.'),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
   "items": zod.array(zod.object({
@@ -5026,6 +5042,14 @@ export const UpdateInventoryPurchaseResponse = zod.object({
   "account": zod.string(),
   "kind": zod.enum(['single', 'group'])
 }),zod.null()]).optional().describe('Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status.'),
+  "bankConnections": zod.array(zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "account": zod.string(),
+  "kind": zod.enum(['single', 'group'])
+})).optional().describe('All reciprocal bank links when one purchase is paid across multiple bank transactions.'),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
   "items": zod.array(zod.object({
@@ -5064,10 +5088,13 @@ export const confirmInventoryPurchasePaymentBodyAmountExclusiveMin = 0;
 
 
 
+
+
 export const ConfirmInventoryPurchasePaymentBody = zod.object({
   "date": zod.string().regex(confirmInventoryPurchasePaymentBodyDateRegExp),
   "amount": zod.number().gt(confirmInventoryPurchasePaymentBodyAmountExclusiveMin),
-  "bankTransactionId": zod.number().int().min(1)
+  "bankTransactionId": zod.number().int().min(1).optional(),
+  "bankTransactionIds": zod.array(zod.number().int().min(1)).min(1).optional()
 })
 
 export const confirmInventoryPurchasePaymentResponseRemainingAmountMin = 0;
@@ -5111,6 +5138,14 @@ export const ConfirmInventoryPurchasePaymentResponse = zod.object({
   "account": zod.string(),
   "kind": zod.enum(['single', 'group'])
 }),zod.null()]).optional().describe('Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status.'),
+  "bankConnections": zod.array(zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "account": zod.string(),
+  "kind": zod.enum(['single', 'group'])
+})).optional().describe('All reciprocal bank links when one purchase is paid across multiple bank transactions.'),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
   "items": zod.array(zod.object({
@@ -5174,6 +5209,14 @@ export const CancelInventoryPurchasePaymentResponse = zod.object({
   "account": zod.string(),
   "kind": zod.enum(['single', 'group'])
 }),zod.null()]).optional().describe('Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status.'),
+  "bankConnections": zod.array(zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "account": zod.string(),
+  "kind": zod.enum(['single', 'group'])
+})).optional().describe('All reciprocal bank links when one purchase is paid across multiple bank transactions.'),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
   "items": zod.array(zod.object({
@@ -5275,6 +5318,14 @@ export const SettleInventoryPurchaseReceivableResponse = zod.object({
   "account": zod.string(),
   "kind": zod.enum(['single', 'group'])
 }),zod.null()]).optional().describe('Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status.'),
+  "bankConnections": zod.array(zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "account": zod.string(),
+  "kind": zod.enum(['single', 'group'])
+})).optional().describe('All reciprocal bank links when one purchase is paid across multiple bank transactions.'),
   "createdAt": zod.string(),
   "editable": zod.boolean(),
   "items": zod.array(zod.object({

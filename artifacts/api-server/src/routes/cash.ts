@@ -174,6 +174,7 @@ import { bankSuggestionScore } from "../lib/bank-suggestion-score.js";
 import { bankTransactionResponse } from "../lib/bank-transaction-response.js";
 import { payrollOverpaymentBankId } from "../lib/bank-payroll-overpayment.js";
 import { lockCashDate } from "../lib/cash-date-lock.js";
+import { parseInventoryPurchaseIdFromSourceKey } from "../lib/inventory-purchase-bank-links.js";
 import type { SalaryHistoryRow, PayrollCalculationData, Tx } from "../lib/route-shared.js";
 
 const router: IRouter = Router();
@@ -296,8 +297,8 @@ async function loadCashTransactions(id?: number) {
       .orderBy(desc(cashTransactionsTable.date), desc(cashTransactionsTable.id));
     if (!rows.length) return [];
     const purchaseIds = rows.filter(({ transaction }) => transaction.sourceType === "inventory_purchase")
-      .map(({ transaction }) => Number(transaction.sourceKey?.replace("purchase:", "")))
-      .filter((value) => Number.isSafeInteger(value) && value > 0);
+      .map(({ transaction }) => parseInventoryPurchaseIdFromSourceKey(transaction.sourceKey))
+      .filter((value): value is number => value !== null);
     const [expenseRows, inventoryPurchases] = await Promise.all([
       db.select({
         cashTransactionId: operatingExpensesTable.cashTransactionId,
@@ -308,15 +309,18 @@ async function loadCashTransactions(id?: number) {
         : Promise.resolve([]),
     ]);
     const subcategoryByCashId = new Map(expenseRows.map((expense) => [expense.cashTransactionId, expense.category]));
-    const inventoryCategoryBySourceKey = new Map(inventoryPurchases.map((purchase) => [`purchase:${purchase.id}`, inventoryMaterialLabel(purchase.materialType)]));
+    const inventoryCategoryByPurchaseId = new Map(inventoryPurchases.map((purchase) => [purchase.id, inventoryMaterialLabel(purchase.materialType)]));
     return ListCashTransactionsResponse.parse(rows.map((row) => {
       const transaction = row.transaction;
+      const purchaseId = transaction.sourceType === "inventory_purchase"
+        ? parseInventoryPurchaseIdFromSourceKey(transaction.sourceKey)
+        : null;
       const category = transaction.sourceType === "payroll_overpayment" ? "Авлага"
         : transaction.sourceType === "bank_payable" ? "Өглөг" : transaction.type === "expense"
         ? transaction.sourceType === "payroll" || transaction.sourceType === "payroll_advance"
           ? "Цалин"
           : transaction.sourceType === "inventory_purchase"
-            ? inventoryCategoryBySourceKey.get(transaction.sourceKey ?? "") ?? "Хангамжийн материал"
+            ? (purchaseId !== null ? inventoryCategoryByPurchaseId.get(purchaseId) : undefined) ?? "Хангамжийн материал"
             : transaction.sourceType === "inventory_purchase_group"
               ? transaction.category
               : transaction.sourceType === "fixed_asset_purchase"

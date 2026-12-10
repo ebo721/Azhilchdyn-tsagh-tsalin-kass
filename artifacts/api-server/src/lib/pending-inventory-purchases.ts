@@ -28,6 +28,7 @@ export const pendingInventoryPaymentCondition = sql`EXISTS (
 export async function adoptPendingInventoryPayment(
   tx: Tx, bank: typeof bankTransactionsTable.$inferSelect,
   purchase: typeof inventoryPurchasesTable.$inferSelect,
+  options?: { sourceKey?: string; skipPurchaseUpdate?: boolean },
 ) {
   if (!bank.cashTransactionId || !bank.journalEntryId || !bank.transferredAt || bank.unclearAt || bank.type !== "expense") return false;
   const [cash] = await tx.select().from(cashTransactionsTable)
@@ -43,12 +44,16 @@ export async function adoptPendingInventoryPayment(
     .where(eq(journalEntriesTable.id, bank.journalEntryId)).for("update");
   if (!journal || journal.status !== "posted" || journal.sourceType !== "bank_transaction" || journal.sourceId !== bank.id) return false;
   await tx.update(cashTransactionsTable).set({
-    sourceType: "inventory_purchase", sourceKey: `purchase:${purchase.id}`, description: purchase.documentName,
+    sourceType: "inventory_purchase",
+    sourceKey: options?.sourceKey ?? `purchase:${purchase.id}`,
+    description: purchase.documentName,
   }).where(eq(cashTransactionsTable.id, cash.id));
   await reassignJournalSource(tx, { journalEntryId: bank.journalEntryId, sourceType: "inventory_purchase", sourceId: purchase.id });
   await linkSettlementJournal(tx, cash.id, bank.journalEntryId);
-  await tx.update(inventoryPurchasesTable).set({ paymentDate: date, paymentAmount: money(Number(bank.amount)) })
-    .where(eq(inventoryPurchasesTable.id, purchase.id));
+  if (!options?.skipPurchaseUpdate) {
+    await tx.update(inventoryPurchasesTable).set({ paymentDate: date, paymentAmount: money(Number(bank.amount)) })
+      .where(eq(inventoryPurchasesTable.id, purchase.id));
+  }
   return true;
 }
 
@@ -62,7 +67,8 @@ export async function pendingPurchaseSuggestions(id: number) {
       AND p.date <= ${pending.date}
       AND (p.total_amount = ${pending.amount} OR p.material_type = ${pending.materialType})
       AND NOT EXISTS (SELECT 1 FROM cash_transactions c
-        WHERE c.source_type = 'inventory_purchase' AND c.source_key = 'purchase:' || p.id::text)
+        WHERE c.source_type = 'inventory_purchase'
+          AND (c.source_key = 'purchase:' || p.id::text OR c.source_key LIKE 'purchase:' || p.id::text || ':bank:%'))
       AND NOT EXISTS (SELECT 1 FROM inventory_purchase_payment_group_members m
         JOIN inventory_purchase_payment_groups g ON g.id = m.group_id
         WHERE m.purchase_id = p.id AND g.status = 'active')

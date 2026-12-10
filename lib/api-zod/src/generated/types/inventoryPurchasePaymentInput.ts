@@ -12,5 +12,10 @@ export interface InventoryPurchasePaymentInput {
   /** @exclusiveMinimum 0 */
   amount: number;
   /** @minimum 1 */
-  bankTransactionId: number;
+  bankTransactionId?: number;
+  /**
+     * @minItems 1
+     * @items.minimum 1
+     */
+  bankTransactionIds?: number[];
 }

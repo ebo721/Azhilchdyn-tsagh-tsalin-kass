@@ -16,6 +16,7 @@ import type { CreateFixedAssetBody } from "@workspace/api-zod";
 import { fixedAssetDetails } from "./fixed-asset-details.js";
 import { linkSettlementJournal } from "./settlement-journal-link.js";
 import { inventoryReceivableSettlements } from "./inventory-receivable-settlement.js";
+import { inventoryPurchaseCashCondition } from "./inventory-purchase-bank-links.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type PurchaseInput = { inventoryPurchaseId: number } | {
@@ -76,10 +77,7 @@ export async function linkBankPurchases(id: number, purchaseIds: number[]) {
     for (const purchase of purchases) {
       if (await activePurchasePaymentGroup(tx, purchase.id)) return "purchase_conflict";
       const [priorCash] = await tx.select({ id: cashTransactionsTable.id }).from(cashTransactionsTable)
-        .where(and(
-          eq(cashTransactionsTable.sourceType, "inventory_purchase"),
-          eq(cashTransactionsTable.sourceKey, `purchase:${purchase.id}`),
-        ));
+        .where(inventoryPurchaseCashCondition(purchase.id));
       if (priorCash) return "purchase_conflict";
     }
 
@@ -319,7 +317,7 @@ export async function linkBankPurchase(id: number, input: PurchaseInput, complet
       if ((await inventoryReceivableSettlements(tx, [purchase.id])).length) return "purchase_conflict";
       if (purchase.paymentDate !== null || purchase.date > date || money(Number(purchase.totalAmount)) !== money(Number(bank.amount))) return "purchase_conflict";
       const [cashLink] = await tx.select({ id: cashTransactionsTable.id }).from(cashTransactionsTable)
-        .where(and(eq(cashTransactionsTable.sourceType, "inventory_purchase"), eq(cashTransactionsTable.sourceKey, `purchase:${purchase.id}`)));
+        .where(inventoryPurchaseCashCondition(purchase.id));
       const [groupLink] = await tx.select({ purchaseId: inventoryPurchasePaymentGroupMembersTable.purchaseId })
         .from(inventoryPurchasePaymentGroupMembersTable)
         .innerJoin(inventoryPurchasePaymentGroupsTable, eq(inventoryPurchasePaymentGroupsTable.id, inventoryPurchasePaymentGroupMembersTable.groupId))

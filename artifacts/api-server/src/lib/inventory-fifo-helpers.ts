@@ -16,6 +16,7 @@ import {
 import { money } from "./date-utils.js";
 import type { Tx } from "./route-shared.js";
 import { planInventoryLots, stockQuantity, type InventoryConsumption } from "./inventory-lot-plan.js";
+import { inventoryPurchaseBankLinks } from "./inventory-purchase-bank-links.js";
 import { inventoryReceivableSettlements, inventoryPurchasePaymentView } from "./inventory-receivable-settlement.js";
 
 export class InventoryBankPaymentConflictError extends Error {}
@@ -135,11 +136,13 @@ export async function inventoryPurchaseResponse(id: number) {
     .where(eq(inventoryPurchasesTable.id, id));
   if (!row) return null;
   const purchase = row.purchase;
-  const [items, closure, settlements] = await Promise.all([
+  const [items, closure, settlements, bankLinks] = await Promise.all([
     db.select().from(inventoryPurchaseItemsTable).where(eq(inventoryPurchaseItemsTable.purchaseId, id)),
     db.select({ id: cashClosuresTable.id }).from(cashClosuresTable).where(eq(cashClosuresTable.date, purchase.date)),
     inventoryReceivableSettlements(db, [id]),
+    inventoryPurchaseBankLinks(id),
   ]);
+  const links = bankLinks.get(id) ?? [];
   const [paymentGroup] = await db.select({
     bankTransactionId: inventoryPurchasePaymentGroupsTable.bankTransactionId,
   }).from(inventoryPurchasePaymentGroupMembersTable)
@@ -167,6 +170,8 @@ export async function inventoryPurchaseResponse(id: number) {
     totalAmount: Number(purchase.totalAmount),
     ...inventoryPurchasePaymentView(purchase, settlements),
     paymentGroupBankTransactionId: paymentGroup?.bankTransactionId ?? null,
+    bankConnection: links[0] ?? null,
+    bankConnections: links,
     createdAt: purchase.createdAt.toISOString(),
     editable: closure.length === 0 && settlements.length === 0,
     items: items.map((item) => ({
