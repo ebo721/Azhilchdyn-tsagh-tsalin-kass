@@ -219,6 +219,7 @@ type InventoryForm = {
   supplierName: string;
   hasReceipt: boolean;
   date: string;
+  discountAmount: string;
   responsibleEmployeeId: string;
   items: Array<{ inventoryItemId?: number; name: string; category: string; unit: typeof inventoryUnits[number]; quantity: string; unitPrice: string }>;
 };
@@ -286,7 +287,7 @@ export function Inventory() {
   const [purchaseMonth, setPurchaseMonth] = useState(currentMonth());
   const [reclassifyPurchase, setReclassifyPurchase] = useState<InventoryPurchase | null>(null);
   const form = useForm<InventoryForm>({
-    defaultValues: { materialType: 'food', supplierName: '', hasReceipt: false, date: today(), responsibleEmployeeId: '', items: [{ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '' }] },
+    defaultValues: { materialType: 'food', supplierName: '', hasReceipt: false, date: today(), discountAmount: '', responsibleEmployeeId: '', items: [{ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '' }] },
   });
   const rows = useFieldArray({ control: form.control, name: 'items' });
   const issueForm = useForm<{ inventoryItemId: string; date: string; quantity: string; purpose: string; responsibleEmployeeId: string }>({
@@ -296,7 +297,12 @@ export function Inventory() {
   const reclassifyForm = useForm<{ accountId: string }>({ defaultValues: { accountId: '' } });
   const supplierForm = useForm<{ name: string }>({ defaultValues: { name: '' } });
   const watchedItems = form.watch('items');
-  const grandTotal = watchedItems.reduce((total, item) => total + Math.round((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0) * 100), 0) / 100;
+  const watchedDiscount = form.watch('discountAmount');
+  const itemsSubtotal = watchedItems.reduce((total, item) => total + Math.round((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0) * 100), 0) / 100;
+  const rawDiscount = Number(watchedDiscount) || 0;
+  const discountValue = Number.isFinite(rawDiscount) ? Math.round(rawDiscount * 100) / 100 : 0;
+  const grandTotal = Math.max(0, Math.round((itemsSubtotal - Math.max(0, discountValue)) * 100) / 100);
+  const discountInvalid = discountValue < 0 || discountValue > itemsSubtotal || (itemsSubtotal > 0 && grandTotal <= 0);
   const purchaseSearch = purchaseFilters.search.trim().toLocaleLowerCase('mn-MN');
   const filteredPurchases = useMemo(() => (purchasesQuery.data ?? []).filter((purchase) => {
     if (purchase.materialType !== materialTypeTab || !purchase.date.startsWith(purchaseMonth)) return false;
@@ -329,7 +335,7 @@ export function Inventory() {
     setPendingPurchase(null);
     registerPending.reset();
     setEditing(null);
-    form.reset({ materialType: materialTypeTab, supplierName: '', hasReceipt: false, date: today(), responsibleEmployeeId: '', items: [{ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '' }] });
+    form.reset({ materialType: materialTypeTab, supplierName: '', hasReceipt: false, date: today(), discountAmount: '', responsibleEmployeeId: '', items: [{ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '' }] });
     setOpen(true);
   };
   const openPendingPurchase = (row: PendingInventoryPurchase) => {
@@ -349,6 +355,7 @@ export function Inventory() {
       supplierName: purchase.supplierName,
       hasReceipt: purchase.hasReceipt,
       date: purchase.date,
+      discountAmount: purchase.discountAmount ? String(purchase.discountAmount) : '',
       responsibleEmployeeId: purchase.responsibleEmployeeId != null ? String(purchase.responsibleEmployeeId) : '',
       items: purchase.items.map((item) => ({
         inventoryItemId: item.inventoryItemId,
@@ -362,7 +369,7 @@ export function Inventory() {
     setOpen(true);
   };
   const submit = (values: InventoryForm) => {
-    if (linkingPendingPurchase) return;
+    if (linkingPendingPurchase || discountInvalid) return;
     if (!editing && !values.responsibleEmployeeId) return;
     if (pendingPurchase && Math.round(grandTotal * 100) !== Math.round(pendingPurchase.amount * 100)) return;
     const data = {
@@ -371,6 +378,7 @@ export function Inventory() {
       supplierName: values.supplierName,
       hasReceipt: values.hasReceipt,
       date: values.date,
+      discountAmount: Math.max(0, Math.round((Number(values.discountAmount) || 0) * 100) / 100),
       items: values.items.map((item) => ({
         inventoryItemId: item.inventoryItemId,
         name: item.name,
@@ -600,6 +608,7 @@ export function Inventory() {
       <p className="mb-4 font-mono text-sm font-bold" data-testid="text-inventory-selected-purchase-document">Баримтын дугаар: {selectedPurchase.documentNumber}</p>
       <div className="mb-4 rounded-xl border border-border bg-secondary/35 px-4 py-3"><AccountLabel code={selectedPurchase.accountCode} name={selectedPurchase.accountName} /></div>
       <p className="mb-4 text-sm" data-testid="text-purchase-detail-custodian"><span className="text-xs font-semibold text-muted-foreground">Хариуцагч: </span><span className="font-semibold">{selectedPurchase.responsibleName ?? '—'}</span></p>
+      {(selectedPurchase.discountAmount ?? 0) > 0 && <p className="mb-4 text-sm" data-testid="text-purchase-detail-discount"><span className="text-xs font-semibold text-muted-foreground">Хөнгөлөлт / хямдрал: </span><strong className="font-mono text-emerald-700">-{money(selectedPurchase.discountAmount ?? 0)}</strong></p>}
       <div className="max-h-[62vh] overflow-y-auto"><div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left"><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-3 py-2">Барааны нэр</th><th className="px-3 py-2">Ангилал</th><th className="px-3 py-2">Нэгж</th><th className="px-3 py-2 text-right">Тоо</th><th className="px-3 py-2 text-right">Нэгж үнэ</th><th className="px-3 py-2 text-right">Нийт дүн</th></tr></thead><tbody className="divide-y divide-border">{selectedPurchase.items.map((item) => <tr key={item.id}><td className="px-3 py-3 text-sm font-semibold">{item.name}</td><td className="px-3 py-3 text-sm text-muted-foreground">{item.category}</td><td className="px-3 py-3 text-sm text-muted-foreground">{item.unit}</td><td className="px-3 py-3 text-right font-mono text-sm">{item.quantity}</td><td className="px-3 py-3 text-right font-mono text-sm">{money(item.unitPrice)}</td><td className="px-3 py-3 text-right font-mono text-sm font-bold">{money(item.totalAmount)}</td></tr>)}</tbody></table></div></div>
     </Modal>}
     {inventoryTab === 'issues' && <section className="overflow-hidden rounded-2xl border border-border bg-card">
@@ -731,9 +740,22 @@ export function Inventory() {
           </div>;
         })}</div>
         <Button type="button" variant="outline" className="w-full" onClick={() => rows.append({ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '' })} data-testid="button-add-inventory-row"><Plus className="size-4" />Бараа нэмэх</Button>
-        <div className="flex items-center justify-between rounded-xl bg-primary/10 px-4 py-3"><span className="text-sm font-bold">Нийт дүн</span><strong className="font-mono text-lg text-primary">{money(grandTotal)}</strong></div>
+        <div className="rounded-xl border border-border bg-secondary/20 p-3">
+          <label className="block space-y-1 text-xs font-semibold">
+            Хөнгөлөлт / хямдрал (₮)
+            <input type="number" min="0" step="0.01" placeholder="0" className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-primary" {...form.register('discountAmount')} data-testid="input-inventory-discount-amount" />
+          </label>
+          {discountInvalid && <p role="alert" className="mt-1.5 text-xs font-semibold text-destructive" data-testid="text-inventory-discount-error">Хөнгөлөлтийн дүн 0-ээс бага эсвэл барааны нийлбэртэй тэнцүү/их байж болохгүй.</p>}
+        </div>
+        <div className="space-y-1 rounded-xl bg-primary/10 px-4 py-3">
+          {discountValue > 0 && <>
+            <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Барааны дүн</span><span className="font-mono">{money(itemsSubtotal)}</span></div>
+            <div className="flex items-center justify-between text-xs font-semibold text-emerald-700"><span>Хөнгөлөлт / хямдрал</span><span className="font-mono">-{money(discountValue)}</span></div>
+          </>}
+          <div className="flex items-center justify-between"><span className="text-sm font-bold">Нийт дүн</span><strong className="font-mono text-lg text-primary" data-testid="value-inventory-grand-total">{money(grandTotal)}</strong></div>
+        </div>
         {registerPending.isError && <p role="alert" className="text-xs text-destructive" data-testid="pending-purchase-error">{(registerPending.error as { data?: { error?: string } })?.data?.error ?? 'Бүртгэж чадсангүй. Оруулсан мэдээлэл хэвээр байна, дахин оролдоно уу.'}</p>}
-        <div className="flex justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="outline" disabled={registerPending.isPending || linkingPendingPurchase} onClick={() => setOpen(false)}>Болих</Button><Button type="submit" disabled={linkingPendingPurchase || create.isPending || update.isPending || registerPending.isPending || (!editing && !form.watch('responsibleEmployeeId')) || Boolean(pendingPurchase && Math.round(grandTotal * 100) !== Math.round(pendingPurchase.amount * 100))} data-testid="button-save-inventory-purchase">{create.isPending || update.isPending || registerPending.isPending ? 'Хадгалж байна...' : editing ? 'Засварыг хадгалах' : 'Бүртгэх'}</Button></div>
+        <div className="flex justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="outline" disabled={registerPending.isPending || linkingPendingPurchase} onClick={() => setOpen(false)}>Болих</Button><Button type="submit" disabled={discountInvalid || linkingPendingPurchase || create.isPending || update.isPending || registerPending.isPending || (!editing && !form.watch('responsibleEmployeeId')) || Boolean(pendingPurchase && Math.round(grandTotal * 100) !== Math.round(pendingPurchase.amount * 100))} data-testid="button-save-inventory-purchase">{create.isPending || update.isPending || registerPending.isPending ? 'Хадгалж байна...' : editing ? 'Засварыг хадгалах' : 'Бүртгэх'}</Button></div>
       </form></Form>
     </Modal>}
   </div>;

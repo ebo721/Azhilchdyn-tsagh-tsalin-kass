@@ -433,6 +433,7 @@ export const inventoryPurchasesTable = pgTable("inventory_purchases", {
   documentNumber: text("document_number").notNull().default(""),
   hasReceipt: boolean("has_receipt").notNull().default(false),
   date: date("date", { mode: "string" }).notNull(),
+  discountAmount: numeric("discount_amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
   totalAmount: numeric("total_amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
   paymentDate: date("payment_date", { mode: "string" }),
   paymentAmount: numeric("payment_amount", { precision: 14, scale: 2, mode: "number" }),

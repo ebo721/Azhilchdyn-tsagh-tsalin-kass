@@ -20,6 +20,7 @@ import {
   purchaseBankSourceKey,
 } from "../lib/inventory-purchase-bank-links.js";
 import { linkBankPurchase } from "../lib/bank-document-linking.js";
+import { resolvePurchaseDiscountAndTotal } from "../lib/inventory-fifo-helpers.js";
 import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import {
   inventoryReceivableSettlements, inventoryPurchasePaymentView, settleInventoryReceivable,
@@ -287,6 +288,7 @@ router.get("/inventory/purchases", async (_req, res, next) => {
       responsibleName: row.purchase.responsibleName,
       hasReceipt: row.purchase.hasReceipt,
       date: row.purchase.date,
+      discountAmount: Number(row.purchase.discountAmount ?? 0),
       totalAmount: Number(row.purchase.totalAmount),
       ...inventoryPurchasePaymentView(row.purchase, receivableSettlements),
       paymentGroupBankTransactionId: paymentGroupByPurchase.get(row.purchase.id) ?? null,
@@ -757,7 +759,13 @@ router.post("/inventory/purchases", async (req, res, next) => {
       res.status(400).json({ error: "Барааны нэр болон ангилал хоосон байж болохгүй" });
       return;
     }
-    const totalAmount = money(normalizedItems.reduce((total, item) => total + item.totalAmount, 0));
+    const subtotal = money(normalizedItems.reduce((total, item) => total + item.totalAmount, 0));
+    const priced = resolvePurchaseDiscountAndTotal(subtotal, input.discountAmount);
+    if (!priced.ok) {
+      res.status(400).json({ error: priced.error });
+      return;
+    }
+    const { discountAmount, totalAmount } = priced;
     const result = await db.transaction(async (tx) => {
       const account = await inventoryPurchaseAccount(tx, input.materialType);
       const responsible = await inventoryCustodian(tx, input.responsibleUserId, undefined, input.responsibleEmployeeId);
@@ -776,7 +784,7 @@ router.post("/inventory/purchases", async (req, res, next) => {
       }
       const [purchase] = await tx
         .insert(inventoryPurchasesTable)
-        .values({ ...responsible, materialType: input.materialType, accountId: account.id, documentName: supplier.name, hasReceipt: input.hasReceipt, date: input.date, totalAmount })
+        .values({ ...responsible, materialType: input.materialType, accountId: account.id, documentName: supplier.name, hasReceipt: input.hasReceipt, date: input.date, discountAmount, totalAmount })
         .returning();
       const purchaseLines = [];
       for (const item of normalizedItems) {
@@ -825,6 +833,7 @@ router.post("/inventory/purchases", async (req, res, next) => {
       responsibleName: result.purchase.responsibleName,
       hasReceipt: result.purchase.hasReceipt,
       date: result.purchase.date,
+      discountAmount: Number(result.purchase.discountAmount ?? 0),
       totalAmount: Number(result.purchase.totalAmount),
       paid: false,
       paymentDate: null,
@@ -880,7 +889,13 @@ router.put("/inventory/purchases/:id", async (req, res, next) => {
       res.status(400).json({ error: "Барааны нэр болон ангилал хоосон байж болохгүй" });
       return;
     }
-    const totalAmount = money(normalizedItems.reduce((total, item) => total + item.totalAmount, 0));
+    const subtotal = money(normalizedItems.reduce((total, item) => total + item.totalAmount, 0));
+    const priced = resolvePurchaseDiscountAndTotal(subtotal, input.discountAmount);
+    if (!priced.ok) {
+      res.status(400).json({ error: priced.error });
+      return;
+    }
+    const { discountAmount, totalAmount } = priced;
     const result = await db.transaction(async (tx) => {
       const [lockedPurchase] = await tx.select().from(inventoryPurchasesTable)
         .where(eq(inventoryPurchasesTable.id, id)).for("update");
@@ -919,6 +934,7 @@ router.put("/inventory/purchases/:id", async (req, res, next) => {
         ...responsible,
         hasReceipt: input.hasReceipt,
         date: input.date,
+        discountAmount,
         totalAmount,
       }).where(eq(inventoryPurchasesTable.id, id)).returning();
       for (const oldLine of oldLines) {
@@ -995,6 +1011,7 @@ router.put("/inventory/purchases/:id", async (req, res, next) => {
       responsibleName: result.purchase.responsibleName,
       hasReceipt: result.purchase.hasReceipt,
       date: result.purchase.date,
+      discountAmount: Number(result.purchase.discountAmount ?? 0),
       totalAmount: Number(result.purchase.totalAmount),
       paid: result.purchase.paymentDate !== null,
       paymentDate: result.purchase.paymentDate,

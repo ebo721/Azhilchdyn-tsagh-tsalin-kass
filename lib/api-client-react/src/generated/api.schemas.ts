@@ -2103,6 +2103,8 @@ export interface InventoryPurchaseInput {
   hasReceipt: boolean;
   /** @pattern ^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$ */
   date: string;
+  /** @minimum 0 */
+  discountAmount?: number;
   /** @minItems 1 */
   items: InventoryPurchaseItemInput[];
 }
@@ -2625,6 +2627,8 @@ export interface InventoryPurchase {
   responsibleName?: string | null;
   hasReceipt: boolean;
   date: string;
+  /** @minimum 0 */
+  discountAmount?: number;
   totalAmount: number;
   paid: boolean;
   paymentDate?: string | null;

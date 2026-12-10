@@ -22,6 +22,19 @@ import { inventoryReceivableSettlements, inventoryPurchasePaymentView } from "./
 export class InventoryBankPaymentConflictError extends Error {}
 export class OperatingExpenseBankPaymentConflictError extends Error {}
 
+export function resolvePurchaseDiscountAndTotal(subtotal: number, rawDiscount?: number) {
+  const normalizedSubtotal = money(subtotal);
+  const discountAmount = money(rawDiscount ?? 0);
+  if (!Number.isFinite(discountAmount) || discountAmount < 0 || discountAmount > normalizedSubtotal) {
+    return { ok: false as const, error: "Хөнгөлөлтийн дүн 0-ээс бага эсвэл барааны нийлбэрээс их байж болохгүй" };
+  }
+  const totalAmount = money(normalizedSubtotal - discountAmount);
+  if (totalAmount <= 0) {
+    return { ok: false as const, error: "Хөнгөлөлт хассаны дараах нийт дүн 0-ээс их байх ёстой" };
+  }
+  return { ok: true as const, discountAmount, totalAmount };
+}
+
 // Keep the shared route exports stable; the scoring implementation lives in one place.
 export { descriptionTokens, bankSuggestionScore as inventoryBankSuggestionScore } from "./bank-suggestion-score.js";
 
@@ -167,6 +180,7 @@ export async function inventoryPurchaseResponse(id: number) {
     responsibleName: purchase.responsibleName,
     hasReceipt: purchase.hasReceipt,
     date: purchase.date,
+    discountAmount: Number(purchase.discountAmount ?? 0),
     totalAmount: Number(purchase.totalAmount),
     ...inventoryPurchasePaymentView(purchase, settlements),
     paymentGroupBankTransactionId: paymentGroup?.bankTransactionId ?? null,

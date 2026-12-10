@@ -3551,6 +3551,8 @@ export const LinkBankTransactionPurchaseParams = zod.object({
 
 
 export const linkBankTransactionPurchaseBodyTwoDateRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const linkBankTransactionPurchaseBodyTwoDiscountAmountMin = 0;
+
 
 
 export const linkBankTransactionPurchaseBodyTwoItemsItemQuantityExclusiveMin = 0;
@@ -3569,6 +3571,7 @@ export const LinkBankTransactionPurchaseBody = zod.union([zod.object({
   "responsibleEmployeeId": zod.number().int().min(1).nullish(),
   "hasReceipt": zod.boolean(),
   "date": zod.string().regex(linkBankTransactionPurchaseBodyTwoDateRegExp),
+  "discountAmount": zod.number().min(linkBankTransactionPurchaseBodyTwoDiscountAmountMin).optional(),
   "items": zod.array(zod.object({
   "inventoryItemId": zod.number().int().optional(),
   "name": zod.string().min(1),
@@ -4736,6 +4739,8 @@ export const RegisterPendingInventoryPurchaseParams = zod.object({
 
 
 export const registerPendingInventoryPurchaseBodyOneDateRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const registerPendingInventoryPurchaseBodyOneDiscountAmountMin = 0;
+
 
 
 export const registerPendingInventoryPurchaseBodyOneItemsItemQuantityExclusiveMin = 0;
@@ -4753,6 +4758,7 @@ export const RegisterPendingInventoryPurchaseBody = zod.union([zod.object({
   "responsibleEmployeeId": zod.number().int().min(1).nullish(),
   "hasReceipt": zod.boolean(),
   "date": zod.string().regex(registerPendingInventoryPurchaseBodyOneDateRegExp),
+  "discountAmount": zod.number().min(registerPendingInventoryPurchaseBodyOneDiscountAmountMin).optional(),
   "items": zod.array(zod.object({
   "inventoryItemId": zod.number().int().optional(),
   "name": zod.string().min(1),
@@ -4802,6 +4808,8 @@ export const ListPendingPurchaseSuggestionsResponse = zod.array(ListPendingPurch
 /**
  * @summary List inventory purchases
  */
+export const listInventoryPurchasesResponseDiscountAmountMin = 0;
+
 export const listInventoryPurchasesResponseRemainingAmountMin = 0;
 
 
@@ -4821,6 +4829,7 @@ export const ListInventoryPurchasesResponseItem = zod.object({
   "responsibleName": zod.string().nullish(),
   "hasReceipt": zod.boolean(),
   "date": zod.string(),
+  "discountAmount": zod.number().min(listInventoryPurchasesResponseDiscountAmountMin).optional(),
   "totalAmount": zod.number(),
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),
@@ -4874,6 +4883,8 @@ export const ListInventoryPurchasesResponse = zod.array(ListInventoryPurchasesRe
 
 
 export const createInventoryPurchaseBodyDateRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const createInventoryPurchaseBodyDiscountAmountMin = 0;
+
 
 
 export const createInventoryPurchaseBodyItemsItemQuantityExclusiveMin = 0;
@@ -4890,6 +4901,7 @@ export const CreateInventoryPurchaseBody = zod.object({
   "responsibleEmployeeId": zod.number().int().min(1).nullish(),
   "hasReceipt": zod.boolean(),
   "date": zod.string().regex(createInventoryPurchaseBodyDateRegExp),
+  "discountAmount": zod.number().min(createInventoryPurchaseBodyDiscountAmountMin).optional(),
   "items": zod.array(zod.object({
   "inventoryItemId": zod.number().int().optional(),
   "name": zod.string().min(1),
@@ -4899,6 +4911,8 @@ export const CreateInventoryPurchaseBody = zod.object({
   "unitPrice": zod.number().min(createInventoryPurchaseBodyItemsItemUnitPriceMin)
 })).min(1)
 })
+
+export const createInventoryPurchaseResponseDiscountAmountMin = 0;
 
 export const createInventoryPurchaseResponseRemainingAmountMin = 0;
 
@@ -4919,6 +4933,7 @@ export const CreateInventoryPurchaseResponse = zod.object({
   "responsibleName": zod.string().nullish(),
   "hasReceipt": zod.boolean(),
   "date": zod.string(),
+  "discountAmount": zod.number().min(createInventoryPurchaseResponseDiscountAmountMin).optional(),
   "totalAmount": zod.number(),
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),
@@ -4975,6 +4990,8 @@ export const UpdateInventoryPurchaseParams = zod.object({
 
 
 export const updateInventoryPurchaseBodyDateRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const updateInventoryPurchaseBodyDiscountAmountMin = 0;
+
 
 
 export const updateInventoryPurchaseBodyItemsItemQuantityExclusiveMin = 0;
@@ -4991,6 +5008,7 @@ export const UpdateInventoryPurchaseBody = zod.object({
   "responsibleEmployeeId": zod.number().int().min(1).nullish(),
   "hasReceipt": zod.boolean(),
   "date": zod.string().regex(updateInventoryPurchaseBodyDateRegExp),
+  "discountAmount": zod.number().min(updateInventoryPurchaseBodyDiscountAmountMin).optional(),
   "items": zod.array(zod.object({
   "inventoryItemId": zod.number().int().optional(),
   "name": zod.string().min(1),
@@ -5000,6 +5018,8 @@ export const UpdateInventoryPurchaseBody = zod.object({
   "unitPrice": zod.number().min(updateInventoryPurchaseBodyItemsItemUnitPriceMin)
 })).min(1)
 })
+
+export const updateInventoryPurchaseResponseDiscountAmountMin = 0;
 
 export const updateInventoryPurchaseResponseRemainingAmountMin = 0;
 
@@ -5020,6 +5040,7 @@ export const UpdateInventoryPurchaseResponse = zod.object({
   "responsibleName": zod.string().nullish(),
   "hasReceipt": zod.boolean(),
   "date": zod.string(),
+  "discountAmount": zod.number().min(updateInventoryPurchaseResponseDiscountAmountMin).optional(),
   "totalAmount": zod.number(),
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),
@@ -5097,6 +5118,8 @@ export const ConfirmInventoryPurchasePaymentBody = zod.object({
   "bankTransactionIds": zod.array(zod.number().int().min(1)).min(1).optional()
 })
 
+export const confirmInventoryPurchasePaymentResponseDiscountAmountMin = 0;
+
 export const confirmInventoryPurchasePaymentResponseRemainingAmountMin = 0;
 
 
@@ -5116,6 +5139,7 @@ export const ConfirmInventoryPurchasePaymentResponse = zod.object({
   "responsibleName": zod.string().nullish(),
   "hasReceipt": zod.boolean(),
   "date": zod.string(),
+  "discountAmount": zod.number().min(confirmInventoryPurchasePaymentResponseDiscountAmountMin).optional(),
   "totalAmount": zod.number(),
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),
@@ -5168,6 +5192,8 @@ export const CancelInventoryPurchasePaymentParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const cancelInventoryPurchasePaymentResponseDiscountAmountMin = 0;
+
 export const cancelInventoryPurchasePaymentResponseRemainingAmountMin = 0;
 
 
@@ -5187,6 +5213,7 @@ export const CancelInventoryPurchasePaymentResponse = zod.object({
   "responsibleName": zod.string().nullish(),
   "hasReceipt": zod.boolean(),
   "date": zod.string(),
+  "discountAmount": zod.number().min(cancelInventoryPurchasePaymentResponseDiscountAmountMin).optional(),
   "totalAmount": zod.number(),
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),
@@ -5277,6 +5304,8 @@ export const SettleInventoryPurchaseReceivableBody = zod.object({
   "requestKey": zod.string().min(settleInventoryPurchaseReceivableBodyRequestKeyMin).max(settleInventoryPurchaseReceivableBodyRequestKeyMax).regex(settleInventoryPurchaseReceivableBodyRequestKeyRegExp)
 })
 
+export const settleInventoryPurchaseReceivableResponseDiscountAmountMin = 0;
+
 export const settleInventoryPurchaseReceivableResponseRemainingAmountMin = 0;
 
 
@@ -5296,6 +5325,7 @@ export const SettleInventoryPurchaseReceivableResponse = zod.object({
   "responsibleName": zod.string().nullish(),
   "hasReceipt": zod.boolean(),
   "date": zod.string(),
+  "discountAmount": zod.number().min(settleInventoryPurchaseReceivableResponseDiscountAmountMin).optional(),
   "totalAmount": zod.number(),
   "paid": zod.boolean(),
   "paymentDate": zod.string().nullish(),

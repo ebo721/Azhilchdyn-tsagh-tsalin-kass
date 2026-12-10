@@ -28,6 +28,8 @@ export interface InventoryPurchase {
   responsibleName?: string | null;
   hasReceipt: boolean;
   date: string;
+  /** @minimum 0 */
+  discountAmount?: number;
   totalAmount: number;
   paid: boolean;
   paymentDate?: string | null;

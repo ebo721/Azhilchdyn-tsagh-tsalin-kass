@@ -17,10 +17,12 @@ import { fixedAssetDetails } from "./fixed-asset-details.js";
 import { linkSettlementJournal } from "./settlement-journal-link.js";
 import { inventoryReceivableSettlements } from "./inventory-receivable-settlement.js";
 import { inventoryPurchaseCashCondition } from "./inventory-purchase-bank-links.js";
+import { resolvePurchaseDiscountAndTotal } from "./inventory-fifo-helpers.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type PurchaseInput = { inventoryPurchaseId: number } | {
   materialType: "food" | "supply"; supplierName: string; hasReceipt: boolean; date: string;
+  discountAmount?: number;
   responsibleUserId?: number | null; responsibleEmployeeId?: number | null;
   items: Array<{ inventoryItemId?: number; name: string; category: string; unit: string; quantity: number; unitPrice: number }>;
 };
@@ -328,8 +330,10 @@ export async function linkBankPurchase(id: number, input: PurchaseInput, complet
     } else {
       const supplier = input.supplierName.normalize("NFKC").trim().replace(/\s+/g, " ");
       const items = input.items.map((item) => ({ ...item, name: item.name.trim(), category: item.category.trim(), totalAmount: money(item.quantity * item.unitPrice) }));
-      const total = money(items.reduce((sum, item) => sum + item.totalAmount, 0));
-      if (!supplier || items.some((item) => !item.name || !item.category)) return "invalid_input";
+      const subtotal = money(items.reduce((sum, item) => sum + item.totalAmount, 0));
+      const priced = resolvePurchaseDiscountAndTotal(subtotal, input.discountAmount);
+      if (!supplier || items.some((item) => !item.name || !item.category) || !priced.ok) return "invalid_input";
+      const { discountAmount, totalAmount: total } = priced;
       if (input.date !== date || money(total) !== money(Number(bank.amount))) return "bank_mismatch";
       const account = await inventoryPurchaseAccount(tx, input.materialType);
       const resolvedCatalogItems = [];
@@ -347,7 +351,7 @@ export async function linkBankPurchase(id: number, input: PurchaseInput, complet
       if (!vendor) [vendor] = await tx.insert(inventorySuppliersTable).values({ name: supplier, normalizedName: normalized }).onConflictDoNothing().returning();
       if (!vendor) [vendor] = await tx.select().from(inventorySuppliersTable).where(eq(inventorySuppliersTable.normalizedName, normalized));
       const responsible = await inventoryCustodian(tx, input.responsibleUserId, undefined, input.responsibleEmployeeId);
-      [purchase] = await tx.insert(inventoryPurchasesTable).values({ ...responsible, materialType: input.materialType, accountId: account.id, documentName: vendor.name, hasReceipt: input.hasReceipt, date, totalAmount: money(total) }).returning();
+      [purchase] = await tx.insert(inventoryPurchasesTable).values({ ...responsible, materialType: input.materialType, accountId: account.id, documentName: vendor.name, hasReceipt: input.hasReceipt, date, discountAmount, totalAmount: money(total) }).returning();
       const lines: any[] = [];
       for (const resolved of resolvedCatalogItems) {
         const { item, normalizedName } = resolved;
