@@ -3425,6 +3425,21 @@ paths:
                 required: [error]
                 properties:
                   error: { type: string }
+  /journal/payables/{id}:
+    get:
+      operationId: getJournalPayableDetail
+      tags: [journal]
+      summary: Get payable detail with linked documents and settlement bank transactions
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Payable detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JournalPayableDetail" }
+        "404":
+          $ref: "#/components/responses/NotFound"
   /journal/payables:
     post:
       operationId: createEmployeePayable
@@ -3960,6 +3975,65 @@ components:
         remainingBalance: { type: number }
         status: { type: string, enum: [open, closed] }
         createdAt: { type: string, format: date-time }
+    JournalPayableDetailBankTransaction:
+      type: object
+      required: [id, transactionAt, counterparty, description, amount]
+      properties:
+        id: { type: integer }
+        transactionAt: { type: string }
+        bankName: { type: ["string", "null"] }
+        bankAccountNumber: { type: ["string", "null"] }
+        counterparty: { type: string }
+        description: { type: string }
+        amount: { type: number }
+    JournalPayableDetailSettlement:
+      type: object
+      required: [allocationId, settlementJournalEntryId, date, amount, description, bankTransaction]
+      properties:
+        allocationId: { type: integer }
+        settlementJournalEntryId: { type: integer }
+        date: { type: string }
+        amount: { type: number }
+        description: { type: string }
+        bankTransaction:
+          anyOf:
+            - { $ref: "#/components/schemas/JournalPayableDetailBankTransaction" }
+            - { type: "null" }
+    JournalPayableDetailFixedAsset:
+      type: object
+      required: [id, name, date, quantity, unitPrice, totalAmount]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        date: { type: string }
+        quantity: { type: integer }
+        unitPrice: { type: number }
+        totalAmount: { type: number }
+    JournalPayableDetailInventoryPurchase:
+      type: object
+      required: [id, documentNumber, supplierName, date, totalAmount, materialType]
+      properties:
+        id: { type: integer }
+        documentNumber: { type: string }
+        supplierName: { type: string }
+        date: { type: string }
+        totalAmount: { type: number }
+        materialType: { type: string }
+    JournalPayableDetail:
+      type: object
+      required: [payable, linkedFixedAsset, linkedInventoryPurchases, settlements]
+      properties:
+        payable: { $ref: "#/components/schemas/JournalPayable" }
+        linkedFixedAsset:
+          anyOf:
+            - { $ref: "#/components/schemas/JournalPayableDetailFixedAsset" }
+            - { type: "null" }
+        linkedInventoryPurchases:
+          type: array
+          items: { $ref: "#/components/schemas/JournalPayableDetailInventoryPurchase" }
+        settlements:
+          type: array
+          items: { $ref: "#/components/schemas/JournalPayableDetailSettlement" }
     JournalSupplier:
       type: object
       required: [id, name]

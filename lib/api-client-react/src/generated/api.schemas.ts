@@ -465,6 +465,52 @@ export interface JournalPayable {
   createdAt: string;
 }
 
+export interface JournalPayableDetailBankTransaction {
+  id: number;
+  transactionAt: string;
+  /** @nullable */
+  bankName?: string | null;
+  /** @nullable */
+  bankAccountNumber?: string | null;
+  counterparty: string;
+  description: string;
+  amount: number;
+}
+
+export interface JournalPayableDetailSettlement {
+  allocationId: number;
+  settlementJournalEntryId: number;
+  date: string;
+  amount: number;
+  description: string;
+  bankTransaction: JournalPayableDetailBankTransaction | null;
+}
+
+export interface JournalPayableDetailFixedAsset {
+  id: number;
+  name: string;
+  date: string;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+}
+
+export interface JournalPayableDetailInventoryPurchase {
+  id: number;
+  documentNumber: string;
+  supplierName: string;
+  date: string;
+  totalAmount: number;
+  materialType: string;
+}
+
+export interface JournalPayableDetail {
+  payable: JournalPayable;
+  linkedFixedAsset: JournalPayableDetailFixedAsset | null;
+  linkedInventoryPurchases: JournalPayableDetailInventoryPurchase[];
+  settlements: JournalPayableDetailSettlement[];
+}
+
 export interface JournalSupplier {
   id: number;
   name: string;

@@ -151,6 +151,7 @@ import type {
   JournalEntryUpdateInput,
   JournalLedger,
   JournalPayable,
+  JournalPayableDetail,
   JournalReceivable,
   JournalSupplier,
   JournalSupplierInput,
@@ -14984,6 +14985,83 @@ export function useGetPayrollPayables<TData = Awaited<ReturnType<typeof getPayro
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetPayrollPayablesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetJournalPayableDetailUrl = (id: number,) => {
+
+
+
+
+  return `/api/journal/payables/${id}`
+}
+
+/**
+ * @summary Get payable detail with linked documents and settlement bank transactions
+ */
+export const getJournalPayableDetail = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<JournalPayableDetail> => {
+
+  return customFetch<JournalPayableDetail>(getGetJournalPayableDetailUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetJournalPayableDetailQueryKey = (id: number,) => {
+    return [
+    `/api/journal/payables/${id}`
+    ] as const;
+    }
+
+
+export const getGetJournalPayableDetailQueryOptions = <TData = Awaited<ReturnType<typeof getJournalPayableDetail>>, TError = ErrorType<NotFoundResponse>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getJournalPayableDetail>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetJournalPayableDetailQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getJournalPayableDetail>>> = ({ signal }) => getJournalPayableDetail(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getJournalPayableDetail>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetJournalPayableDetailQueryResult = NonNullable<Awaited<ReturnType<typeof getJournalPayableDetail>>>
+export type GetJournalPayableDetailQueryError = ErrorType<NotFoundResponse>
+
+
+/**
+ * @summary Get payable detail with linked documents and settlement bank transactions
+ */
+
+export function useGetJournalPayableDetail<TData = Awaited<ReturnType<typeof getJournalPayableDetail>>, TError = ErrorType<NotFoundResponse>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getJournalPayableDetail>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetJournalPayableDetailQueryOptions(id,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -7073,6 +7073,68 @@ export const GetPayrollPayablesResponse = zod.object({
 
 
 /**
+ * @summary Get payable detail with linked documents and settlement bank transactions
+ */
+
+
+
+export const GetJournalPayableDetailParams = zod.object({
+  "id": zod.coerce.number().int().min(1)
+})
+
+export const getJournalPayableDetailResponsePayableDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const GetJournalPayableDetailResponse = zod.object({
+  "payable": zod.object({
+  "id": zod.number().int(),
+  "journalEntryId": zod.number().int(),
+  "description": zod.string(),
+  "partyType": zod.enum(['employee', 'supplier']),
+  "partyId": zod.number().int(),
+  "partyLabel": zod.string(),
+  "date": zod.string().regex(getJournalPayableDetailResponsePayableDateRegExp).optional(),
+  "originalAmount": zod.number(),
+  "remainingBalance": zod.number(),
+  "status": zod.enum(['open', 'closed']),
+  "createdAt": zod.coerce.date()
+}),
+  "linkedFixedAsset": zod.union([zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "date": zod.string(),
+  "quantity": zod.number().int(),
+  "unitPrice": zod.number(),
+  "totalAmount": zod.number()
+}),zod.null()]),
+  "linkedInventoryPurchases": zod.array(zod.object({
+  "id": zod.number().int(),
+  "documentNumber": zod.string(),
+  "supplierName": zod.string(),
+  "date": zod.string(),
+  "totalAmount": zod.number(),
+  "materialType": zod.string()
+})),
+  "settlements": zod.array(zod.object({
+  "allocationId": zod.number().int(),
+  "settlementJournalEntryId": zod.number().int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "bankTransaction": zod.union([zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.string(),
+  "bankName": zod.string().nullish(),
+  "bankAccountNumber": zod.string().nullish(),
+  "counterparty": zod.string(),
+  "description": zod.string(),
+  "amount": zod.number()
+}),zod.null()])
+}))
+})
+
+
+/**
  * @summary Register an employee payable with a balanced journal
  */
 export const createEmployeePayableBodyEmployeeIdMax = 2147483647;

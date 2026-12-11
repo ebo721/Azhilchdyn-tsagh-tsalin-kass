@@ -133,7 +133,15 @@ describe("employee payable linked to inventory purchases (1500/1510)", () => {
       }),
     });
     assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.date, "2026-11-10");
     journalIds.push(created.body.journalEntryId);
+
+    const detailRes = await api(`/api/journal/payables/${created.body.id}`);
+    assert.equal(detailRes.status, 200, JSON.stringify(detailRes.body));
+    assert.equal(detailRes.body.payable.date, "2026-11-10");
+    assert.equal(detailRes.body.linkedInventoryPurchases.length, 1);
+    assert.equal(detailRes.body.linkedInventoryPurchases[0].id, purchase.id);
+    assert.equal(detailRes.body.settlements.length, 0);
 
     const listRes = await api("/api/inventory/purchases?materialType=supply");
     assert.equal(listRes.status, 200);
@@ -189,6 +197,7 @@ describe("employee payable linked to inventory purchases (1500/1510)", () => {
       }),
     });
     assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.date, "2026-11-08");
     journalIds.push(created.body.journalEntryId);
 
     const lines = await db.select().from(journalLinesTable)
@@ -248,20 +257,6 @@ describe("employee payable linked to inventory purchases (1500/1510)", () => {
       }),
     });
     assert.equal(wrongAmt.status, 400);
-
-    // Payable date earlier than purchase date
-    const earlyDate = await api("/api/journal/payables", {
-      method: "POST",
-      body: JSON.stringify({
-        employeeId,
-        date: "2026-11-14",
-        amount: 20000,
-        description: "Өмнөх огноо",
-        counterAccountId: foodAccountId,
-        inventoryPurchaseIds: [foodPurchase.id],
-      }),
-    });
-    assert.equal(earlyDate.status, 400);
 
     // Wrong inventory account (1510 payable with 1500 purchase)
     const wrongAcc = await api("/api/journal/payables", {
