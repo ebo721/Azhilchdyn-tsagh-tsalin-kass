@@ -5,6 +5,7 @@ import { getPayrollAdvanceSummary, payrollSummaryTotals } from "./payroll-calc-h
 import { readMonthlyPayroll, rebaseLater } from "./payroll-balance-store.js";
 import { assertPayrollOpeningAllows, latestPayrollOpening, PayrollOpeningConflict } from "./payroll-opening.js";
 import { readSavedPayroll } from "./payroll-attendance-snapshot.js";
+import { readPayrollRegister } from "./payroll-register.js";
 import { nextMonth } from "./date-utils.js";
 import { refreshApprovedAdvance } from "./payroll-advance-refresh.js";
 
@@ -78,7 +79,7 @@ export async function refreshEmployeePayroll(month: string, employeeId: number) 
         .onConflictDoUpdate({ target: payrollAttendanceSnapshotsTable.month, set: { payroll: mergedPayroll, advance: mergedAdvance, pulledAt } });
     }
     return {
-      payroll: await readSavedPayroll(month, tx),
+      payroll: await readPayrollRegister(month, tx),
       advance: GetPayrollAdvanceResponse.parse(await getPayrollAdvanceSummary(month, tx, { savedOnly: true })),
     };
   });

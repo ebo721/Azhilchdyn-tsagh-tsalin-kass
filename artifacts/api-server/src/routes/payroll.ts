@@ -390,7 +390,11 @@ router.post("/payroll/pull-attendance", async (req, res, next): Promise<void> =>
       res.status(400).json({ error: "Бодит сар сонгоно уу." });
       return;
     }
-    res.json(PullPayrollAttendanceResponse.parse(await pullPayrollAttendance(month)));
+    const pulled = await pullPayrollAttendance(month);
+    res.json(PullPayrollAttendanceResponse.parse({
+      ...pulled,
+      payroll: await readPayrollRegister(month),
+    }));
   } catch (error) { next(error); }
 });
 

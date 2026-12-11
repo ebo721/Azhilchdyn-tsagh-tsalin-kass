@@ -2,6 +2,7 @@ import { and, eq, gt, gte, sql } from "drizzle-orm";
 import { db, payrollMonthBalancesTable, payrollMonthClosuresTable } from "@workspace/db";
 import { GetPayrollResponse } from "@workspace/api-zod";
 import { readSavedPayroll } from "./payroll-attendance-snapshot.js";
+import { readPayrollRegister } from "./payroll-register.js";
 import { getPayrollAdvanceSummary } from "./payroll-calc-helpers.js";
 import { closingBalances } from "./payroll-balance-store.js";
 import { money } from "./date-utils.js";
@@ -14,7 +15,7 @@ export async function closePayrollMonth(month: string, userId: number) {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(20260919)`);
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('payroll-month-balances'))`);
     const [existing] = await tx.select().from(payrollMonthClosuresTable).where(eq(payrollMonthClosuresTable.month, month));
-    if (existing) return readSavedPayroll(month, tx);
+    if (existing) return readPayrollRegister(month, tx);
     if ((await tx.select({ month: payrollMonthClosuresTable.month }).from(payrollMonthClosuresTable)
       .where(gt(payrollMonthClosuresTable.month, month)).limit(1)).length) {
       throw new PayrollClosureConflict("Дараагийн сар хаалттай байна. Хамгийн сүүлийн хаасан сараас эхлэн дахин нээнэ үү.");
@@ -36,7 +37,7 @@ export async function closePayrollMonth(month: string, userId: number) {
     const [closed] = await tx.insert(payrollMonthClosuresTable).values({ month, payroll, advance, closedBy: userId }).returning();
     // Later open financial records must explicitly absorb the newly finalized opening.
     await tx.update(payrollMonthBalancesTable).set({ dirty: true }).where(gt(payrollMonthBalancesTable.month, month));
-    return GetPayrollResponse.parse({ ...payroll, closedAt: closed.closedAt.toISOString(), closedBy: userId, attendanceNeedsRefresh: false });
+    return GetPayrollResponse.parse({ ...(await readPayrollRegister(month, tx)), closedAt: closed.closedAt.toISOString(), closedBy: userId, attendanceNeedsRefresh: false });
   });
 }
 
@@ -49,9 +50,9 @@ export async function reopenPayrollMonth(month: string) {
       throw new PayrollClosureConflict("Дараагийн сар хаалттай байна. Хамгийн сүүлийн хаасан сараас эхлэн дахин нээнэ үү.");
     }
     const [closed] = await tx.delete(payrollMonthClosuresTable).where(eq(payrollMonthClosuresTable.month, month)).returning();
-    if (!closed) return readSavedPayroll(month, tx);
+    if (!closed) return readPayrollRegister(month, tx);
     await tx.update(payrollMonthBalancesTable).set({ dirty: true })
       .where(and(gte(payrollMonthBalancesTable.month, month), sql`NOT EXISTS (SELECT 1 FROM payroll_month_closures c WHERE c.month = ${payrollMonthBalancesTable.month})`));
-    return readSavedPayroll(month, tx);
+    return readPayrollRegister(month, tx);
   });
 }
