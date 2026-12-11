@@ -40,6 +40,8 @@ export * from './bankExpenseLinkInput';
 export * from './bankExpenseLinkResult';
 export * from './bankFixedAssetLinkInput';
 export * from './bankFixedAssetLinkResult';
+export * from './bankFixedAssetsLinkInput';
+export * from './bankFixedAssetsLinkResult';
 export * from './bankPayableCashBackfillInput';
 export * from './bankPayableCashBackfillPreview';
 export * from './bankPayableCashBackfillPreviewRowsItem';

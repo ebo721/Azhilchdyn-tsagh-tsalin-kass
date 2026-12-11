@@ -160,11 +160,11 @@ router.post("/journal/receivables", registerEmployeeBalance("receivable"));
 router.post("/journal/payables", registerEmployeeBalance("payable"));
 
 async function isFixedAssetJournal(tx: Tx, entry: { sourceType: string; sourceId: number | null }): Promise<boolean> {
-  if (entry.sourceType === "fixed_asset") return true;
+  if (entry.sourceType === "fixed_asset" || entry.sourceType === "fixed_asset_group") return true;
   if (entry.sourceType !== "reversal" || entry.sourceId === null) return false;
   const [original] = await tx.select({ sourceType: journalEntriesTable.sourceType })
     .from(journalEntriesTable).where(eq(journalEntriesTable.id, entry.sourceId));
-  return original?.sourceType === "fixed_asset";
+  return original?.sourceType === "fixed_asset" || original?.sourceType === "fixed_asset_group";
 }
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Invalid journal entry";
 function journalDate(value: string) {

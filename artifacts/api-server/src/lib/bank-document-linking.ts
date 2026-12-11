@@ -458,11 +458,12 @@ export async function linkBankFixedAsset(id: number, input: FixedAssetInput): Pr
         .where(eq(fixedAssetsTable.id, input.fixedAssetId))
         .for("update");
       if (!asset) return "missing_fixed_asset";
+      if (asset.bankTransactionId !== null && asset.bankTransactionId !== id) return "fixed_asset_conflict";
       if (await activeFixedAssetPayable(tx, asset.id)) return "fixed_asset_conflict";
       if (assetUpdate && (!assetUpdate.name.trim() || money(assetUpdate.unitPrice) !== assetUpdate.unitPrice)) {
         return "invalid_fixed_asset";
       }
-      if ((assetUpdate?.date ?? asset.date) !== date
+      if ((assetUpdate?.date ?? asset.date) > date
         || money((assetUpdate?.unitPrice ?? Number(asset.unitPrice)) * (assetUpdate?.quantity ?? asset.quantity)) !== amount) {
         return "fixed_asset_conflict";
       }
@@ -470,14 +471,15 @@ export async function linkBankFixedAsset(id: number, input: FixedAssetInput): Pr
       const name = input.name.trim();
       if (money(input.unitPrice) !== input.unitPrice) return "invalid_unit_price";
       const total = money(input.unitPrice * input.quantity);
-      if (!name || input.date !== date || total !== amount) return "bank_mismatch";
+      if (!name || input.date > date || total !== amount) return "bank_mismatch";
       [asset] = await tx.insert(fixedAssetsTable).values({
         details: await fixedAssetDetails(tx, input.details, total),
         name,
         unitPrice: money(input.unitPrice),
         quantity: input.quantity,
-        date,
+        date: input.date,
         purchased: true,
+        bankTransactionId: id,
       }).returning();
     }
 
@@ -514,8 +516,14 @@ export async function linkBankFixedAsset(id: number, input: FixedAssetInput): Pr
         name: assetUpdate.name.trim(),
         unitPrice: money(assetUpdate.unitPrice),
         quantity: assetUpdate.quantity,
-        date,
+        date: assetUpdate.date,
         purchased: true,
+        bankTransactionId: id,
+      }).where(eq(fixedAssetsTable.id, asset.id)).returning();
+    } else if ("fixedAssetId" in input) {
+      [asset] = await tx.update(fixedAssetsTable).set({
+        purchased: true,
+        bankTransactionId: id,
       }).where(eq(fixedAssetsTable.id, asset.id)).returning();
     }
     const description = `${asset.name} (${asset.quantity} ширхэг)`;
@@ -579,6 +587,136 @@ export async function linkBankFixedAsset(id: number, input: FixedAssetInput): Pr
     return {
       bankTransactionId: id,
       fixedAssetId: asset.id,
+      cashTransactionId: cash.id,
+      journalEntryId: posting.journalEntryId,
+    };
+  });
+}
+
+export async function linkBankFixedAssets(id: number, fixedAssetIds: number[]) {
+  if (fixedAssetIds.length < 2 || new Set(fixedAssetIds).size !== fixedAssetIds.length) return "invalid_input";
+  return db.transaction(async (tx) => {
+    const ids = [...fixedAssetIds].sort((a, b) => a - b);
+    const [snapshot] = await tx.select({ transactionAt: bankTransactionsTable.transactionAt })
+      .from(bankTransactionsTable).where(eq(bankTransactionsTable.id, id));
+    if (!snapshot) return "missing_bank";
+    const snapshotDate = snapshot.transactionAt.toISOString().slice(0, 10);
+    const sourceKeys = ids.map((assetId) => `fixed-asset:${assetId}`);
+    const priorCashRows = await tx.select().from(cashTransactionsTable).where(and(
+      eq(cashTransactionsTable.sourceType, "fixed_asset_purchase"),
+      inArray(cashTransactionsTable.sourceKey, sourceKeys),
+    ));
+    for (const cashDate of [...new Set([snapshotDate, ...priorCashRows.map((row) => String(row.date))])].sort()) {
+      await lockCashDate(tx, cashDate);
+    }
+    const assets = await tx.select().from(fixedAssetsTable)
+      .where(inArray(fixedAssetsTable.id, ids))
+      .orderBy(fixedAssetsTable.id)
+      .for("update");
+    if (assets.length !== ids.length) return "missing_fixed_asset";
+
+    const [bank] = await tx.select().from(bankTransactionsTable)
+      .where(eq(bankTransactionsTable.id, id))
+      .for("update");
+    if (!bank) return "missing_bank";
+    if (bank.transactionAt.toISOString().slice(0, 10) !== snapshotDate) return "bank_resolved";
+    const eligibility = await checkBankLinkEligibility(tx, bank, "fixed_asset");
+    if (eligibility.issue) return eligibility.issue;
+    if (eligibility.closed) return "closed";
+    const date = bank.transactionAt.toISOString().slice(0, 10);
+    const bankAmountCents = cents(Number(bank.amount));
+    const totalCents = assets.reduce(
+      (sum, asset) => sum + cents(money(Number(asset.unitPrice) * Number(asset.quantity))),
+      0,
+    );
+    if (assets.some((asset) => asset.date > date || asset.bankTransactionId !== null) || totalCents !== bankAmountCents) {
+      return "fixed_asset_conflict";
+    }
+    for (const asset of assets) {
+      if (await activeFixedAssetPayable(tx, asset.id)) return "fixed_asset_conflict";
+    }
+
+    const lockedCashRows = await tx.select().from(cashTransactionsTable).where(and(
+      eq(cashTransactionsTable.sourceType, "fixed_asset_purchase"),
+      inArray(cashTransactionsTable.sourceKey, sourceKeys),
+    )).for("update");
+    if (lockedCashRows.some((cash) => cash.bankTransactionId !== null)) return "fixed_asset_conflict";
+    if (lockedCashRows.length) {
+      const closedDates = await tx.select({ date: cashClosuresTable.date }).from(cashClosuresTable)
+        .where(inArray(cashClosuresTable.date, [...new Set(lockedCashRows.map((cash) => String(cash.date)))]));
+      if (closedDates.length) return "closed";
+    }
+
+    const [fixedAssetAccount] = await tx.select().from(chartOfAccountsTable).where(and(
+      eq(chartOfAccountsTable.code, "1800"),
+      eq(chartOfAccountsTable.type, "asset"),
+      eq(chartOfAccountsTable.isActive, true),
+    ));
+    const [bankAccount] = await tx.select().from(chartOfAccountsTable).where(and(
+      eq(chartOfAccountsTable.code, "1010"),
+      eq(chartOfAccountsTable.type, "asset"),
+      eq(chartOfAccountsTable.isActive, true),
+    ));
+    if (!fixedAssetAccount || !bankAccount) throw new Error("Fixed asset or bank account is missing or inactive");
+
+    for (const oldCash of lockedCashRows) {
+      if (oldCash.journalEntryId) {
+        await voidJournalEntry(tx, { journalEntryId: oldCash.journalEntryId, voidedBy: null });
+      }
+      await tx.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, oldCash.id));
+    }
+
+    const amount = bankAmountCents / 100;
+    const categoryAccount = await cashAccountForCategory(tx, "Эд хөрөнгө");
+    const verifiedAt = new Date();
+    const description = `Эд хөрөнгийн бүлэг худалдан авалт (${assets.length})`;
+    const [cash] = await tx.insert(cashTransactionsTable).values({
+      type: "expense",
+      category: "Эд хөрөнгө",
+      accountId: categoryAccount?.id ?? fixedAssetAccount.id,
+      description,
+      amount,
+      date,
+      sourceType: "fixed_asset_group",
+      sourceKey: `bank-fixed-asset-group:${id}`,
+      bankTransactionId: id,
+      bankVerifiedAt: verifiedAt,
+    }).returning();
+
+    const [claimed] = await tx.update(bankTransactionsTable)
+      .set({ accountId: fixedAssetAccount.id, cashTransactionId: cash.id, transferredAt: verifiedAt })
+      .where(and(
+        eq(bankTransactionsTable.id, id),
+        isNull(bankTransactionsTable.cashTransactionId),
+        isNull(bankTransactionsTable.transferredAt),
+      ))
+      .returning();
+    if (!claimed) throw new Error("Bank transaction was claimed concurrently");
+
+    await tx.update(fixedAssetsTable)
+      .set({ purchased: true, bankTransactionId: id })
+      .where(inArray(fixedAssetsTable.id, ids));
+
+    const lines = assets.map((asset) => ({
+      accountId: fixedAssetAccount.id,
+      debit: money(Number(asset.unitPrice) * Number(asset.quantity)),
+      credit: 0,
+      memo: `${asset.name} (${asset.quantity} ширхэг)`,
+    }));
+    lines.push({ accountId: bankAccount.id, debit: 0, credit: amount, memo: "Банкны гүйлгээ" });
+    const posting = await postJournalEntry(tx, {
+      date,
+      description,
+      sourceType: "fixed_asset_group",
+      sourceId: id,
+      createdBy: null,
+      lines,
+    });
+    if (posting.status !== "posted") throw new Error("Grouped fixed asset journal entry must be balanced");
+    await linkSettlementJournal(tx, cash.id, posting.journalEntryId);
+    return {
+      bankTransactionId: id,
+      fixedAssetIds: ids,
       cashTransactionId: cash.id,
       journalEntryId: posting.journalEntryId,
     };

@@ -97,7 +97,7 @@ router.get("/fixed-assets", async (_req, res, next) => {
       unitPrice: Number(asset.unitPrice),
       quantity: Number(asset.quantity),
       totalAmount: money(Number(asset.unitPrice) * Number(asset.quantity)),
-      bankTransactionId: bankTransactionBySourceKey.get(`fixed-asset:${asset.id}`) ?? null,
+      bankTransactionId: asset.bankTransactionId ?? bankTransactionBySourceKey.get(`fixed-asset:${asset.id}`) ?? null,
       payableId: payableByAssetId.get(asset.id) ?? null,
       createdAt: asset.createdAt.toISOString(),
     }))));
@@ -356,9 +356,29 @@ router.put("/fixed-assets/:id", async (req, res, next) => {
           return { kind: "bank_linked_conflict" as const };
         }
         const bankDate = linkedBank.transactionAt.toISOString().slice(0, 10);
-        if (input.date !== bankDate || money(Number(linkedBank.amount)) !== totalAmount) {
+        if (input.date > bankDate || money(Number(linkedBank.amount)) !== totalAmount) {
           return { kind: "bank_linked_conflict" as const };
         }
+      } else if (lockedExisting.bankTransactionId !== null) {
+        const oldTotal = money(Number(lockedExisting.unitPrice) * Number(lockedExisting.quantity));
+        if (!input.purchased || input.date !== lockedExisting.date || totalAmount !== oldTotal) {
+          return { kind: "bank_linked_conflict" as const };
+        }
+        const details = await fixedAssetDetails(tx, input.details, totalAmount, lockedExisting.details);
+        const [updated] = await tx.update(fixedAssetsTable).set({
+          details,
+          name,
+          unitPrice: input.unitPrice,
+          quantity: input.quantity,
+          date: input.date,
+          purchased: true,
+        }).where(eq(fixedAssetsTable.id, id)).returning();
+        return {
+          kind: "updated" as const,
+          asset: updated,
+          bankTransactionId: lockedExisting.bankTransactionId,
+          payableId: null,
+        };
       }
       const oldDescription = oldCash?.description;
       const oldAmount = oldCash ? Number(oldCash.amount) : null;
@@ -480,7 +500,7 @@ router.delete("/fixed-assets/:id", async (req, res, next) => {
         eq(cashTransactionsTable.sourceType, "fixed_asset_purchase"),
         eq(cashTransactionsTable.sourceKey, `fixed-asset:${id}`),
       )).for("update");
-      if (cash?.bankTransactionId !== null && cash?.bankTransactionId !== undefined) {
+      if (lockedExisting.bankTransactionId !== null || (cash?.bankTransactionId !== null && cash?.bankTransactionId !== undefined)) {
         return "bank_linked" as const;
       }
       if (cash?.journalEntryId !== null && cash?.journalEntryId !== undefined) {

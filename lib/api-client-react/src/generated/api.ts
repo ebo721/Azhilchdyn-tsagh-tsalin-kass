@@ -45,6 +45,8 @@ import type {
   BankExpenseLinkResult,
   BankFixedAssetLinkInput,
   BankFixedAssetLinkResult,
+  BankFixedAssetsLinkInput,
+  BankFixedAssetsLinkResult,
   BankPayableCashBackfillInput,
   BankPayableCashBackfillPreview,
   BankPayrollLinkInput,
@@ -7619,6 +7621,78 @@ export const useLinkBankTransactionPurchases = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getLinkBankTransactionPurchasesMutationOptions(options));
+    }
+
+export const getLinkBankTransactionFixedAssetsUrl = (id: number,) => {
+
+
+
+
+  return `/api/bank-transactions/${id}/link-fixed-assets`
+}
+
+/**
+ * @summary Link multiple existing unlinked fixed assets to one bank expense
+ */
+export const linkBankTransactionFixedAssets = async (id: number,
+    bankFixedAssetsLinkInput: BankFixedAssetsLinkInput, options?: Parameters<typeof customFetch>[1]): Promise<BankFixedAssetsLinkResult> => {
+
+  return customFetch<BankFixedAssetsLinkResult>(getLinkBankTransactionFixedAssetsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(bankFixedAssetsLinkInput)
+  }
+);}
+
+
+
+
+
+export const getLinkBankTransactionFixedAssetsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkBankTransactionFixedAssets>>, TError,{id: number;data: BodyType<BankFixedAssetsLinkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof linkBankTransactionFixedAssets>>, TError,{id: number;data: BodyType<BankFixedAssetsLinkInput>}, TContext> => {
+
+const mutationKey = ['linkBankTransactionFixedAssets'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof linkBankTransactionFixedAssets>>, {id: number;data: BodyType<BankFixedAssetsLinkInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  linkBankTransactionFixedAssets(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LinkBankTransactionFixedAssetsMutationResult = NonNullable<Awaited<ReturnType<typeof linkBankTransactionFixedAssets>>>
+    export type LinkBankTransactionFixedAssetsMutationBody = BodyType<BankFixedAssetsLinkInput>
+    export type LinkBankTransactionFixedAssetsMutationError = ErrorType<void>
+
+    /**
+ * @summary Link multiple existing unlinked fixed assets to one bank expense
+ */
+export const useLinkBankTransactionFixedAssets = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkBankTransactionFixedAssets>>, TError,{id: number;data: BodyType<BankFixedAssetsLinkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof linkBankTransactionFixedAssets>>,
+        TError,
+        {id: number;data: BodyType<BankFixedAssetsLinkInput>},
+        TContext
+      > => {
+      return useMutation(getLinkBankTransactionFixedAssetsMutationOptions(options));
     }
 
 export const getCancelBankTransactionPurchaseGroupUrl = (id: number,) => {

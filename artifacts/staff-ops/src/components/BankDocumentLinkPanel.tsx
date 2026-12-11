@@ -13,6 +13,7 @@ import {
   getListOperatingExpensesQueryKey,
   useLinkBankTransactionExpense,
   useLinkBankTransactionFixedAsset,
+  useLinkBankTransactionFixedAssets,
   useLinkBankTransactionPurchase,
   useLinkBankTransactionPurchases,
   useListChartOfAccounts,
@@ -52,6 +53,7 @@ export function BankDocumentLinkPanel({
   const [type, setType] = useState<LinkType>(initialFixedAsset ? 'fixed-asset' : initialPurchaseMaterialType ? 'purchase' : 'expense');
   const [existingId, setExistingId] = useState('');
   const [selectedPurchaseIds, setSelectedPurchaseIds] = useState<number[]>([]);
+  const [selectedFixedAssetIds, setSelectedFixedAssetIds] = useState<number[]>([]);
   const [description, setDescription] = useState(row.description);
   const [accountId, setAccountId] = useState(initialExpenseAccountId ? String(initialExpenseAccountId) : '');
   const [materialType, setMaterialType] = useState<'food' | 'supply'>(initialPurchaseMaterialType ?? 'food');
@@ -72,6 +74,7 @@ export function BankDocumentLinkPanel({
   const linkPurchase = useLinkBankTransactionPurchase();
   const linkPurchases = useLinkBankTransactionPurchases();
   const linkFixedAsset = useLinkBankTransactionFixedAsset();
+  const linkFixedAssets = useLinkBankTransactionFixedAssets();
 
   const unpaidExpenses = useMemo(
     () => (expenses.data ?? []).filter((item) => !item.paymentDate && item.date === row.date && item.amount === row.amount),
@@ -99,18 +102,25 @@ export function BankDocumentLinkPanel({
     () => (fixedAssets.data ?? [])
       .filter((item) => item.bankTransactionId === null && (item.payableId ?? null) === null)
       .map((item) => {
+        const itemCents = Math.round(item.totalAmount * 100);
+        const dateOk = item.date <= row.date;
         const sameDate = item.date === row.date;
-        const sameAmount = Math.round(item.totalAmount * 100) === Math.round(row.amount * 100);
-        return { ...item, sameDate, sameAmount, linkable: sameDate && sameAmount };
+        const sameAmount = itemCents === bankAmountCents;
+        const amountOk = itemCents > 0 && itemCents <= bankAmountCents;
+        return { ...item, dateOk, sameDate, sameAmount, amountOk, selectable: dateOk && amountOk, linkable: dateOk && sameAmount };
       })
       .sort((a, b) => Number(b.linkable) - Number(a.linkable)
+        || Number(b.selectable) - Number(a.selectable)
         || Number(b.sameAmount) - Number(a.sameAmount)
         || Number(b.sameDate) - Number(a.sameDate)
         || b.date.localeCompare(a.date)
         || b.id - a.id),
-    [fixedAssets.data, row.date, row.amount],
+    [fixedAssets.data, row.date, bankAmountCents],
   );
-  const selectedFixedAsset = unlinkedFixedAssets.find((item) => String(item.id) === existingId && item.linkable);
+  const selectedFixedAssetTotalCents = unlinkedFixedAssets
+    .filter((item) => selectedFixedAssetIds.includes(item.id))
+    .reduce((total, item) => total + Math.round(item.totalAmount * 100), 0);
+  const selectedFixedAssetsMatch = selectedFixedAssetIds.length > 0 && selectedFixedAssetTotalCents === bankAmountCents;
   const purchaseTotal = useMemo(
     () => items.reduce((total, item) => total + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0),
     [items],
@@ -118,8 +128,8 @@ export function BankDocumentLinkPanel({
   const purchaseMatchesBank = Math.round(purchaseTotal * 100) === Math.round(row.amount * 100);
   const assetTotal = Number(assetQuantity || 0) * Number(assetUnitPrice || 0);
   const assetMatchesBank = Math.round(assetTotal * 100) === Math.round(row.amount * 100);
-  const error = linkExpense.error ?? linkPurchase.error ?? linkPurchases.error ?? linkFixedAsset.error;
-  const linking = linkExpense.isPending || linkPurchase.isPending || linkPurchases.isPending || linkFixedAsset.isPending;
+  const error = linkExpense.error ?? linkPurchase.error ?? linkPurchases.error ?? linkFixedAsset.error ?? linkFixedAssets.error;
+  const linking = linkExpense.isPending || linkPurchase.isPending || linkPurchases.isPending || linkFixedAsset.isPending || linkFixedAssets.isPending;
   const documents = type === 'purchase' ? purchases : type === 'fixed-asset' ? fixedAssets : expenses;
   const loading = documents.isLoading || accounts.isLoading;
   const loadFailed = documents.isError || accounts.isError;
@@ -132,8 +142,15 @@ export function BankDocumentLinkPanel({
   const done = () => { invalidate(); onLinked?.(); onClose(); };
   const submitExisting = () => {
     if (!existingId) return;
-    if (type === 'expense') linkExpense.mutate({ id: row.id, data: { operatingExpenseId: Number(existingId) } }, { onSuccess: done });
-    else linkFixedAsset.mutate({ id: row.id, data: { fixedAssetId: Number(existingId) } }, { onSuccess: done });
+    linkExpense.mutate({ id: row.id, data: { operatingExpenseId: Number(existingId) } }, { onSuccess: done });
+  };
+  const submitSelectedFixedAssets = () => {
+    if (!selectedFixedAssetsMatch || linking) return;
+    if (selectedFixedAssetIds.length === 1) {
+      linkFixedAsset.mutate({ id: row.id, data: { fixedAssetId: selectedFixedAssetIds[0] } }, { onSuccess: done });
+    } else {
+      linkFixedAssets.mutate({ id: row.id, data: { fixedAssetIds: selectedFixedAssetIds } }, { onSuccess: done });
+    }
   };
   const submitSelectedPurchases = () => {
     if (!selectedPurchasesMatch || linking) return;
@@ -212,7 +229,7 @@ export function BankDocumentLinkPanel({
             <div className="mb-4 space-y-3 rounded-lg border border-border/70 bg-background p-3" data-testid={`unlinked-fixed-assets-list-${row.id}`}>
               <div>
                 <p className="text-xs font-semibold">Төлбөр холбогдоогүй эд хөрөнгүүд ({unlinkedFixedAssets.length})</p>
-                <p className="text-xs text-muted-foreground">Огноо болон нийт дүн банкны гүйлгээтэй яг таарсан хөрөнгийг сонгож холбоно.</p>
+                <p className="text-xs text-muted-foreground">Банкны өдрөөс өмнө эсвэл ижил өдөр бүртгэсэн нэг буюу хэд хэдэн хөрөнгийг сонгож, нийлбэр дүн нь банкны дүнтэй тэнцэхэд холбоно.</p>
               </div>
               {unlinkedFixedAssets.length === 0 ? (
                 <p className="text-xs text-muted-foreground">Төлбөр холбогдоогүй эд хөрөнгө алга. Доорх маягтаар шинээр үүсгэж холбож болно.</p>
@@ -221,15 +238,15 @@ export function BankDocumentLinkPanel({
                   {unlinkedFixedAssets.map((item) => (
                     <label
                       key={item.id}
-                      className={`flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${item.linkable ? 'cursor-pointer border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50' : 'border-border/60 opacity-65'}`}
+                      className={`flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${item.selectable ? 'cursor-pointer border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50' : 'border-border/60 opacity-65'}`}
                       data-testid={`unlinked-fixed-asset-item-${row.id}-${item.id}`}
                     >
                       <input
-                        type="radio"
-                        name={`existing-fixed-asset-${row.id}`}
-                        checked={existingId === String(item.id)}
-                        disabled={!item.linkable || linking}
-                        onChange={() => setExistingId(String(item.id))}
+                        type="checkbox"
+                        checked={selectedFixedAssetIds.includes(item.id)}
+                        disabled={!item.selectable || linking}
+                        onChange={(event) => setSelectedFixedAssetIds((current) =>
+                          event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))}
                         className="mt-0.5"
                         data-testid={`radio-link-fixed-asset-${row.id}-${item.id}`}
                       />
@@ -239,9 +256,11 @@ export function BankDocumentLinkPanel({
                           <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">{item.purchased ? 'Худалдан авсан' : 'Бүртгэсэн'}</span>
                           {item.linkable ? (
                             <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">Таарсан</span>
+                          ) : item.selectable ? (
+                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">Нэгтгэх боломжтой</span>
                           ) : (
                             <span className="text-[10px] text-muted-foreground">
-                              {!item.sameDate && !item.sameAmount ? 'Огноо, дүн өөр' : !item.sameDate ? 'Огноо өөр' : 'Дүн зөрүүтэй'}
+                              {!item.dateOk ? 'Огноо хойш' : 'Банкны дүнгээс их'}
                             </span>
                           )}
                         </span>
@@ -252,9 +271,12 @@ export function BankDocumentLinkPanel({
                   ))}
                 </div>
               )}
-              <div className="flex justify-end border-t border-border/70 pt-2">
-                <Button type="button" size="sm" disabled={!selectedFixedAsset || linking} onClick={submitExisting} data-testid={`button-link-selected-fixed-asset-${row.id}`}>
-                  {linking ? 'Холбож байна...' : 'Сонгосон хөрөнгө холбох'}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">
+                <p className={selectedFixedAssetsMatch ? 'text-xs font-semibold text-emerald-700' : 'text-xs text-muted-foreground'}>
+                  Сонгосон: {money(selectedFixedAssetTotalCents / 100)} · Зөрүү: {money((bankAmountCents - selectedFixedAssetTotalCents) / 100)}
+                </p>
+                <Button type="button" size="sm" disabled={!selectedFixedAssetsMatch || linking} onClick={submitSelectedFixedAssets} data-testid={`button-link-selected-fixed-asset-${row.id}`}>
+                  {linking ? 'Холбож байна...' : selectedFixedAssetIds.length > 1 ? `${selectedFixedAssetIds.length} хөрөнгө холбох` : 'Сонгосон хөрөнгө холбох'}
                 </Button>
               </div>
             </div>

@@ -3637,6 +3637,38 @@ export const LinkBankTransactionPurchasesResponse = zod.object({
 
 
 /**
+ * @summary Link multiple existing unlinked fixed assets to one bank expense
+ */
+export const LinkBankTransactionFixedAssetsParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+
+export const linkBankTransactionFixedAssetsBodyFixedAssetIdsMin = 2;
+
+
+
+export const LinkBankTransactionFixedAssetsBody = zod.object({
+  "fixedAssetIds": zod.array(zod.number().int().min(1)).min(linkBankTransactionFixedAssetsBodyFixedAssetIdsMin)
+})
+
+
+
+export const linkBankTransactionFixedAssetsResponseFixedAssetIdsMin = 2;
+
+
+
+
+
+export const LinkBankTransactionFixedAssetsResponse = zod.object({
+  "bankTransactionId": zod.number().int().min(1),
+  "fixedAssetIds": zod.array(zod.number().int().min(1)).min(linkBankTransactionFixedAssetsResponseFixedAssetIdsMin),
+  "cashTransactionId": zod.number().int().min(1),
+  "journalEntryId": zod.number().int().min(1)
+})
+
+
+/**
  * @summary Atomically cancel a grouped inventory purchase bank payment
  */
 export const CancelBankTransactionPurchaseGroupParams = zod.object({

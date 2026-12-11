@@ -2272,6 +2272,28 @@ export interface BankPurchasesLinkResult {
   journalEntryId: number;
 }
 
+export interface BankFixedAssetsLinkInput {
+  /**
+     * @minItems 2
+     * @items.minimum 1
+     */
+  fixedAssetIds: number[];
+}
+
+export interface BankFixedAssetsLinkResult {
+  /** @minimum 1 */
+  bankTransactionId: number;
+  /**
+     * @minItems 2
+     * @items.minimum 1
+     */
+  fixedAssetIds: number[];
+  /** @minimum 1 */
+  cashTransactionId: number;
+  /** @minimum 1 */
+  journalEntryId: number;
+}
+
 export interface BankPurchaseGroupCancellationResult {
   /** @minimum 1 */
   bankTransactionId: number;

@@ -90,7 +90,8 @@ export async function pendingFixedAssetSuggestions(id: number) {
   const result = await db.execute(sql`
     SELECT f.id, f.name, f.date::text AS date, f.unit_price, f.quantity, f.purchased
     FROM fixed_assets f
-    WHERE NOT EXISTS (
+    WHERE f.bank_transaction_id IS NULL
+      AND NOT EXISTS (
       SELECT 1 FROM cash_transactions c
       WHERE c.source_type = 'fixed_asset_purchase'
         AND c.source_key = 'fixed-asset:' || f.id::text
@@ -115,7 +116,7 @@ export async function pendingFixedAssetSuggestions(id: number) {
     const totalAmount = money(unitPrice * quantity);
     const date = String(row.date).slice(0, 10);
     const sameAmount = Math.round(totalAmount * 100) === Math.round(pending.amount * 100);
-    const sameDate = date === pending.date;
+    const sameDate = date <= pending.date;
     return {
       id: Number(row.id),
       name: String(row.name),
@@ -163,6 +164,7 @@ export async function registerPendingFixedAsset(id: number, input: FixedAssetLin
         .where(eq(fixedAssetsTable.id, input.fixedAssetId))
         .for("update");
       if (!asset) return "missing_fixed_asset" as const;
+      if (asset.bankTransactionId !== null) return "conflict" as const;
       if (await activeFixedAssetPayable(tx, asset.id)) return "conflict" as const;
       const assetUpdate = input.assetUpdate;
       if (assetUpdate && (!assetUpdate.name.trim() || money(assetUpdate.unitPrice) !== assetUpdate.unitPrice)) {
@@ -170,7 +172,7 @@ export async function registerPendingFixedAsset(id: number, input: FixedAssetLin
       }
       const nextDate = assetUpdate?.date ?? asset.date;
       const nextTotal = money((assetUpdate?.unitPrice ?? Number(asset.unitPrice)) * (assetUpdate?.quantity ?? asset.quantity));
-      if (nextDate !== date || nextTotal !== amount) return "conflict" as const;
+      if (nextDate > date || nextTotal !== amount) return "conflict" as const;
 
       const [existingAssetCash] = await tx.select().from(cashTransactionsTable).where(and(
         eq(cashTransactionsTable.sourceType, "fixed_asset_purchase"),
@@ -195,22 +197,24 @@ export async function registerPendingFixedAsset(id: number, input: FixedAssetLin
           name: assetUpdate.name.trim(),
           unitPrice: money(assetUpdate.unitPrice),
           quantity: assetUpdate.quantity,
-          date,
+          date: assetUpdate.date,
         } : {}),
         purchased: true,
+        bankTransactionId: bank.id,
       }).where(eq(fixedAssetsTable.id, asset.id)).returning();
     } else {
       const name = input.name.trim();
       if (money(input.unitPrice) !== input.unitPrice) return "invalid" as const;
       const total = money(input.unitPrice * input.quantity);
-      if (!name || input.date !== date || total !== amount) return "mismatch" as const;
+      if (!name || input.date > date || total !== amount) return "mismatch" as const;
       [asset] = await tx.insert(fixedAssetsTable).values({
         details: await fixedAssetDetails(tx, input.details, total),
         name,
         unitPrice: money(input.unitPrice),
         quantity: input.quantity,
-        date,
+        date: input.date,
         purchased: true,
+        bankTransactionId: bank.id,
       }).returning();
     }
 

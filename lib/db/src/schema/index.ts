@@ -699,6 +699,7 @@ export const fixedAssetsTable = pgTable("fixed_assets", {
   quantity: integer("quantity").notNull(),
   date: date("date", { mode: "string" }).notNull(),
   purchased: boolean("purchased").notNull().default(false),
+  bankTransactionId: integer("bank_transaction_id").references(() => bankTransactionsTable.id, { onDelete: "restrict" }),
   details: jsonb("details").$type<{
     category?: string;
     commissionedAt?: string | null;
@@ -711,7 +712,9 @@ export const fixedAssetsTable = pgTable("fixed_assets", {
     salvageValue?: number;
   }>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("fixed_assets_bank_transaction_idx").on(table.bankTransactionId),
+]);
 
 export const operatingExpensesTable = pgTable("operating_expenses", {
   id: serial("id").primaryKey(),
