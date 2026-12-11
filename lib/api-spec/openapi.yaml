@@ -33,6 +33,42 @@ tags:
   - name: journal
     description: General journal and accounting reports
 paths:
+  /payroll/social-insurance-rates:
+    get:
+      operationId: listPayrollSocialInsuranceRates
+      tags: [settings]
+      responses:
+        "200":
+          description: Configured social insurance rates by effective date
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PayrollSocialInsuranceRatesResponse" }
+    post:
+      operationId: savePayrollSocialInsuranceRate
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PayrollSocialInsuranceRateInput" }
+      responses:
+        "200":
+          description: Social insurance rate saved and open payroll months flagged for refresh
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PayrollSocialInsuranceRateSaveResponse" }
+  /payroll/social-insurance-rates/{id}:
+    delete:
+      operationId: deletePayrollSocialInsuranceRate
+      tags: [settings]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Social insurance rate deleted and open payroll months flagged for refresh
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PayrollSocialInsuranceRateDeleteResponse" }
   /public-holidays:
     get:
       operationId: listPublicHolidays
@@ -3641,6 +3677,53 @@ components:
         officeRest: { type: boolean }
         shiftRest: { type: boolean }
         fiveTwoRest: { type: boolean }
+    PayrollSocialInsuranceRate:
+      type: object
+      required: [id, effectiveDate, rate, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        effectiveDate: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        rate: { type: number, enum: [0.115, 0.125, 0.135, 0.145] }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+    PayrollSocialInsuranceRateInput:
+      type: object
+      required: [effectiveDate, rate]
+      properties:
+        effectiveDate: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        rate: { type: number, enum: [0.115, 0.125, 0.135, 0.145] }
+    PayrollSocialInsuranceRatesResponse:
+      type: object
+      required: [defaultRate, allowedRates, items]
+      properties:
+        defaultRate: { type: number }
+        allowedRates:
+          type: array
+          items: { type: number }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PayrollSocialInsuranceRate" }
+    PayrollSocialInsuranceRateSaveResponse:
+      type: object
+      required: [item, affectedOpenMonths, affectedClosedMonths]
+      properties:
+        item: { $ref: "#/components/schemas/PayrollSocialInsuranceRate" }
+        affectedOpenMonths:
+          type: array
+          items: { type: string }
+        affectedClosedMonths:
+          type: array
+          items: { type: string }
+    PayrollSocialInsuranceRateDeleteResponse:
+      type: object
+      required: [affectedOpenMonths, affectedClosedMonths]
+      properties:
+        affectedOpenMonths:
+          type: array
+          items: { type: string }
+        affectedClosedMonths:
+          type: array
+          items: { type: string }
     PublicHoliday:
       allOf:
         - $ref: "#/components/schemas/PublicHolidayInput"

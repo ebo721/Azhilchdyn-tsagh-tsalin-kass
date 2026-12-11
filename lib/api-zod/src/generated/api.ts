@@ -8,6 +8,59 @@
 import * as zod from 'zod';
 
 
+export const listPayrollSocialInsuranceRatesResponseItemsItemEffectiveDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const ListPayrollSocialInsuranceRatesResponse = zod.object({
+  "defaultRate": zod.number(),
+  "allowedRates": zod.array(zod.number()),
+  "items": zod.array(zod.object({
+  "id": zod.number().int(),
+  "effectiveDate": zod.string().regex(listPayrollSocialInsuranceRatesResponseItemsItemEffectiveDateRegExp),
+  "rate": zod.union([zod.literal(0.115),zod.literal(0.125),zod.literal(0.135),zod.literal(0.145)]),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+}))
+})
+
+
+export const savePayrollSocialInsuranceRateBodyEffectiveDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const SavePayrollSocialInsuranceRateBody = zod.object({
+  "effectiveDate": zod.string().regex(savePayrollSocialInsuranceRateBodyEffectiveDateRegExp),
+  "rate": zod.union([zod.literal(0.115),zod.literal(0.125),zod.literal(0.135),zod.literal(0.145)])
+})
+
+export const savePayrollSocialInsuranceRateResponseItemEffectiveDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const SavePayrollSocialInsuranceRateResponse = zod.object({
+  "item": zod.object({
+  "id": zod.number().int(),
+  "effectiveDate": zod.string().regex(savePayrollSocialInsuranceRateResponseItemEffectiveDateRegExp),
+  "rate": zod.union([zod.literal(0.115),zod.literal(0.125),zod.literal(0.135),zod.literal(0.145)]),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+}),
+  "affectedOpenMonths": zod.array(zod.string()),
+  "affectedClosedMonths": zod.array(zod.string())
+})
+
+
+
+
+
+export const DeletePayrollSocialInsuranceRateParams = zod.object({
+  "id": zod.coerce.number().int().min(1)
+})
+
+export const DeletePayrollSocialInsuranceRateResponse = zod.object({
+  "affectedOpenMonths": zod.array(zod.string()),
+  "affectedClosedMonths": zod.array(zod.string())
+})
+
+
 export const listPublicHolidaysQueryYearMin = 2000;
 export const listPublicHolidaysQueryYearMax = 2100;
 

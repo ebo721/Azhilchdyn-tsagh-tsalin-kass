@@ -209,6 +209,10 @@ import type {
   PayrollPayables,
   PayrollSchedule,
   PayrollScheduleInput,
+  PayrollSocialInsuranceRateDeleteResponse,
+  PayrollSocialInsuranceRateInput,
+  PayrollSocialInsuranceRateSaveResponse,
+  PayrollSocialInsuranceRatesResponse,
   PayrollSummary,
   PendingFixedAsset,
   PendingFixedAssetSuggestion,
@@ -288,6 +292,207 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListPayrollSocialInsuranceRatesUrl = () => {
+
+
+
+
+  return `/api/payroll/social-insurance-rates`
+}
+
+export const listPayrollSocialInsuranceRates = async ( options?: Parameters<typeof customFetch>[1]): Promise<PayrollSocialInsuranceRatesResponse> => {
+
+  return customFetch<PayrollSocialInsuranceRatesResponse>(getListPayrollSocialInsuranceRatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPayrollSocialInsuranceRatesQueryKey = () => {
+    return [
+    `/api/payroll/social-insurance-rates`
+    ] as const;
+    }
+
+
+export const getListPayrollSocialInsuranceRatesQueryOptions = <TData = Awaited<ReturnType<typeof listPayrollSocialInsuranceRates>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPayrollSocialInsuranceRates>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPayrollSocialInsuranceRatesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPayrollSocialInsuranceRates>>> = ({ signal }) => listPayrollSocialInsuranceRates({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPayrollSocialInsuranceRates>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPayrollSocialInsuranceRatesQueryResult = NonNullable<Awaited<ReturnType<typeof listPayrollSocialInsuranceRates>>>
+export type ListPayrollSocialInsuranceRatesQueryError = ErrorType<unknown>
+
+
+
+export function useListPayrollSocialInsuranceRates<TData = Awaited<ReturnType<typeof listPayrollSocialInsuranceRates>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPayrollSocialInsuranceRates>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPayrollSocialInsuranceRatesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSavePayrollSocialInsuranceRateUrl = () => {
+
+
+
+
+  return `/api/payroll/social-insurance-rates`
+}
+
+export const savePayrollSocialInsuranceRate = async (payrollSocialInsuranceRateInput: PayrollSocialInsuranceRateInput, options?: Parameters<typeof customFetch>[1]): Promise<PayrollSocialInsuranceRateSaveResponse> => {
+
+  return customFetch<PayrollSocialInsuranceRateSaveResponse>(getSavePayrollSocialInsuranceRateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(payrollSocialInsuranceRateInput)
+  }
+);}
+
+
+
+
+
+export const getSavePayrollSocialInsuranceRateMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePayrollSocialInsuranceRate>>, TError,{data: BodyType<PayrollSocialInsuranceRateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePayrollSocialInsuranceRate>>, TError,{data: BodyType<PayrollSocialInsuranceRateInput>}, TContext> => {
+
+const mutationKey = ['savePayrollSocialInsuranceRate'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePayrollSocialInsuranceRate>>, {data: BodyType<PayrollSocialInsuranceRateInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  savePayrollSocialInsuranceRate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePayrollSocialInsuranceRateMutationResult = NonNullable<Awaited<ReturnType<typeof savePayrollSocialInsuranceRate>>>
+    export type SavePayrollSocialInsuranceRateMutationBody = BodyType<PayrollSocialInsuranceRateInput>
+    export type SavePayrollSocialInsuranceRateMutationError = ErrorType<unknown>
+
+    export const useSavePayrollSocialInsuranceRate = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePayrollSocialInsuranceRate>>, TError,{data: BodyType<PayrollSocialInsuranceRateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof savePayrollSocialInsuranceRate>>,
+        TError,
+        {data: BodyType<PayrollSocialInsuranceRateInput>},
+        TContext
+      > => {
+      return useMutation(getSavePayrollSocialInsuranceRateMutationOptions(options));
+    }
+
+export const getDeletePayrollSocialInsuranceRateUrl = (id: number,) => {
+
+
+
+
+  return `/api/payroll/social-insurance-rates/${id}`
+}
+
+export const deletePayrollSocialInsuranceRate = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<PayrollSocialInsuranceRateDeleteResponse> => {
+
+  return customFetch<PayrollSocialInsuranceRateDeleteResponse>(getDeletePayrollSocialInsuranceRateUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePayrollSocialInsuranceRateMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePayrollSocialInsuranceRate>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePayrollSocialInsuranceRate>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deletePayrollSocialInsuranceRate'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePayrollSocialInsuranceRate>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deletePayrollSocialInsuranceRate(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePayrollSocialInsuranceRateMutationResult = NonNullable<Awaited<ReturnType<typeof deletePayrollSocialInsuranceRate>>>
+
+    export type DeletePayrollSocialInsuranceRateMutationError = ErrorType<unknown>
+
+    export const useDeletePayrollSocialInsuranceRate = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePayrollSocialInsuranceRate>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deletePayrollSocialInsuranceRate>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeletePayrollSocialInsuranceRateMutationOptions(options));
+    }
 
 export const getListPublicHolidaysUrl = (params: ListPublicHolidaysParams,) => {
   const normalizedParams = new URLSearchParams();

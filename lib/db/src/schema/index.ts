@@ -732,6 +732,17 @@ export const operatingExpensesTable = pgTable("operating_expenses", {
   uniqueIndex("operating_expenses_cash_transaction_idx").on(table.cashTransactionId),
 ]);
 
+export const payrollSocialInsuranceRatesTable = pgTable("payroll_social_insurance_rates", {
+  id: serial("id").primaryKey(),
+  effectiveDate: date("effective_date", { mode: "string" }).notNull().unique(),
+  rate: numeric("rate", { precision: 5, scale: 4, mode: "number" }).notNull(),
+  createdBy: integer("created_by").references(() => usersTable.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check("payroll_social_insurance_rates_rate_check", sql`${table.rate} IN (0.1150, 0.1250, 0.1350, 0.1450)`),
+]);
+
 export const deletionRequestsTable = pgTable("deletion_requests", {
   id: serial("id").primaryKey(),
   targetPath: text("target_path").notNull(),
@@ -760,6 +771,7 @@ export const insertCashTransactionSchema = createInsertSchema(cashTransactionsTa
 export type Employee = typeof employeesTable.$inferSelect;
 export type EmployeeSalaryHistory = typeof employeeSalaryHistoryTable.$inferSelect;
 export type PayrollScheduleSettings = typeof payrollScheduleSettingsTable.$inferSelect;
+export type PayrollSocialInsuranceRate = typeof payrollSocialInsuranceRatesTable.$inferSelect;
 export type User = typeof usersTable.$inferSelect;
 export type ChartOfAccount = typeof chartOfAccountsTable.$inferSelect;
 export type JournalEntry = typeof journalEntriesTable.$inferSelect;
