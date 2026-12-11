@@ -4816,6 +4816,16 @@ export const ListPendingPurchaseSuggestionsResponse = zod.array(ListPendingPurch
 /**
  * @summary List inventory purchases
  */
+export const listInventoryPurchasesQueryMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
+
+export const ListInventoryPurchasesQueryParams = zod.object({
+  "month": zod.coerce.string().regex(listInventoryPurchasesQueryMonthRegExp).optional(),
+  "itemId": zod.coerce.number().int().min(1).optional(),
+  "supplierName": zod.coerce.string().optional()
+})
+
 export const listInventoryPurchasesResponseDiscountAmountMin = 0;
 
 export const listInventoryPurchasesResponseRemainingAmountMin = 0;

@@ -157,6 +157,7 @@ import type {
   ListAttendanceParams,
   ListCashPayableSettlementsParams,
   ListFixedAssetBankSuggestionsParams,
+  ListInventoryPurchasesParams,
   ListJournalEntriesParams,
   ListJournalPayablesParams,
   ListJournalReceivablesParams,
@@ -10529,20 +10530,27 @@ export function useListPendingPurchaseSuggestions<TData = Awaited<ReturnType<typ
 
 
 
-export const getListInventoryPurchasesUrl = () => {
+export const getListInventoryPurchasesUrl = (params?: ListInventoryPurchasesParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/inventory/purchases`
+  return stringifiedParams.length > 0 ? `/api/inventory/purchases?${stringifiedParams}` : `/api/inventory/purchases`
 }
 
 /**
  * @summary List inventory purchases
  */
-export const listInventoryPurchases = async ( options?: Parameters<typeof customFetch>[1]): Promise<InventoryPurchase[]> => {
+export const listInventoryPurchases = async (params?: ListInventoryPurchasesParams, options?: Parameters<typeof customFetch>[1]): Promise<InventoryPurchase[]> => {
 
-  return customFetch<InventoryPurchase[]>(getListInventoryPurchasesUrl(),
+  return customFetch<InventoryPurchase[]>(getListInventoryPurchasesUrl(params),
   {
     ...options,
     method: 'GET'
@@ -10555,23 +10563,23 @@ export const listInventoryPurchases = async ( options?: Parameters<typeof custom
 
 
 
-export const getListInventoryPurchasesQueryKey = () => {
+export const getListInventoryPurchasesQueryKey = (params?: ListInventoryPurchasesParams,) => {
     return [
-    `/api/inventory/purchases`
+    `/api/inventory/purchases`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListInventoryPurchasesQueryOptions = <TData = Awaited<ReturnType<typeof listInventoryPurchases>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInventoryPurchases>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListInventoryPurchasesQueryOptions = <TData = Awaited<ReturnType<typeof listInventoryPurchases>>, TError = ErrorType<unknown>>(params?: ListInventoryPurchasesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInventoryPurchases>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListInventoryPurchasesQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListInventoryPurchasesQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInventoryPurchases>>> = ({ signal }) => listInventoryPurchases({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInventoryPurchases>>> = ({ signal }) => listInventoryPurchases(params, { signal, ...requestOptions });
 
 
 
@@ -10589,11 +10597,11 @@ export type ListInventoryPurchasesQueryError = ErrorType<unknown>
  */
 
 export function useListInventoryPurchases<TData = Awaited<ReturnType<typeof listInventoryPurchases>>, TError = ErrorType<unknown>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInventoryPurchases>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: ListInventoryPurchasesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInventoryPurchases>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getListInventoryPurchasesQueryOptions(options)
+  const queryOptions = getListInventoryPurchasesQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

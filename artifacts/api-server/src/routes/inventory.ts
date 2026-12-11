@@ -70,6 +70,7 @@ import {
   DeleteCashTransactionParams,
   CreateInventoryPurchaseBody,
   CreateInventoryPurchaseResponse,
+  ListInventoryPurchasesQueryParams,
   ListInventoryPurchasesResponse,
   ListInventorySuppliersResponse,
   UpdateInventorySupplierBody,
@@ -149,7 +150,7 @@ import {
   UpdateChartOfAccountResponse,
   DeleteChartOfAccountParams,
 } from "@workspace/api-zod";
-import { and, or, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, or, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import {
   attendanceTable,
   cashTransactionsTable,
@@ -247,18 +248,50 @@ router.post("/inventory/pending-purchases/:id/register", async (req, res, next) 
   }
 });
 
-router.get("/inventory/purchases", async (_req, res, next) => {
+router.get("/inventory/purchases", async (req, res, next) => {
   try {
-    const [purchases, items, closures, paymentGroups, bankLinks, settlements] = await Promise.all([
-      db.select({
-        purchase: inventoryPurchasesTable,
-        accountCode: chartOfAccountsTable.code,
-        accountName: chartOfAccountsTable.name,
-      }).from(inventoryPurchasesTable)
-        .leftJoin(chartOfAccountsTable, eq(inventoryPurchasesTable.accountId, chartOfAccountsTable.id))
-        .orderBy(desc(inventoryPurchasesTable.date), desc(inventoryPurchasesTable.id)),
-      db.select().from(inventoryPurchaseItemsTable).orderBy(inventoryPurchaseItemsTable.id),
-      db.select({ date: cashClosuresTable.date }).from(cashClosuresTable),
+    const query = ListInventoryPurchasesQueryParams.parse(req.query);
+    const conditions = [];
+    if (query.month) {
+      const [year, monthNum] = query.month.split("-").map(Number);
+      const start = `${query.month}-01`;
+      const nextMonth = monthNum === 12
+        ? `${year + 1}-01-01`
+        : `${year}-${String(monthNum + 1).padStart(2, "0")}-01`;
+      conditions.push(and(gte(inventoryPurchasesTable.date, start), lt(inventoryPurchasesTable.date, nextMonth)));
+    }
+    if (query.itemId !== undefined) {
+      conditions.push(sql`EXISTS (
+        SELECT 1 FROM ${inventoryPurchaseItemsTable} pi
+        WHERE pi.purchase_id = ${inventoryPurchasesTable.id} AND pi.inventory_item_id = ${query.itemId}
+      )`);
+    }
+    if (query.supplierName !== undefined && query.supplierName.trim() !== "") {
+      const normalizedSupplier = query.supplierName.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("mn-MN");
+      conditions.push(sql`lower(regexp_replace(btrim(${inventoryPurchasesTable.documentName}), '\s+', ' ', 'g')) = ${normalizedSupplier}`);
+    }
+    const baseQuery = db.select({
+      purchase: inventoryPurchasesTable,
+      accountCode: chartOfAccountsTable.code,
+      accountName: chartOfAccountsTable.name,
+    }).from(inventoryPurchasesTable)
+      .leftJoin(chartOfAccountsTable, eq(inventoryPurchasesTable.accountId, chartOfAccountsTable.id));
+    const purchases = await (conditions.length ? baseQuery.where(and(...conditions)) : baseQuery)
+      .orderBy(desc(inventoryPurchasesTable.date), desc(inventoryPurchasesTable.id));
+
+    if (purchases.length === 0) {
+      res.json([]);
+      return;
+    }
+
+    const purchaseIds = purchases.map((row) => row.purchase.id);
+    const purchaseDates = [...new Set(purchases.map((row) => row.purchase.date))];
+    const [items, closures, paymentGroups, bankLinks, settlements] = await Promise.all([
+      db.select().from(inventoryPurchaseItemsTable)
+        .where(inArray(inventoryPurchaseItemsTable.purchaseId, purchaseIds))
+        .orderBy(inventoryPurchaseItemsTable.id),
+      db.select({ date: cashClosuresTable.date }).from(cashClosuresTable)
+        .where(inArray(cashClosuresTable.date, purchaseDates)),
       db.select({
         purchaseId: inventoryPurchasePaymentGroupMembersTable.purchaseId,
         bankTransactionId: inventoryPurchasePaymentGroupsTable.bankTransactionId,
@@ -267,12 +300,21 @@ router.get("/inventory/purchases", async (_req, res, next) => {
           inventoryPurchasePaymentGroupsTable.id,
           inventoryPurchasePaymentGroupMembersTable.groupId,
         ))
-        .where(eq(inventoryPurchasePaymentGroupsTable.status, "active")),
+        .where(and(
+          eq(inventoryPurchasePaymentGroupsTable.status, "active"),
+          inArray(inventoryPurchasePaymentGroupMembersTable.purchaseId, purchaseIds),
+        )),
       inventoryPurchaseBankLinks(),
-      inventoryReceivableSettlements(),
+      inventoryReceivableSettlements(db, purchaseIds),
     ]);
     const closedDates = new Set(closures.map((closure) => closure.date));
     const paymentGroupByPurchase = new Map(paymentGroups.map((group) => [group.purchaseId, group.bankTransactionId]));
+    const itemsByPurchase = new Map<number, typeof items>();
+    for (const item of items) {
+      const list = itemsByPurchase.get(item.purchaseId);
+      if (list) list.push(item);
+      else itemsByPurchase.set(item.purchaseId, [item]);
+    }
     res.json(ListInventoryPurchasesResponse.parse(purchases.map((row) => {
       const receivableSettlements = settlements.filter(s => s.purchaseId === row.purchase.id);
       return ({
@@ -296,8 +338,7 @@ router.get("/inventory/purchases", async (_req, res, next) => {
       bankConnections: bankLinks.get(row.purchase.id) ?? [],
       createdAt: row.purchase.createdAt.toISOString(),
       editable: !closedDates.has(row.purchase.date) && receivableSettlements.length === 0,
-      items: items
-        .filter((item) => item.purchaseId === row.purchase.id)
+      items: (itemsByPurchase.get(row.purchase.id) ?? [])
         .map((item) => ({
           id: item.id,
           inventoryItemId: item.inventoryItemId,

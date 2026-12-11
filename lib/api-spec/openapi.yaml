@@ -2451,6 +2451,24 @@ paths:
       operationId: listInventoryPurchases
       tags: [inventory]
       summary: List inventory purchases
+      parameters:
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+        - name: itemId
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: supplierName
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Inventory purchases
