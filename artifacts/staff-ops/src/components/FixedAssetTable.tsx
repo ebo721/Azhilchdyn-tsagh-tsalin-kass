@@ -28,7 +28,9 @@ export function FixedAssetTable({ assets, onEdit, onDelete, deleting }: {
       <td className="px-4 py-4 text-xs">{asset.purchased ? 'Худалдан авсан' : 'Бүртгэсэн'}</td>
       <td className="px-4 py-4 text-xs" data-testid={`status-fixed-asset-bank-link-${asset.id}`}>{asset.bankTransactionId
         ? <span className="font-semibold text-emerald-700">Холбогдсон · банк #{asset.bankTransactionId}</span>
-        : <span className="text-muted-foreground">Банкны холбоосгүй</span>}</td>
+        : asset.payableId
+          ? <span className="font-semibold text-primary" data-testid={`status-fixed-asset-payable-link-${asset.id}`}>Ажилтны өглөг #{asset.payableId}</span>
+          : <span className="text-muted-foreground">Банкны холбоосгүй</span>}</td>
       <td className="px-4 py-4"><div className="flex justify-end gap-1">
         <Button size="icon" variant="ghost" aria-label={`${asset.name} засах`} onClick={() => onEdit(asset)} data-testid={`button-edit-fixed-asset-${asset.id}`}><Pencil className="size-4" /></Button>
         <Button size="icon" variant="ghost" aria-label={`${asset.name} устгах`} disabled={deleting} onClick={() => onDelete(asset)} data-testid={`button-delete-fixed-asset-${asset.id}`}><Trash2 className="size-4" /></Button>

@@ -101,6 +101,7 @@ import type {
   EmployeeInsuranceImportInput,
   EmployeeInsuranceImportPreview,
   EmployeeInsuranceImportResult,
+  EmployeePayableInput,
   EmployeeSalaryBankAccount,
   EmployeeSalaryHistory,
   EmployeeSalaryHistoryUpdate,
@@ -14727,14 +14728,14 @@ export const getCreateEmployeePayableUrl = () => {
 /**
  * @summary Register an employee payable with a balanced journal
  */
-export const createEmployeePayable = async (employeeArApInput: EmployeeArApInput, options?: Parameters<typeof customFetch>[1]): Promise<JournalPayable> => {
+export const createEmployeePayable = async (employeePayableInput: NonReadonly<EmployeePayableInput>, options?: Parameters<typeof customFetch>[1]): Promise<JournalPayable> => {
 
   return customFetch<JournalPayable>(getCreateEmployeePayableUrl(),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(employeeArApInput)
+    body: JSON.stringify(employeePayableInput)
   }
 );}
 
@@ -14742,9 +14743,9 @@ export const createEmployeePayable = async (employeeArApInput: EmployeeArApInput
 
 
 
-export const getCreateEmployeePayableMutationOptions = <TError = ErrorType<BadRequestResponse | void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createEmployeePayable>>, TError,{data: BodyType<EmployeeArApInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createEmployeePayable>>, TError,{data: BodyType<EmployeeArApInput>}, TContext> => {
+export const getCreateEmployeePayableMutationOptions = <TError = ErrorType<BadRequestResponse | void | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createEmployeePayable>>, TError,{data: BodyType<NonReadonly<EmployeePayableInput>>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createEmployeePayable>>, TError,{data: BodyType<NonReadonly<EmployeePayableInput>>}, TContext> => {
 
 const mutationKey = ['createEmployeePayable'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -14756,7 +14757,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createEmployeePayable>>, {data: BodyType<EmployeeArApInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createEmployeePayable>>, {data: BodyType<NonReadonly<EmployeePayableInput>>}> = (props) => {
           const {data} = props ?? {};
 
           return  createEmployeePayable(data,requestOptions)
@@ -14770,18 +14771,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateEmployeePayableMutationResult = NonNullable<Awaited<ReturnType<typeof createEmployeePayable>>>
-    export type CreateEmployeePayableMutationBody = BodyType<EmployeeArApInput>
-    export type CreateEmployeePayableMutationError = ErrorType<BadRequestResponse | void>
+    export type CreateEmployeePayableMutationBody = BodyType<NonReadonly<EmployeePayableInput>>
+    export type CreateEmployeePayableMutationError = ErrorType<BadRequestResponse | void | ConflictResponse>
 
     /**
  * @summary Register an employee payable with a balanced journal
  */
-export const useCreateEmployeePayable = <TError = ErrorType<BadRequestResponse | void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createEmployeePayable>>, TError,{data: BodyType<EmployeeArApInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+export const useCreateEmployeePayable = <TError = ErrorType<BadRequestResponse | void | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createEmployeePayable>>, TError,{data: BodyType<NonReadonly<EmployeePayableInput>>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createEmployeePayable>>,
         TError,
-        {data: BodyType<EmployeeArApInput>},
+        {data: BodyType<NonReadonly<EmployeePayableInput>>},
         TContext
       > => {
       return useMutation(getCreateEmployeePayableMutationOptions(options));

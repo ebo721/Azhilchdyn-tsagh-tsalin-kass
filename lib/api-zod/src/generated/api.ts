@@ -6234,6 +6234,7 @@ export const DeleteInventoryIssueResponse = zod.void()
  * @summary List equipment and fixed assets
  */
 
+
 export const listFixedAssetsResponseDetailsCategoryMax = 100;
 
 export const listFixedAssetsResponseDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
@@ -6256,6 +6257,7 @@ export const ListFixedAssetsResponseItem = zod.object({
   "date": zod.string(),
   "purchased": zod.boolean(),
   "bankTransactionId": zod.number().int().min(1).nullable(),
+  "payableId": zod.number().int().min(1).nullish(),
   "createdAt": zod.string(),
   "assetCode": zod.string().optional(),
   "details": zod.object({
@@ -6316,6 +6318,7 @@ export const CreateFixedAssetBody = zod.object({
 })
 
 
+
 export const createFixedAssetResponseDetailsCategoryMax = 100;
 
 export const createFixedAssetResponseDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
@@ -6338,6 +6341,7 @@ export const CreateFixedAssetResponse = zod.object({
   "date": zod.string(),
   "purchased": zod.boolean(),
   "bankTransactionId": zod.number().int().min(1).nullable(),
+  "payableId": zod.number().int().min(1).nullish(),
   "createdAt": zod.string(),
   "assetCode": zod.string().optional(),
   "details": zod.object({
@@ -6553,6 +6557,7 @@ export const UpdateFixedAssetBody = zod.object({
 })
 
 
+
 export const updateFixedAssetResponseDetailsCategoryMax = 100;
 
 export const updateFixedAssetResponseDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
@@ -6575,6 +6580,7 @@ export const UpdateFixedAssetResponse = zod.object({
   "date": zod.string(),
   "purchased": zod.boolean(),
   "bankTransactionId": zod.number().int().min(1).nullable(),
+  "payableId": zod.number().int().min(1).nullish(),
   "createdAt": zod.string(),
   "assetCode": zod.string().optional(),
   "details": zod.object({
@@ -6982,6 +6988,26 @@ export const createEmployeePayableBodyDescriptionMax = 500;
 
 export const createEmployeePayableBodyCounterAccountIdMax = 2147483647;
 
+export const createEmployeePayableBodyFixedAssetIdMax = 2147483647;
+
+export const createEmployeePayableBodyFixedAssetNameMax = 200;
+
+export const createEmployeePayableBodyFixedAssetUnitPriceMin = 0.01;
+export const createEmployeePayableBodyFixedAssetUnitPriceMax = 999999999999.99;
+
+export const createEmployeePayableBodyFixedAssetQuantityMax = 1000000;
+
+export const createEmployeePayableBodyFixedAssetDetailsCategoryMax = 100;
+
+export const createEmployeePayableBodyFixedAssetDetailsCommissionedAtRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+export const createEmployeePayableBodyFixedAssetDetailsLocationMax = 200;
+
+
+export const createEmployeePayableBodyFixedAssetDetailsUsefulLifeMonthsMax = 1200;
+
+export const createEmployeePayableBodyFixedAssetDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
+export const createEmployeePayableBodyFixedAssetDetailsSalvageValueMin = 0;
+
 
 
 export const CreateEmployeePayableBody = zod.object({
@@ -6989,7 +7015,24 @@ export const CreateEmployeePayableBody = zod.object({
   "date": zod.string().regex(createEmployeePayableBodyDateRegExp),
   "amount": zod.number().min(createEmployeePayableBodyAmountMin).max(createEmployeePayableBodyAmountMax),
   "description": zod.string().min(1).max(createEmployeePayableBodyDescriptionMax),
-  "counterAccountId": zod.number().int().min(1).max(createEmployeePayableBodyCounterAccountIdMax)
+  "counterAccountId": zod.number().int().min(1).max(createEmployeePayableBodyCounterAccountIdMax),
+  "fixedAssetId": zod.number().int().min(1).max(createEmployeePayableBodyFixedAssetIdMax).optional(),
+  "fixedAsset": zod.object({
+  "name": zod.string().min(1).max(createEmployeePayableBodyFixedAssetNameMax),
+  "unitPrice": zod.number().min(createEmployeePayableBodyFixedAssetUnitPriceMin).max(createEmployeePayableBodyFixedAssetUnitPriceMax),
+  "quantity": zod.number().int().min(1).max(createEmployeePayableBodyFixedAssetQuantityMax),
+  "details": zod.object({
+  "category": zod.string().max(createEmployeePayableBodyFixedAssetDetailsCategoryMax).optional(),
+  "commissionedAt": zod.string().regex(createEmployeePayableBodyFixedAssetDetailsCommissionedAtRegExp).nullish(),
+  "location": zod.string().max(createEmployeePayableBodyFixedAssetDetailsLocationMax).optional(),
+  "responsibleEmployeeId": zod.number().int().min(1).nullish(),
+  "responsibleName": zod.string().nullish(),
+  "depreciationEnabled": zod.boolean().optional(),
+  "usefulLifeMonths": zod.number().int().min(1).max(createEmployeePayableBodyFixedAssetDetailsUsefulLifeMonthsMax).nullish(),
+  "depreciationStartMonth": zod.string().regex(createEmployeePayableBodyFixedAssetDetailsDepreciationStartMonthRegExp).nullish(),
+  "salvageValue": zod.number().min(createEmployeePayableBodyFixedAssetDetailsSalvageValueMin).optional()
+}).optional()
+}).optional()
 })
 
 export const createEmployeePayableResponseDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');

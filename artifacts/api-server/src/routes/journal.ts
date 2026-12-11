@@ -7,19 +7,21 @@ import {
   ListJournalReceivablesQueryParams, ListJournalReceivablesResponse, ListJournalPayablesQueryParams,
   ListJournalPayablesResponse, ListJournalSuppliersResponse, CreateJournalSupplierBody, CreateJournalSupplierResponse,
   CreateEmployeeReceivableBody, CreateEmployeeReceivableResponse,
-  CreateEmployeePayableResponse, GetPayrollPayablesResponse,
+  CreateEmployeePayableBody, CreateEmployeePayableResponse, GetPayrollPayablesResponse,
 } from "@workspace/api-zod";
 import { and, asc, desc, eq, gte, lte, inArray, sql } from "drizzle-orm";
-import { db, bankTransactionsTable, cashTransactionsTable, chartOfAccountsTable, journalEntriesTable, journalLinesTable, receivablesTable, receivableAllocationsTable, payablesTable, payableAllocationsTable, employeesTable, inventorySuppliersTable, type JournalEntry, type JournalLine } from "@workspace/db";
+import { db, bankTransactionsTable, cashTransactionsTable, chartOfAccountsTable, fixedAssetsTable, journalEntriesTable, journalLinesTable, receivablesTable, receivableAllocationsTable, payablesTable, payableAllocationsTable, employeesTable, inventorySuppliersTable, type JournalEntry, type JournalLine } from "@workspace/db";
 import { getStaffSession } from "../lib/hr-session.js";
 import { hasEditAccess } from "../lib/staff-menu-access.js";
 import {
   JournalValidationError, postJournalEntry, voidJournalEntry,
 } from "../lib/journal-posting.js";
-import type { Tx } from "../lib/route-shared.js";
+import { money, type Tx } from "../lib/route-shared.js";
 import { readPayrollPayables } from "../lib/payroll-payables.js";
 import { PayrollBalancesNotReadyError } from "../lib/payroll-balance-store.js";
 import { inventoryReceivableSource } from "../lib/inventory-receivable-settlement.js";
+import { fixedAssetDetails } from "../lib/fixed-asset-details.js";
+import { activeFixedAssetPayable, fixedAssetPayableSource } from "../lib/fixed-asset-payables.js";
 
 const router: IRouter = Router();
 
@@ -32,15 +34,24 @@ router.get("/journal/payables/payroll-balances", async (_req, res, next) => {
   }
 });
 
+class PayableConflictError extends Error {}
+
 // Both employee balance forms use the same journal posting/allocation lifecycle.
 function registerEmployeeBalance(kind: "receivable" | "payable") {
   return async (req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
-    const parsed = CreateEmployeeReceivableBody.safeParse(req.body);
+    const payableParsed = kind === "payable" ? CreateEmployeePayableBody.safeParse(req.body) : null;
+    const receivableParsed = kind === "receivable" ? CreateEmployeeReceivableBody.safeParse(req.body) : null;
+    const parsed = payableParsed ?? receivableParsed!;
     if (!parsed.success) return res.status(400).json({ error: "Ажилтан, огноо, дүн, тайлбар болон харгалзах дансыг зөв оруулна уу" });
     try {
       const input = parsed.data;
+      const fixedAssetId = payableParsed?.success ? payableParsed.data.fixedAssetId : undefined;
+      const fixedAssetInput = payableParsed?.success ? payableParsed.data.fixedAsset : undefined;
       if (Number(input.amount.toFixed(2)) !== input.amount || !input.description.trim()) {
         throw new JournalValidationError("Дүнг хоёр хүртэл бутархай оронтой, тайлбарыг хоосон биш оруулна уу");
+      }
+      if (fixedAssetId !== undefined && fixedAssetInput !== undefined) {
+        throw new JournalValidationError("Бүртгэлтэй хөрөнгө сонгох ба шинэ хөрөнгө үүсгэхийг зэрэг илгээх боломжгүй");
       }
       const date = journalDate(input.date);
       const session = await getStaffSession(req);
@@ -62,8 +73,63 @@ function registerEmployeeBalance(kind: "receivable" | "payable") {
         }
         const description = input.description.trim();
         const receivable = kind === "receivable";
+        let sourceType: string = "manual";
+        let sourceId: number | null = null;
+        if (!receivable && counter.code === "1800") {
+          if (fixedAssetId === undefined && fixedAssetInput === undefined) {
+            throw new JournalValidationError("1800 Үндсэн хөрөнгө дансаар өглөг бүртгэхэд холбох эд хөрөнгө сонгох эсвэл шинээр бүртгэнэ үү");
+          }
+          if (fixedAssetId !== undefined) {
+            const [asset] = await tx.select().from(fixedAssetsTable)
+              .where(eq(fixedAssetsTable.id, fixedAssetId)).for("update");
+            if (!asset) throw new JournalValidationError("Сонгосон эд хөрөнгө олдсонгүй");
+            const [existingCash] = await tx.select({ id: cashTransactionsTable.id })
+              .from(cashTransactionsTable)
+              .where(and(
+                eq(cashTransactionsTable.sourceType, "fixed_asset_purchase"),
+                eq(cashTransactionsTable.sourceKey, `fixed-asset:${asset.id}`),
+              )).limit(1);
+            const existingPayable = await activeFixedAssetPayable(tx, asset.id);
+            if (asset.purchased || existingCash || existingPayable) {
+              throw new PayableConflictError("Энэ эд хөрөнгө аль хэдийн худалдан авалт эсвэл өглөгтэй холбогдсон байна");
+            }
+            const assetTotal = money(Number(asset.unitPrice) * Number(asset.quantity));
+            if (assetTotal !== money(input.amount)) {
+              throw new JournalValidationError("Сонгосон эд хөрөнгийн нийт дүн өглөгийн дүнтэй таарах ёстой");
+            }
+            if (asset.date > date) {
+              throw new JournalValidationError("Өглөгийн огноо эд хөрөнгийн огнооноос өмнө байж болохгүй");
+            }
+            await tx.update(fixedAssetsTable).set({ purchased: true }).where(eq(fixedAssetsTable.id, asset.id));
+            sourceType = fixedAssetPayableSource;
+            sourceId = asset.id;
+          } else if (fixedAssetInput !== undefined) {
+            const assetName = fixedAssetInput.name.trim();
+            if (!assetName) throw new JournalValidationError("Хөрөнгийн нэр хоосон байж болохгүй");
+            if (money(fixedAssetInput.unitPrice) !== fixedAssetInput.unitPrice) {
+              throw new JournalValidationError("Хөрөнгийн нэгж үнэ 2 орны нарийвчлалтай байх ёстой");
+            }
+            const assetTotal = money(fixedAssetInput.unitPrice * fixedAssetInput.quantity);
+            if (assetTotal !== money(input.amount)) {
+              throw new JournalValidationError("Шинэ эд хөрөнгийн нийт дүн өглөгийн дүнтэй таарах ёстой");
+            }
+            const details = await fixedAssetDetails(tx, fixedAssetInput.details, assetTotal);
+            const [created] = await tx.insert(fixedAssetsTable).values({
+              name: assetName,
+              unitPrice: fixedAssetInput.unitPrice,
+              quantity: fixedAssetInput.quantity,
+              date,
+              purchased: true,
+              details,
+            }).returning({ id: fixedAssetsTable.id });
+            sourceType = fixedAssetPayableSource;
+            sourceId = created.id;
+          }
+        } else if (fixedAssetId !== undefined || fixedAssetInput !== undefined) {
+          throw new JournalValidationError("Эд хөрөнгийн холбоосыг зөвхөн 1800 Үндсэн хөрөнгө данстай өглөг дээр ашиглана");
+        }
         const result = await postJournalEntry(tx, {
-          date, description, sourceType: "manual", sourceId: null, createdBy: session.id,
+          date, description, sourceType, sourceId, createdBy: session.id,
           lines: [
             { accountId: account.id, debit: receivable ? input.amount : 0, credit: receivable ? 0 : input.amount,
               memo: description, allocation: { kind: "create", partyType: "employee", employeeId: employee.id } },
@@ -84,6 +150,7 @@ function registerEmployeeBalance(kind: "receivable" | "payable") {
       });
       return res.status(201).json(record);
     } catch (error) {
+      if (error instanceof PayableConflictError) return res.status(409).json({ error: error.message });
       if (error instanceof JournalValidationError) return res.status(400).json({ error: error.message });
       return next(error);
     }
@@ -390,7 +457,13 @@ router.post("/journal/entries/:id/void", async (req, res, next) => {
         if (original?.sourceType === "payroll_advance_receivable") return "advance_receivable_owned" as const;
         if (original?.sourceType === inventoryReceivableSource) return "inventory_receivable_owned" as const;
       }
-      return voidJournalEntry(tx, { journalEntryId: id, voidedBy: session?.id ?? null });
+      const voided = await voidJournalEntry(tx, { journalEntryId: id, voidedBy: session?.id ?? null });
+      if (entry?.sourceType === fixedAssetPayableSource && entry.sourceId !== null) {
+        await tx.update(fixedAssetsTable)
+          .set({ purchased: false })
+          .where(eq(fixedAssetsTable.id, entry.sourceId));
+      }
+      return voided;
     });
     if (result === "fixed_asset_owned") {
       return res.status(409).json({ error: "Эд хөрөнгийн журналыг шууд буцаахгүй. Эд хөрөнгийн бүртгэлээс засна уу" });

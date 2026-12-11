@@ -32,6 +32,7 @@ import { postJournalEntry, voidJournalEntry } from "../lib/journal-posting.js";
 import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import { isCashDateClosed, isValidCalendarDate, money, type Tx } from "../lib/route-shared.js";
 import { fixedAssetDetails, fixedAssetView } from "../lib/fixed-asset-details.js";
+import { activeFixedAssetPayable, activeFixedAssetPayableMap } from "../lib/fixed-asset-payables.js";
 import { listPendingFixedAssets, pendingFixedAssetSuggestions, registerPendingFixedAsset } from "../lib/pending-fixed-assets.js";
 
 const router: IRouter = Router();
@@ -80,12 +81,13 @@ async function postFixedAssetJournal(
 
 router.get("/fixed-assets", async (_req, res, next) => {
   try {
-    const [rows, purchaseCashRows] = await Promise.all([
+    const [rows, purchaseCashRows, payableByAssetId] = await Promise.all([
       db.select().from(fixedAssetsTable).orderBy(desc(fixedAssetsTable.date), desc(fixedAssetsTable.id)),
       db.select({
         sourceKey: cashTransactionsTable.sourceKey,
         bankTransactionId: cashTransactionsTable.bankTransactionId,
       }).from(cashTransactionsTable).where(eq(cashTransactionsTable.sourceType, "fixed_asset_purchase")),
+      activeFixedAssetPayableMap(),
     ]);
     const bankTransactionBySourceKey = new Map(
       purchaseCashRows.map((cash) => [cash.sourceKey, cash.bankTransactionId]),
@@ -96,6 +98,7 @@ router.get("/fixed-assets", async (_req, res, next) => {
       quantity: Number(asset.quantity),
       totalAmount: money(Number(asset.unitPrice) * Number(asset.quantity)),
       bankTransactionId: bankTransactionBySourceKey.get(`fixed-asset:${asset.id}`) ?? null,
+      payableId: payableByAssetId.get(asset.id) ?? null,
       createdAt: asset.createdAt.toISOString(),
     }))));
   } catch (error) {
@@ -272,6 +275,7 @@ router.post("/fixed-assets", async (req, res, next) => {
       quantity: Number(asset.quantity),
       totalAmount,
       bankTransactionId: null,
+      payableId: null,
       createdAt: asset.createdAt.toISOString(),
     }));
   } catch (error) {
@@ -307,6 +311,29 @@ router.put("/fixed-assets/:id", async (req, res, next) => {
         .where(eq(fixedAssetsTable.id, id))
         .for("update");
       if (!lockedExisting) return { kind: "missing" as const };
+      const linkedPayable = await activeFixedAssetPayable(tx, id);
+      if (linkedPayable) {
+        if (!input.purchased
+          || input.date !== lockedExisting.date
+          || money(Number(linkedPayable.originalAmount)) !== totalAmount) {
+          return { kind: "payable_linked_conflict" as const };
+        }
+        const details = await fixedAssetDetails(tx, input.details, totalAmount, lockedExisting.details);
+        const [updated] = await tx.update(fixedAssetsTable).set({
+          details,
+          name,
+          unitPrice: input.unitPrice,
+          quantity: input.quantity,
+          date: input.date,
+          purchased: true,
+        }).where(eq(fixedAssetsTable.id, id)).returning();
+        return {
+          kind: "updated" as const,
+          asset: updated,
+          bankTransactionId: null,
+          payableId: linkedPayable.payableId,
+        };
+      }
       const affectedDates = new Set<string>();
       if (lockedExisting.purchased) affectedDates.add(lockedExisting.date);
       if (input.purchased) affectedDates.add(input.date);
@@ -396,6 +423,7 @@ router.put("/fixed-assets/:id", async (req, res, next) => {
         kind: "updated" as const,
         asset: updated,
         bankTransactionId: oldCash?.bankTransactionId ?? null,
+        payableId: null,
       };
     });
     if (result.kind === "missing") {
@@ -410,12 +438,17 @@ router.put("/fixed-assets/:id", async (req, res, next) => {
       res.status(409).json({ error: "Засварласан огноо, нийт дүн банкны гүйлгээтэй таарах ёстой" });
       return;
     }
+    if (result.kind === "payable_linked_conflict") {
+      res.status(409).json({ error: "Ажилтны өглөгтэй холбогдсон эд хөрөнгийн огноо, дүн болон төлөвийг өөрчлөх боломжгүй" });
+      return;
+    }
     res.json(UpdateFixedAssetResponse.parse({
       ...fixedAssetView(result.asset),
       unitPrice: Number(result.asset.unitPrice),
       quantity: Number(result.asset.quantity),
       totalAmount,
       bankTransactionId: result.bankTransactionId,
+      payableId: result.payableId,
       createdAt: result.asset.createdAt.toISOString(),
     }));
   } catch (error) {
@@ -436,6 +469,7 @@ router.delete("/fixed-assets/:id", async (req, res, next) => {
         .where(eq(fixedAssetsTable.id, id))
         .for("update");
       if (!lockedExisting) return "missing" as const;
+      if (await activeFixedAssetPayable(tx, id)) return "payable_linked" as const;
       if (lockedExisting.purchased) {
         const [closure] = await tx.select({ id: cashClosuresTable.id })
           .from(cashClosuresTable)
@@ -469,6 +503,10 @@ router.delete("/fixed-assets/:id", async (req, res, next) => {
     }
     if (result === "bank_linked") {
       res.status(409).json({ error: "Банкны гүйлгээтэй холбогдсон эд хөрөнгийг устгах боломжгүй" });
+      return;
+    }
+    if (result === "payable_linked") {
+      res.status(409).json({ error: "Ажилтны өглөгтэй холбогдсон эд хөрөнгийг устгах боломжгүй" });
       return;
     }
     res.status(204).send();
