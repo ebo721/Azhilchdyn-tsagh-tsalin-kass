@@ -3685,6 +3685,18 @@ export type ListMealScheduleParams = {
 weekStart: string;
 };
 
+export type ListInventoryPurchasesParams = {
+/**
+ * @pattern ^\d{4}-(0[1-9]|1[0-2])$
+ */
+month?: string;
+/**
+ * @minimum 1
+ */
+itemId?: number;
+supplierName?: string;
+};
+
 export type GetInventoryClosingQuoteParams = {
 /**
  * @minimum 1

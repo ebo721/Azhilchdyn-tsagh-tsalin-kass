@@ -49,7 +49,7 @@ function HistorySection({ title, kind, rows, loading, error, retry }: {
 const newestFirst = (a: HistoryRow, b: HistoryRow) => b.date.localeCompare(a.date) || b.id - a.id;
 
 export function InventoryItemHistory({ itemId }: { itemId: number }) {
-  const purchases = useListInventoryPurchases({ query: { queryKey: getListInventoryPurchasesQueryKey(), staleTime: 15000, refetchOnMount: 'always' } });
+  const purchases = useListInventoryPurchases({ itemId }, { query: { queryKey: getListInventoryPurchasesQueryKey({ itemId }), staleTime: 15000, refetchOnMount: 'always' } });
   const openings = useListInventoryOpeningBalances({ query: { queryKey: getListInventoryOpeningBalancesQueryKey(), staleTime: 15000, refetchOnMount: 'always' } });
   const purchaseRows = purchases.data?.flatMap(purchase => purchase.items
     .filter(line => line.inventoryItemId === itemId)

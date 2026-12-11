@@ -228,7 +228,29 @@ export function Inventory() {
   const session = useGetAuthSession();
   const canReadSection = (key: string) => hasMenuSection((session.data?.role ?? 'viewer') as MenuStaffRole, session.data?.menuPaths, '/inventory', key);
   const canManageMaterialRequests = useCanEditMenu('/inventory', 'requests');
-  const purchasesQuery = useListInventoryPurchases({ query: { queryKey: getListInventoryPurchasesQueryKey(), enabled: canReadSection('purchases') || canReadSection('stock'), staleTime: 15000, refetchOnMount: 'always' } });
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const inventoryTab = parseInventorySection(search);
+  const setInventoryTab = (section: InventorySection) => navigate(inventorySectionHref(section));
+  const [purchaseMonth, setPurchaseMonth] = useState(currentMonth());
+  const [selectedSupplier, setSelectedSupplier] = useState<InventorySupplier | null>(null);
+  const purchaseQueryParams = /^\d{4}-(0[1-9]|1[0-2])$/.test(purchaseMonth) ? { month: purchaseMonth } : undefined;
+  const purchasesQuery = useListInventoryPurchases(purchaseQueryParams, {
+    query: {
+      queryKey: getListInventoryPurchasesQueryKey(purchaseQueryParams),
+      enabled: canReadSection('purchases') && inventoryTab === 'purchases',
+      staleTime: 15000,
+      refetchOnMount: 'always',
+    },
+  });
+  const supplierPurchaseParams = selectedSupplier ? { supplierName: selectedSupplier.name } : undefined;
+  const supplierPurchasesQuery = useListInventoryPurchases(supplierPurchaseParams, {
+    query: {
+      queryKey: getListInventoryPurchasesQueryKey(supplierPurchaseParams),
+      enabled: Boolean(selectedSupplier),
+      staleTime: 15000,
+    },
+  });
   const suppliers = useListInventorySuppliers({ query: { queryKey: getListInventorySuppliersQueryKey(), enabled: canReadSection('suppliers') || canReadSection('purchases') } });
   const updateSupplier = useUpdateInventorySupplier();
   const catalog = useListInventoryItems({ query: { queryKey: getListInventoryItemsQueryKey(), staleTime: 15000, refetchOnMount: 'always' } });
@@ -256,14 +278,9 @@ export function Inventory() {
   const [editing, setEditing] = useState<InventoryPurchase | null>(null);
   const [selectedPurchase, setSelectedPurchase] = useState<InventoryPurchase | null>(null);
   const [paymentPurchase, setPaymentPurchase] = useState<InventoryPurchase | null>(null);
-  const [selectedSupplier, setSelectedSupplier] = useState<InventorySupplier | null>(null);
   const [editingSupplier, setEditingSupplier] = useState<InventorySupplier | null>(null);
   const [stockSearch, setStockSearch] = useState('');
   const [materialTypeTab, setMaterialTypeTab] = useState<InventoryMaterialType>('food');
-  const search = useSearch();
-  const [, navigate] = useLocation();
-  const inventoryTab = parseInventorySection(search);
-  const setInventoryTab = (section: InventorySection) => navigate(inventorySectionHref(section));
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
   const [categoryItem, setCategoryItem] = useState<InventoryItem | null>(null);
   const [openingSignal, setOpeningSignal] = useState(0);
@@ -284,7 +301,6 @@ export function Inventory() {
   const [issueOpen, setIssueOpen] = useState(false);
   const [editingIssue, setEditingIssue] = useState<InventoryIssue | null>(null);
   const [purchasePage, setPurchasePage] = useState(1);
-  const [purchaseMonth, setPurchaseMonth] = useState(currentMonth());
   const [reclassifyPurchase, setReclassifyPurchase] = useState<InventoryPurchase | null>(null);
   const form = useForm<InventoryForm>({
     defaultValues: { materialType: 'food', supplierName: '', hasReceipt: false, date: today(), discountAmount: '', responsibleEmployeeId: '', items: [{ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '' }] },
@@ -492,11 +508,7 @@ export function Inventory() {
     if (!window.confirm(`"${supplier.name}" харилцагчийг сангаас устгах уу? Худалдан авалтын түүх устахгүй.`)) return;
     deletion.request(`/inventory/suppliers/${supplier.id}`, `${supplier.name} харилцагч`);
   };
-  const selectedSupplierPurchases = selectedSupplier
-    ? purchasesQuery.data?.filter((purchase) =>
-      purchase.supplierName.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('mn-MN')
-      === selectedSupplier.name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('mn-MN')) ?? []
-    : [];
+  const selectedSupplierPurchases = selectedSupplier ? (supplierPurchasesQuery.data ?? []) : [];
   const openIssueForm = () => {
     setEditingIssue(null);
     issueForm.reset({ inventoryItemId: '', date: today(), quantity: '', purpose: '', responsibleEmployeeId: '' });
