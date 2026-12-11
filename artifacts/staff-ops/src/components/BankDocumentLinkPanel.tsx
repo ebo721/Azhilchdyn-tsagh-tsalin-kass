@@ -27,19 +27,22 @@ import { FixedAssetDetailsFields } from './FixedAssetDetailsFields';
 import type { FixedAssetDetailsInput } from '@workspace/api-client-react';
 
 type LinkType = 'expense' | 'purchase' | 'fixed-asset';
+type BankDocumentLinkRow = Pick<BankTransactionJournalReviewItem, 'id' | 'date' | 'amount' | 'description' | 'counterparty'>;
 type PurchaseItem = { name: string; category: string; unit: string; quantity: string; unitPrice: string };
 const inventoryUnits: InventoryPurchaseItemInputUnit[] = ['ширхэг', 'кг', 'грамм', 'литр', 'мл', 'метр', 'багц', 'хайрцаг'];
 
 export function BankDocumentLinkPanel({
   row,
   onClose,
+  onLinked,
   initialExpenseAccountId,
   initialPurchaseMaterialType,
   initialFixedAsset,
   existingPurchasesOnly = false,
 }: {
-  row: BankTransactionJournalReviewItem;
+  row: BankDocumentLinkRow;
   onClose: () => void;
+  onLinked?: () => void;
   initialExpenseAccountId?: number;
   initialPurchaseMaterialType?: 'food' | 'supply';
   initialFixedAsset?: boolean;
@@ -77,10 +80,10 @@ export function BankDocumentLinkPanel({
   const unpaidPurchases = useMemo(
     () => (purchases.data ?? []).filter((item) =>
       !item.paymentDate && item.date <= row.date
-      && (!existingPurchasesOnly || item.materialType === initialPurchaseMaterialType)
+      && (!initialPurchaseMaterialType || item.materialType === initialPurchaseMaterialType)
       && Math.round(item.totalAmount * 100) > 0
       && Math.round(item.totalAmount * 100) <= Math.round(row.amount * 100)),
-    [purchases.data, row.date, row.amount, existingPurchasesOnly, initialPurchaseMaterialType],
+    [purchases.data, row.date, row.amount, initialPurchaseMaterialType],
   );
   const selectedPurchaseTotalCents = unpaidPurchases
     .filter((item) => selectedPurchaseIds.includes(item.id))
@@ -126,7 +129,7 @@ export function BankDocumentLinkPanel({
       getListJournalEntriesQueryKey(), getListChartOfAccountsQueryKey()]
       .forEach((queryKey) => qc.invalidateQueries({ queryKey }));
   };
-  const done = () => { invalidate(); onClose(); };
+  const done = () => { invalidate(); onLinked?.(); onClose(); };
   const submitExisting = () => {
     if (!existingId) return;
     if (type === 'expense') linkExpense.mutate({ id: row.id, data: { operatingExpenseId: Number(existingId) } }, { onSuccess: done });

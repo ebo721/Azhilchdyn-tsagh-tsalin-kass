@@ -9,6 +9,7 @@ import { Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { BankPayrollLinkPanel } from '@/components/BankPayrollLinkPanel';
 import { BankCashSuggestionCard } from '@/components/BankCashSuggestionCard';
+import { BankDocumentLinkPanel } from '@/components/BankDocumentLinkPanel';
 import { BankPendingPurchaseButton } from '@/components/BankPendingPurchaseButton';
 import { BankPayableCashBackfill } from '@/components/BankPayableCashBackfill';
 import { useCanEditMenu } from '@/hooks/useCanEditMenu';
@@ -649,43 +650,73 @@ export function BankTransactions() {
     </Modal>}
     {transferBank && <InternalTransferDialog row={transferBank} onClose={() => setTransferBank(null)} />}
     {debtBank && <BankArApForm mode={debtMode} row={debtBank} onClose={() => setDebtBank(null)} />}
-    {selectedBank && <Modal title="Банкны гүйлгээг журналд бичих" detail="Кассын мөрийг шинээр үүсгэх эсвэл өмнөхөөс сонгоод нэг журналын бичилт үүсгэнэ." onClose={closeCashTransfer}>
-      <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); createCashTransaction(); }} data-testid="form-bank-transfer-to-cash">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-border bg-secondary/35 px-4 py-3 sm:col-span-2"><AccountLabel code={selectedBank.accountCode} name={selectedBank.accountName} /></div>
-          <label className="space-y-2 text-xs font-semibold">Банкны огноо<input readOnly value={bankDateTimeLabel(selectedBank.transactionAt)} className="h-10 w-full rounded-lg border border-input bg-muted px-3 font-mono text-sm" aria-label="Банкны огноо" data-testid="input-bank-transfer-date" /></label>
-          <label className="space-y-2 text-xs font-semibold">Төрөл<input readOnly value={selectedBank.type === 'income' ? 'Орлого' : 'Зарлага'} className="h-10 w-full rounded-lg border border-input bg-muted px-3 text-sm" aria-label="Банкны гүйлгээний төрөл" data-testid="input-bank-transfer-type" /></label>
-          <label className="space-y-2 text-xs font-semibold sm:col-span-2">Гүйлгээний утга<input readOnly value={selectedBank.description} className="h-10 w-full rounded-lg border border-input bg-muted px-3 text-sm" aria-label="Банкны гүйлгээний утга" data-testid="input-bank-transfer-description" /></label>
-          <label className="space-y-2 text-xs font-semibold">Дүн<input readOnly value={money(selectedBank.amount)} className="h-10 w-full rounded-lg border border-input bg-muted px-3 font-mono text-sm" aria-label="Банкны гүйлгээний дүн" data-testid="input-bank-transfer-amount" /></label>
-        </div>
-        {!requiresBankDocumentFlow && <section aria-labelledby="cash-suggestions-title" data-testid="section-bank-cash-suggestions">
-          <h3 id="cash-suggestions-title" className="text-sm font-bold">Ижил төстэй кассын гүйлгээ</h3>
-          <p className="mt-1 text-xs text-muted-foreground">Огноо, төрөл, тайлбар, дүнгээр санал болгосон холбогдоогүй кассын мөрүүд.</p>
-          <div className="mt-3 space-y-3">
-            {suggestions.isLoading ? <><LoadingBlock className="h-24" /><LoadingBlock className="h-24" /></> : suggestions.isError ? <ErrorBlock onRetry={() => suggestions.refetch()} /> : !suggestions.data?.length ? <p className="rounded-xl border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground" data-testid="empty-bank-cash-suggestions">Холбох ижил төстэй кассын гүйлгээ олдсонгүй.</p> : suggestions.data.map((suggestion) => <BankCashSuggestionCard key={suggestion.id} suggestion={suggestion} pending={transfer.isPending || linkToCash.isPending} onLink={linkCashTransaction} />)}
+    {selectedBank && <Modal title="Банкны гүйлгээг журналд бичих" detail={requiresFixedAssetDocument ? 'Банктай холбогдоогүй эд хөрөнгөнөөс сонгох эсвэл шинээр бүртгэж холбоно.' : requiresPurchaseDocument ? 'Банктай холбогдоогүй худалдан авалтаас сонгох эсвэл шинээр бүртгэж холбоно.' : 'Кассын мөрийг шинээр үүсгэх эсвэл өмнөхөөс сонгоод нэг журналын бичилт үүсгэнэ.'} onClose={closeCashTransfer}>
+      {requiresBankDocumentFlow ? (
+        <div className="space-y-5" data-testid="form-bank-transfer-to-cash">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-border bg-secondary/35 px-4 py-3 sm:col-span-2"><AccountLabel code={selectedBank.accountCode} name={selectedBank.accountName} /></div>
+            <label className="space-y-2 text-xs font-semibold">Банкны огноо<input readOnly value={bankDateTimeLabel(selectedBank.transactionAt)} className="h-10 w-full rounded-lg border border-input bg-muted px-3 font-mono text-sm" aria-label="Банкны огноо" data-testid="input-bank-transfer-date" /></label>
+            <label className="space-y-2 text-xs font-semibold">Төрөл<input readOnly value={selectedBank.type === 'income' ? 'Орлого' : 'Зарлага'} className="h-10 w-full rounded-lg border border-input bg-muted px-3 text-sm" aria-label="Банкны гүйлгээний төрөл" data-testid="input-bank-transfer-type" /></label>
+            <label className="space-y-2 text-xs font-semibold sm:col-span-2">Гүйлгээний утга<input readOnly value={selectedBank.description} className="h-10 w-full rounded-lg border border-input bg-muted px-3 text-sm" aria-label="Банкны гүйлгээний утга" data-testid="input-bank-transfer-description" /></label>
+            <label className="space-y-2 text-xs font-semibold">Дүн<input readOnly value={money(selectedBank.amount)} className="h-10 w-full rounded-lg border border-input bg-muted px-3 font-mono text-sm" aria-label="Банкны гүйлгээний дүн" data-testid="input-bank-transfer-amount" /></label>
           </div>
-        </section>}
-        {payrollAccountSelected && <BankPayrollLinkPanel key={selectedBank.id} bank={selectedBank} onLinked={() => { refreshAfterTransfer(); closeCashTransfer(); }} />}
-        {!requiresBankDocumentFlow && <div className="flex items-center gap-3" aria-label="эсвэл"><div className="h-px flex-1 bg-border" /><span className="text-xs font-semibold text-muted-foreground">эсвэл</span><div className="h-px flex-1 bg-border" /></div>}
-        <section aria-labelledby="create-cash-title">
-          <h3 id="create-cash-title" className="text-sm font-bold">{requiresPurchaseDocument ? 'Худалдан авалтын бүртгэл' : requiresFixedAssetDocument ? 'Эд хөрөнгийн баримт шаардлагатай' : 'Касс шинээр үүсгээд журнал бичих'}</h3>
-          {requiresPurchaseDocument && selectedBank.accountId && <div className="mt-3 space-y-2">
-            <p className="text-xs text-muted-foreground">Задаргаа тодорхойгүй бол бүртгэлгүй худалдан авалт үүсгэнэ. Барааны үлдэгдэл нэмэгдэхгүй.</p>
-            <BankPendingPurchaseButton id={selectedBank.id} accountId={selectedBank.accountId} onSaved={closeCashTransfer} />
-          </div>}
-          {requiresBankDocumentFlow ? <div className="mt-3 space-y-3 text-sm">
-            <p>{requiresFixedAssetDocument
-              ? '1800 дансны банкны зарлагыг шууд касс, журналд шивэхгүй. Журналд шивэх хэсэгт эд хөрөнгө үүсгэх эсвэл ижил огноо, дүнтэй бүртгэлтэй хөрөнгийг холбоход банк, касс, журнал хамт бүртгэгдэнэ.'
-              : 'Задаргаа бэлэн бол өмнөх худалдан авалттай холбох эсвэл шинээр худалдан авалт бүртгэж болно. Нэг банкны гүйлгээ нэг удаа касс, журналд бичигдэнэ.'}</p>
-            <Link href="/bank-transactions/journal-review" onClick={closeCashTransfer} className="inline-flex rounded-md bg-primary px-3 py-2 font-semibold text-primary-foreground">{requiresFixedAssetDocument ? 'Эд хөрөнгө холбох' : 'Худалдан авалт холбох'}</Link>
-          </div> : <>
+          <BankDocumentLinkPanel
+            key={`${selectedBank.id}-${transferAccount?.code ?? 'doc'}`}
+            row={{
+              id: selectedBank.id,
+              date: selectedBank.transactionAt.slice(0, 10),
+              amount: selectedBank.amount,
+              description: selectedBank.description,
+              counterparty: selectedBank.counterparty || selectedBank.account || '',
+            }}
+            initialPurchaseMaterialType={requiresPurchaseDocument ? (transferAccount?.code === '1510' ? 'supply' : 'food') : undefined}
+            initialFixedAsset={requiresFixedAssetDocument}
+            onLinked={refreshAfterTransfer}
+            onClose={closeCashTransfer}
+          />
+          {selectedBank.accountId && (
+            <div className="space-y-2 border-t border-border pt-4">
+              <p className="text-xs text-muted-foreground">
+                {requiresFixedAssetDocument
+                  ? 'Эд хөрөнгийн дэлгэрэнгүй мэдээлэл одоохондоо тодорхойгүй бол касс, журналд түр бичиж дараа бүртгэж болно.'
+                  : 'Задаргаа тодорхойгүй бол бүртгэлгүй худалдан авалт үүсгэж дараа бүртгэж болно. Барааны үлдэгдэл нэмэгдэхгүй.'}
+              </p>
+              <BankPendingPurchaseButton
+                id={selectedBank.id}
+                accountId={selectedBank.accountId}
+                label={requiresFixedAssetDocument ? 'Эд хөрөнгийг дараа бүртгэх · Касс, журналд бичих' : undefined}
+                onSaved={() => { refreshAfterTransfer(); closeCashTransfer(); }}
+              />
+            </div>
+          )}
+        </div>
+      ) : (
+        <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); createCashTransaction(); }} data-testid="form-bank-transfer-to-cash">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-border bg-secondary/35 px-4 py-3 sm:col-span-2"><AccountLabel code={selectedBank.accountCode} name={selectedBank.accountName} /></div>
+            <label className="space-y-2 text-xs font-semibold">Банкны огноо<input readOnly value={bankDateTimeLabel(selectedBank.transactionAt)} className="h-10 w-full rounded-lg border border-input bg-muted px-3 font-mono text-sm" aria-label="Банкны огноо" data-testid="input-bank-transfer-date" /></label>
+            <label className="space-y-2 text-xs font-semibold">Төрөл<input readOnly value={selectedBank.type === 'income' ? 'Орлого' : 'Зарлага'} className="h-10 w-full rounded-lg border border-input bg-muted px-3 text-sm" aria-label="Банкны гүйлгээний төрөл" data-testid="input-bank-transfer-type" /></label>
+            <label className="space-y-2 text-xs font-semibold sm:col-span-2">Гүйлгээний утга<input readOnly value={selectedBank.description} className="h-10 w-full rounded-lg border border-input bg-muted px-3 text-sm" aria-label="Банкны гүйлгээний утга" data-testid="input-bank-transfer-description" /></label>
+            <label className="space-y-2 text-xs font-semibold">Дүн<input readOnly value={money(selectedBank.amount)} className="h-10 w-full rounded-lg border border-input bg-muted px-3 font-mono text-sm" aria-label="Банкны гүйлгээний дүн" data-testid="input-bank-transfer-amount" /></label>
+          </div>
+          <section aria-labelledby="cash-suggestions-title" data-testid="section-bank-cash-suggestions">
+            <h3 id="cash-suggestions-title" className="text-sm font-bold">Ижил төстэй кассын гүйлгээ</h3>
+            <p className="mt-1 text-xs text-muted-foreground">Огноо, төрөл, тайлбар, дүнгээр санал болгосон холбогдоогүй кассын мөрүүд.</p>
+            <div className="mt-3 space-y-3">
+              {suggestions.isLoading ? <><LoadingBlock className="h-24" /><LoadingBlock className="h-24" /></> : suggestions.isError ? <ErrorBlock onRetry={() => suggestions.refetch()} /> : !suggestions.data?.length ? <p className="rounded-xl border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground" data-testid="empty-bank-cash-suggestions">Холбох ижил төстэй кассын гүйлгээ олдсонгүй.</p> : suggestions.data.map((suggestion) => <BankCashSuggestionCard key={suggestion.id} suggestion={suggestion} pending={transfer.isPending || linkToCash.isPending} onLink={linkCashTransaction} />)}
+            </div>
+          </section>
+          {payrollAccountSelected && <BankPayrollLinkPanel key={selectedBank.id} bank={selectedBank} onLinked={() => { refreshAfterTransfer(); closeCashTransfer(); }} />}
+          <div className="flex items-center gap-3" aria-label="эсвэл"><div className="h-px flex-1 bg-border" /><span className="text-xs font-semibold text-muted-foreground">эсвэл</span><div className="h-px flex-1 bg-border" /></div>
+          <section aria-labelledby="create-cash-title">
+            <h3 id="create-cash-title" className="text-sm font-bold">Касс шинээр үүсгээд журнал бичих</h3>
             <p className="mt-3 text-sm text-muted-foreground">Касс болон журналын дансыг дээр оноосон GL данснаас авна.</p>
             {!canTransferWithAccount && <p className="mt-2 text-sm font-semibold text-destructive" role="alert">Касс үүсгэхээс өмнө энэ гүйлгээнд тохирох идэвхтэй GL данс онооно уу.</p>}
-          </>}
-          {selectedBank.type === 'income' && <label className="mt-3 block space-y-2 text-xs font-semibold">Хамаарах сар<input type="month" value={incomeMonth} onChange={(event) => setIncomeMonth(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" data-testid="input-bank-transfer-income-month" required /></label>}
-        </section>
-        <div className="flex justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={closeCashTransfer} disabled={transfer.isPending || linkToCash.isPending} data-testid="button-cancel-bank-transfer">Болих</Button>{!requiresBankDocumentFlow && <Button type="submit" disabled={!canTransferWithAccount || (selectedBank.type === 'income' && !incomeMonth) || transfer.isPending || linkToCash.isPending} data-testid="button-confirm-bank-transfer">{transfer.isPending ? 'Журнал бичиж байна...' : 'Касс үүсгээд журнал бичих'}</Button>}</div>
-      </form>
+            {selectedBank.type === 'income' && <label className="mt-3 block space-y-2 text-xs font-semibold">Хамаарах сар<input type="month" value={incomeMonth} onChange={(event) => setIncomeMonth(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" data-testid="input-bank-transfer-income-month" required /></label>}
+          </section>
+          <div className="flex justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={closeCashTransfer} disabled={transfer.isPending || linkToCash.isPending} data-testid="button-cancel-bank-transfer">Болих</Button><Button type="submit" disabled={!canTransferWithAccount || (selectedBank.type === 'income' && !incomeMonth) || transfer.isPending || linkToCash.isPending} data-testid="button-confirm-bank-transfer">{transfer.isPending ? 'Журнал бичиж байна...' : 'Касс үүсгээд журнал бичих'}</Button></div>
+        </form>
+      )}
     </Modal>}
   </div>;
 }
