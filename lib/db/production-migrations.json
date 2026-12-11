@@ -148,7 +148,11 @@
     {
       "filename": "20261211_employee_social_insurance_mode.sql",
       "releaseMode": "expand"
+    },
+    {
+      "filename": "20261212_fixed_asset_bank_transaction.sql",
+      "releaseMode": "expand"
     }
   ],
-  "schemaFingerprint": "52cb288fc6bb222e6ff91dad425ba57492999ba29cb71f3550dbc5c091033158"
+  "schemaFingerprint": "3ae8323a62e7a0c4780654a1964ed31ecd07b2638c5cf89860dd3a1f0d69d991"
 }
