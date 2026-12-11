@@ -92,10 +92,6 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
     () => Math.round(selectedPurchases.reduce((sum, p) => sum + Math.round(p.totalAmount * 100), 0)) / 100,
     [selectedPurchases],
   );
-  const latestSelectedPurchaseDate = useMemo(
-    () => selectedPurchases.reduce((max, p) => (p.date > max ? p.date : max), ''),
-    [selectedPurchases],
-  );
   const linkableAssets = useMemo(() => (fixedAssets.data ?? [])
     .filter((a) => !a.purchased && a.bankTransactionId === null && (a.payableId ?? null) === null)
     .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id), [fixedAssets.data]);
@@ -115,9 +111,7 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
       ? !selectedAsset ? 'Холбох эд хөрөнгө сонгоно уу.'
         : amountOk && Math.round(selectedAsset.totalAmount * 100) !== Math.round(Number(amount) * 100)
           ? `Сонгосон хөрөнгийн нийт дүн (${money(selectedAsset.totalAmount)}) өглөгийн дүнтэй таарах ёстой.`
-          : /^\d{4}-\d{2}-\d{2}$/.test(date) && selectedAsset.date > date
-            ? `Өглөгийн огноо хөрөнгийн огнооноос (${selectedAsset.date}) өмнө байж болохгүй.`
-            : ''
+          : ''
       : !assetName.trim() ? 'Хөрөнгийн нэр оруулна уу.'
         : !Number.isInteger(assetQtyNum) || assetQtyNum < 1 ? 'Тоо ширхэг 1-ээс дээш бүхэл тоо байна.'
           : !assetUnitPriceOk ? 'Нэгж үнэ зөв оруулна уу.'
@@ -128,9 +122,9 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
     : selectedPurchases.length === 0 ? 'Холбох 1 буюу түүнээс дээш бараа материалын худалдан авалт сонгоно уу.'
       : amountOk && Math.round(selectedPurchasesTotal * 100) !== Math.round(Number(amount) * 100)
         ? `Сонгосон худалдан авалтуудын нийт дүн (${money(selectedPurchasesTotal)}) өглөгийн дүнтэй таарах ёстой.`
-        : /^\d{4}-\d{2}-\d{2}$/.test(date) && latestSelectedPurchaseDate > date
-          ? `Өглөгийн огноо худалдан авалтын огнооноос (${latestSelectedPurchaseDate}) өмнө байж болохгүй.`
-          : '';
+        : '';
+  const dateSyncedToDocument = (needsFixedAsset && assetMode === 'existing' && selectedAsset !== null)
+    || (needsInventoryPurchases && selectedPurchases.length > 0);
   const errors = {
     employee: !employeeId ? 'Ажилтан сонгоно уу.' : '',
     date: !/^\d{4}-\d{2}-\d{2}$/.test(date) ? 'Огноо сонгоно уу.' : '',
@@ -168,7 +162,7 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
       const nextTotal = Math.round(chosen.reduce((sum, p) => sum + Math.round(p.totalAmount * 100), 0)) / 100;
       setAmount(String(nextTotal));
       const maxDate = chosen.reduce((max, p) => (p.date > max ? p.date : max), '');
-      if (date < maxDate) setDate(maxDate);
+      if (maxDate) setDate(maxDate);
       if (!description.trim()) {
         setDescription(chosen.length === 1 ? `${chosen[0].supplierName} (${chosen[0].documentNumber})` : `${selectedCounter?.name ?? 'Бараа материал'} (${chosen.length} баримт)`);
       }
@@ -238,7 +232,7 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
               {err(errors.employee)}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className={labelCls}>Огноо<Input type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={active} data-testid="input-ar-ap-date" />{err(errors.date)}</label>
+              <label className={labelCls}>Огноо<Input type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={active || dateSyncedToDocument} data-testid="input-ar-ap-date" />{dateSyncedToDocument && <span className="block font-normal text-muted-foreground">Холбосон баримтын огноогоор автоматаар бүртгэгдэнэ.</span>}{err(errors.date)}</label>
               <label className={labelCls}>Дүн (₮)<Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" disabled={active} data-testid="input-ar-ap-amount" />{err(errors.amount)}</label>
             </div>
             <label className={labelCls}>Тайлбар<Input value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} disabled={active} data-testid="input-ar-ap-description" />{err(errors.description)}</label>
@@ -280,7 +274,7 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
                         if (chosen) {
                           setAmount(String(chosen.totalAmount));
                           if (!description.trim()) setDescription(chosen.name);
-                          if (date < chosen.date) setDate(chosen.date);
+                          setDate(chosen.date);
                         }
                       }}>
                         <option value="">Эд хөрөнгө сонгоно уу</option>

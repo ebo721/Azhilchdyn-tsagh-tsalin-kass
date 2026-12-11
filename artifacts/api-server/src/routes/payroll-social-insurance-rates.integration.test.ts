@@ -154,12 +154,12 @@ describe("payroll social insurance rate settings", () => {
       {
         id: 1, employeeId: 1, effectiveFrom: "2026-01-01", employeeType: "office", salaryType: "monthly",
         baseSalary: 2_000_000, socialInsuranceSalary: 1_000_000, socialInsuranceMode: "fixed",
-        monthlyExpectedWorkDays: 22, fullSalaryRegardlessAttendance: true, payrollTaxExempt: false, createdAt: new Date(),
+        monthlyExpectedWorkDays: 22, fullSalaryRegardlessAttendance: true, payrollTaxExempt: false, payFrequency: "twice_monthly", createdAt: new Date(),
       },
       {
         id: 2, employeeId: 2, effectiveFrom: "2026-01-01", employeeType: "office", salaryType: "monthly",
         baseSalary: 2_000_000, socialInsuranceSalary: 1_000_000, socialInsuranceMode: "fixed",
-        monthlyExpectedWorkDays: 22, fullSalaryRegardlessAttendance: true, payrollTaxExempt: true, createdAt: new Date(),
+        monthlyExpectedWorkDays: 22, fullSalaryRegardlessAttendance: true, payrollTaxExempt: true, payFrequency: "twice_monthly", createdAt: new Date(),
       },
     ];
     const schedule = await getPayrollSchedule("2026-10");

@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useLocation } from 'wouter';
-import { Plus, Search } from 'lucide-react';
+import { Eye, Plus, Search } from 'lucide-react';
 import {
-  getGetPayrollPayablesQueryKey, getListJournalPayablesQueryKey, getListJournalReceivablesQueryKey,
-  useGetAuthSession, useGetPayrollPayables, useListJournalPayables, useListJournalReceivables,
+  getListJournalPayablesQueryKey, getListJournalReceivablesQueryKey,
+  useGetAuthSession, useListJournalPayables, useListJournalReceivables,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeading } from '@/components/ui-primitives';
 import { formatDate } from '@/pages/Journal/utils';
 import { PartyLedger } from '@/components/PartyLedger';
-import { PayrollPayables } from '@/components/PayrollPayables';
+import { PayableDetailDialog } from '@/components/PayableDetailDialog';
 import { EmployeeArApForm, type SavedArAp } from '@/pages/EmployeeArApForm';
 
 type Tab = 'receivables' | 'payables' | 'ledger';
@@ -23,6 +23,7 @@ export function ArAp({ canCreate }: { canCreate: boolean }) {
   const menuPaths = session.data?.menuPaths as string[] | null | undefined;
   const canOpenJournal = canCreate && !!session.data?.authenticated && (menuPaths == null || menuPaths.includes('/journal'));
   const [formOpen, setFormOpen] = useState(false);
+  const [detailPayableId, setDetailPayableId] = useState<number | null>(null);
   const [saved, setSaved] = useState('');
   const receivables = useListJournalReceivables({ status: 'all' }, {
     query: { queryKey: getListJournalReceivablesQueryKey({ status: 'all' }), enabled: tab === 'receivables', refetchOnMount: 'always' },
@@ -31,26 +32,19 @@ export function ArAp({ canCreate }: { canCreate: boolean }) {
     query: { queryKey: getListJournalPayablesQueryKey({ status: 'all' }), enabled: tab === 'payables', refetchOnMount: 'always' },
   });
 
-  const payroll = useGetPayrollPayables({
-    query: { queryKey: getGetPayrollPayablesQueryKey(), enabled: tab === 'payables', refetchOnMount: 'always' },
-  });
   const role = session.data?.authenticated ? String(session.data.role) : '';
-  const canOpenPayroll = ['admin', 'accountant', 'viewer'].includes(role) && (menuPaths == null || menuPaths.includes('/payroll'));
-
   const canLedger = ['admin', 'accountant'].includes(role) || menuPaths?.includes('/ar-ap');
   const rows = useMemo(() => tab === 'receivables'
     ? (receivables.data ?? []).map((row) => ({ ...row, balance: row.openAmount }))
     : (payables.data ?? []).map((row) => ({ ...row, balance: row.remainingBalance })),
   [tab, receivables.data, payables.data]);
-  const payrollLines = payroll.data?.lines;
   const parties = useMemo(() => {
     const entries = rows.map((row) => [
       `${row.partyType}:${row.partyId}`,
       { key: `${row.partyType}:${row.partyId}`, label: `${row.partyLabel} (${row.partyType === 'employee' ? 'Ажилтан' : 'Харилцагч'})` },
     ] as const);
-    if (tab === 'payables') for (const l of payrollLines ?? []) entries.push([`employee:${l.employeeId}`, { key: `employee:${l.employeeId}`, label: `${l.employeeName} (Ажилтан)` }]);
     return [...new Map(entries).values()].sort((a, b) => a.label.localeCompare(b.label, 'mn'));
-  }, [rows, tab, payrollLines]);
+  }, [rows]);
   const filteredRows = rows.filter((row) => !party || `${row.partyType}:${row.partyId}` === party);
   const current = tab === 'receivables' ? receivables : payables;
   const totalOriginal = filteredRows.reduce((sum, row) => sum + Math.round(row.originalAmount * 100), 0) / 100;
@@ -152,6 +146,7 @@ export function ArAp({ canCreate }: { canCreate: boolean }) {
                   <th scope="col" className="px-4 py-3 text-right">Үлдэгдэл</th>
                   <th scope="col" className="px-4 py-3">Огноо</th>
                   <th scope="col" className="px-4 py-3">Төлөв</th>
+                  {tab === 'payables' && <th scope="col" className="px-4 py-3 text-right">Үйлдэл</th>}
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -170,6 +165,21 @@ export function ArAp({ canCreate }: { canCreate: boolean }) {
                         {row.status === 'open' ? 'Нээлттэй' : tab === 'receivables' ? 'Төлөгдсөн' : 'Хаагдсан'}
                       </span>
                     </td>
+                    {tab === 'payables' && (
+                      <td className="px-4 py-3 text-right">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs"
+                          onClick={() => setDetailPayableId(row.id)}
+                          data-testid={`button-payable-detail-${row.id}`}
+                        >
+                          <Eye className="mr-1.5 size-3.5" />
+                          Дэлгэрэнгүй
+                        </Button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -178,17 +188,8 @@ export function ArAp({ canCreate }: { canCreate: boolean }) {
         )}
       </div>}
 
-      {tab === 'payables' && (
-        <PayrollPayables
-          data={payroll.data}
-          isLoading={payroll.isLoading}
-          isError={payroll.isError}
-          isFetching={payroll.isFetching}
-          error={payroll.error}
-          partyFilter={party}
-          canOpenPayroll={canOpenPayroll}
-          onRefresh={() => { void payroll.refetch(); }}
-        />
+      {detailPayableId !== null && (
+        <PayableDetailDialog payableId={detailPayableId} onClose={() => setDetailPayableId(null)} />
       )}
     </div>
   );

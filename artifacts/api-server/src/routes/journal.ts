@@ -8,6 +8,7 @@ import {
   ListJournalPayablesResponse, ListJournalSuppliersResponse, CreateJournalSupplierBody, CreateJournalSupplierResponse,
   CreateEmployeeReceivableBody, CreateEmployeeReceivableResponse,
   CreateEmployeePayableBody, CreateEmployeePayableResponse, GetPayrollPayablesResponse,
+  GetJournalPayableDetailParams, GetJournalPayableDetailResponse,
 } from "@workspace/api-zod";
 import { and, asc, desc, eq, gte, lte, inArray, sql } from "drizzle-orm";
 import { db, bankTransactionsTable, cashTransactionsTable, chartOfAccountsTable, fixedAssetsTable, inventoryPurchasesTable, journalEntriesTable, journalLinesTable, receivablesTable, receivableAllocationsTable, payablesTable, payableAllocationsTable, employeesTable, inventorySuppliersTable, type JournalEntry, type JournalLine } from "@workspace/db";
@@ -60,7 +61,7 @@ function registerEmployeeBalance(kind: "receivable" | "payable") {
       if (inventoryPurchaseIds !== undefined && new Set(inventoryPurchaseIds).size !== inventoryPurchaseIds.length) {
         throw new JournalValidationError("Давхардсан бараа материалын худалдан авалт сонгох боломжгүй");
       }
-      const date = journalDate(input.date);
+      let date = journalDate(input.date);
       const session = await getStaffSession(req);
       if (!session || !(hasEditAccess(session, "/ar-ap", ["admin", "accountant"]) || hasEditAccess(session, "/journal", ["admin", "accountant"]))) {
         return res.status(403).json({ error: "Бүртгэл үүсгэх эрхгүй" });
@@ -104,9 +105,7 @@ function registerEmployeeBalance(kind: "receivable" | "payable") {
             if (assetTotal !== money(input.amount)) {
               throw new JournalValidationError("Сонгосон эд хөрөнгийн нийт дүн өглөгийн дүнтэй таарах ёстой");
             }
-            if (asset.date > date) {
-              throw new JournalValidationError("Өглөгийн огноо эд хөрөнгийн огнооноос өмнө байж болохгүй");
-            }
+            date = String(asset.date);
             await tx.update(fixedAssetsTable).set({ purchased: true }).where(eq(fixedAssetsTable.id, asset.id));
             sourceType = fixedAssetPayableSource;
             sourceId = asset.id;
@@ -170,14 +169,12 @@ function registerEmployeeBalance(kind: "receivable" | "payable") {
             if (priorCash) {
               throw new PayableConflictError("Сонгосон худалдан авалт аль хэдийн касс эсвэл банкны төлбөртэй холбогдсон байна");
             }
-            if (purchase.date > date) {
-              throw new JournalValidationError("Өглөгийн огноо худалдан авалтын огнооноос өмнө байж болохгүй");
-            }
             totalCents += cents(Number(purchase.totalAmount));
           }
           if (totalCents !== cents(input.amount)) {
             throw new JournalValidationError("Сонгосон худалдан авалтуудын нийт дүн өглөгийн дүнтэй таарах ёстой");
           }
+          date = linkedPurchases.reduce((max, p) => (String(p.date) > max ? String(p.date) : max), String(linkedPurchases[0].date));
           sourceType = inventoryPurchasePayableSource;
           sourceId = linkedPurchases.length === 1 ? linkedPurchases[0].id : null;
         } else if (inventoryPurchaseIds !== undefined) {
@@ -371,6 +368,141 @@ router.get("/journal/payables", async (req, res, next) => {
       createdAt: row.createdAt,
       date: row.date,
     }))));
+  } catch (error) { return next(error); }
+});
+
+router.get("/journal/payables/:id", async (req, res, next) => {
+  try {
+    const parsed = GetJournalPayableDetailParams.safeParse(req.params);
+    if (!parsed.success) return res.status(400).json({ error: "Өглөгийн дугаар буруу байна" });
+    const { id } = parsed.data;
+    const [row] = await db.select({
+      id: payablesTable.id,
+      journalEntryId: payablesTable.journalEntryId,
+      description: payablesTable.description,
+      partyType: payablesTable.partyType,
+      partyId: payablesTable.partyId,
+      originalAmount: payablesTable.originalAmount,
+      remainingBalance: payablesTable.remainingBalance,
+      status: payablesTable.status,
+      createdAt: payablesTable.createdAt,
+      date: journalEntriesTable.date,
+      sourceType: journalEntriesTable.sourceType,
+      sourceId: journalEntriesTable.sourceId,
+      employeeName: employeesTable.name,
+      supplierName: inventorySuppliersTable.name,
+    }).from(payablesTable)
+      .innerJoin(journalEntriesTable, eq(journalEntriesTable.id, payablesTable.journalEntryId))
+      .leftJoin(employeesTable, and(eq(payablesTable.partyType, "employee"), eq(employeesTable.id, payablesTable.partyId)))
+      .leftJoin(inventorySuppliersTable, and(eq(payablesTable.partyType, "supplier"), eq(inventorySuppliersTable.id, payablesTable.partyId)))
+      .where(eq(payablesTable.id, id))
+      .limit(1);
+    if (!row) return res.status(404).json({ error: "Өглөг олдсонгүй" });
+
+    let linkedFixedAsset: {
+      id: number; name: string; date: string; quantity: number; unitPrice: number; totalAmount: number;
+    } | null = null;
+    if (row.sourceType === fixedAssetPayableSource && row.sourceId !== null) {
+      const [asset] = await db.select().from(fixedAssetsTable).where(eq(fixedAssetsTable.id, row.sourceId)).limit(1);
+      if (asset) {
+        linkedFixedAsset = {
+          id: asset.id,
+          name: asset.name,
+          date: String(asset.date),
+          quantity: Number(asset.quantity),
+          unitPrice: Number(asset.unitPrice),
+          totalAmount: money(Number(asset.unitPrice) * Number(asset.quantity)),
+        };
+      }
+    }
+
+    const linkedInventoryPurchases = row.sourceType === inventoryPurchasePayableSource
+      ? (await db.select().from(inventoryPurchasesTable)
+          .where(eq(inventoryPurchasesTable.journalEntryId, row.journalEntryId))
+          .orderBy(asc(inventoryPurchasesTable.date), asc(inventoryPurchasesTable.id)))
+          .map((p) => ({
+            id: p.id,
+            documentNumber: p.documentNumber,
+            supplierName: p.documentName,
+            date: String(p.date),
+            totalAmount: Number(p.totalAmount),
+            materialType: p.materialType,
+          }))
+      : [];
+
+    const allocationRows = await db.select({
+      allocationId: payableAllocationsTable.id,
+      settlementJournalEntryId: payableAllocationsTable.settlementJournalEntryId,
+      amount: payableAllocationsTable.amount,
+      date: journalEntriesTable.date,
+      description: journalEntriesTable.description,
+      sourceType: journalEntriesTable.sourceType,
+      sourceId: journalEntriesTable.sourceId,
+    }).from(payableAllocationsTable)
+      .innerJoin(journalEntriesTable, eq(journalEntriesTable.id, payableAllocationsTable.settlementJournalEntryId))
+      .where(and(
+        eq(payableAllocationsTable.payableId, id),
+        eq(journalEntriesTable.status, "posted"),
+      ))
+      .orderBy(asc(journalEntriesTable.date), asc(payableAllocationsTable.id));
+
+    const settlementJournalIds = [...new Set(allocationRows.map((a) => a.settlementJournalEntryId))];
+    const bankSourceIds = [...new Set(allocationRows
+      .filter((a) => a.sourceType === "bank_transaction" && a.sourceId !== null)
+      .map((a) => a.sourceId!))];
+
+    const [banksByJournal, banksById] = await Promise.all([
+      settlementJournalIds.length
+        ? db.select().from(bankTransactionsTable).where(inArray(bankTransactionsTable.journalEntryId, settlementJournalIds))
+        : Promise.resolve([]),
+      bankSourceIds.length
+        ? db.select().from(bankTransactionsTable).where(inArray(bankTransactionsTable.id, bankSourceIds))
+        : Promise.resolve([]),
+    ]);
+    const bankByJournalMap = new Map(banksByJournal.map((b) => [b.journalEntryId!, b]));
+    const bankByIdMap = new Map(banksById.map((b) => [b.id, b]));
+
+    const settlements = allocationRows.map((a) => {
+      const bank = bankByJournalMap.get(a.settlementJournalEntryId)
+        ?? (a.sourceType === "bank_transaction" && a.sourceId !== null ? bankByIdMap.get(a.sourceId) : undefined)
+        ?? null;
+      return {
+        allocationId: a.allocationId,
+        settlementJournalEntryId: a.settlementJournalEntryId,
+        date: String(a.date),
+        amount: Number(a.amount),
+        description: a.description,
+        bankTransaction: bank ? {
+          id: bank.id,
+          transactionAt: bank.transactionAt.toISOString(),
+          bankName: bank.bankName ?? null,
+          bankAccountNumber: bank.bankAccountNumber ?? null,
+          counterparty: bank.counterparty,
+          description: bank.description,
+          amount: Number(bank.amount),
+        } : null,
+      };
+    });
+
+    return res.json(GetJournalPayableDetailResponse.parse({
+      payable: {
+        id: row.id,
+        journalEntryId: row.journalEntryId,
+        description: row.description,
+        partyType: row.partyType,
+        partyId: row.partyId,
+        partyLabel: row.employeeName ?? row.supplierName
+          ?? `${row.partyType === "employee" ? "Ажилтан" : "Нийлүүлэгч"} #${row.partyId} (устгагдсан)`,
+        originalAmount: Number(row.originalAmount),
+        remainingBalance: Number(row.remainingBalance),
+        status: row.status,
+        createdAt: row.createdAt,
+        date: String(row.date),
+      },
+      linkedFixedAsset,
+      linkedInventoryPurchases,
+      settlements,
+    }));
   } catch (error) { return next(error); }
 });
 
