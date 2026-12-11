@@ -11,7 +11,7 @@ const sourceProfile = { givenName: "ТЕСТ", registrationNumber: "ТТ00123456
 const source = { rowNumber: 2, name: "ТЕСТ", phone: "", profile: sourceProfile, issues: [] as string[] };
 function employee(id = 1, changes: Partial<typeof employeesTable.$inferSelect> = {}): typeof employeesTable.$inferSelect {
   return { id, name: "Э.Тест", role: "Test", phone: "99000000", bankAccountNumber: "00001234", socialInsuranceProfile: null,
-    employeeType: "office", salaryType: "monthly", baseSalary: 2_500_000, socialInsuranceSalary: 1_000_000,
+    employeeType: "office", salaryType: "monthly", baseSalary: 2_500_000, socialInsuranceSalary: 1_000_000, socialInsuranceMode: "fixed",
     payrollTaxExempt: false, fullSalaryRegardlessAttendance: true, payFrequency: "twice", monthlyExpectedWorkDays: 0,
     status: "active", joinedAt: "2026-09-01", inactiveAt: null, ...changes };
 }

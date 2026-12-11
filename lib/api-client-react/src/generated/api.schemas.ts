@@ -699,6 +699,14 @@ export const EmployeeEmployeeType = {
   five_two: 'five_two',
 } as const;
 
+export type EmployeeSocialInsuranceMode = typeof EmployeeSocialInsuranceMode[keyof typeof EmployeeSocialInsuranceMode];
+
+
+export const EmployeeSocialInsuranceMode = {
+  prorated: 'prorated',
+  fixed: 'fixed',
+} as const;
+
 export type EmployeePayFrequency = typeof EmployeePayFrequency[keyof typeof EmployeePayFrequency];
 
 
@@ -745,6 +753,7 @@ export interface Employee {
   employeeType: EmployeeEmployeeType;
   baseSalary: number;
   socialInsuranceSalary: number;
+  socialInsuranceMode?: EmployeeSocialInsuranceMode;
   payrollTaxExempt: boolean;
   fullSalaryRegardlessAttendance: boolean;
   payFrequency: EmployeePayFrequency;
@@ -853,6 +862,14 @@ export const EmployeeSalaryHistorySalaryType = {
   monthly: 'monthly',
 } as const;
 
+export type EmployeeSalaryHistorySocialInsuranceMode = typeof EmployeeSalaryHistorySocialInsuranceMode[keyof typeof EmployeeSalaryHistorySocialInsuranceMode];
+
+
+export const EmployeeSalaryHistorySocialInsuranceMode = {
+  prorated: 'prorated',
+  fixed: 'fixed',
+} as const;
+
 export type EmployeeSalaryHistoryPayFrequency = typeof EmployeeSalaryHistoryPayFrequency[keyof typeof EmployeeSalaryHistoryPayFrequency];
 
 
@@ -870,11 +887,20 @@ export interface EmployeeSalaryHistory {
   monthlyExpectedWorkDays: number;
   baseSalary: number;
   socialInsuranceSalary: number;
+  socialInsuranceMode?: EmployeeSalaryHistorySocialInsuranceMode;
   payrollTaxExempt: boolean;
   fullSalaryRegardlessAttendance: boolean;
   payFrequency: EmployeeSalaryHistoryPayFrequency;
   createdAt: string;
 }
+
+export type EmployeeSalaryHistoryUpdateSocialInsuranceMode = typeof EmployeeSalaryHistoryUpdateSocialInsuranceMode[keyof typeof EmployeeSalaryHistoryUpdateSocialInsuranceMode];
+
+
+export const EmployeeSalaryHistoryUpdateSocialInsuranceMode = {
+  prorated: 'prorated',
+  fixed: 'fixed',
+} as const;
 
 export type EmployeeSalaryHistoryUpdatePayFrequency = typeof EmployeeSalaryHistoryUpdatePayFrequency[keyof typeof EmployeeSalaryHistoryUpdatePayFrequency];
 
@@ -898,6 +924,7 @@ export interface EmployeeSalaryHistoryUpdate {
   baseSalary: number;
   /** @minimum 0 */
   socialInsuranceSalary: number;
+  socialInsuranceMode?: EmployeeSalaryHistoryUpdateSocialInsuranceMode;
   payrollTaxExempt?: boolean;
   fullSalaryRegardlessAttendance?: boolean;
   payFrequency?: EmployeeSalaryHistoryUpdatePayFrequency;
@@ -924,6 +951,14 @@ export type EmployeeInputSalaryType = typeof EmployeeInputSalaryType[keyof typeo
 export const EmployeeInputSalaryType = {
   daily: 'daily',
   monthly: 'monthly',
+} as const;
+
+export type EmployeeInputSocialInsuranceMode = typeof EmployeeInputSocialInsuranceMode[keyof typeof EmployeeInputSocialInsuranceMode];
+
+
+export const EmployeeInputSocialInsuranceMode = {
+  prorated: 'prorated',
+  fixed: 'fixed',
 } as const;
 
 export type EmployeeInputPayFrequency = typeof EmployeeInputPayFrequency[keyof typeof EmployeeInputPayFrequency];
@@ -984,6 +1019,7 @@ export interface EmployeeInput {
   baseSalary: number;
   /** @minimum 0 */
   socialInsuranceSalary: number;
+  socialInsuranceMode?: EmployeeInputSocialInsuranceMode;
   payrollTaxExempt: boolean;
   fullSalaryRegardlessAttendance?: boolean;
   payFrequency: EmployeeInputPayFrequency;
@@ -1010,6 +1046,14 @@ export type EmployeeUpdateSalaryType = typeof EmployeeUpdateSalaryType[keyof typ
 export const EmployeeUpdateSalaryType = {
   daily: 'daily',
   monthly: 'monthly',
+} as const;
+
+export type EmployeeUpdateSocialInsuranceMode = typeof EmployeeUpdateSocialInsuranceMode[keyof typeof EmployeeUpdateSocialInsuranceMode];
+
+
+export const EmployeeUpdateSocialInsuranceMode = {
+  prorated: 'prorated',
+  fixed: 'fixed',
 } as const;
 
 export type EmployeeUpdatePayFrequency = typeof EmployeeUpdatePayFrequency[keyof typeof EmployeeUpdatePayFrequency];
@@ -1058,6 +1102,7 @@ export interface EmployeeUpdate {
   baseSalary?: number;
   /** @minimum 0 */
   socialInsuranceSalary?: number;
+  socialInsuranceMode?: EmployeeUpdateSocialInsuranceMode;
   payrollTaxExempt?: boolean;
   fullSalaryRegardlessAttendance?: boolean;
   payFrequency?: EmployeeUpdatePayFrequency;

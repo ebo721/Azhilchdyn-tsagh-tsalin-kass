@@ -11,7 +11,7 @@ const epoch = new Date(0);
 const employee: Employee = {
   id: 1, name: "Historical tax fixture", role: "Test", phone: "", bankAccountNumber: "",
   employeeType: "office", salaryType: "monthly", baseSalary: 2_200_000,
-  socialInsuranceSalary: 1_000_000, payrollTaxExempt: false,
+  socialInsuranceSalary: 1_000_000, socialInsuranceMode: "fixed", payrollTaxExempt: false,
   fullSalaryRegardlessAttendance: false, payFrequency: "twice",
   monthlyExpectedWorkDays: 0, status: "active", joinedAt: "2026-08-20",
   inactiveAt: null, socialInsuranceProfile: null,
@@ -19,7 +19,7 @@ const employee: Employee = {
 function history(effectiveFrom: string, exempt: boolean, id = 1): History {
   return {
     id, employeeId: 1, effectiveFrom, employeeType: "office", salaryType: "monthly",
-    baseSalary: 2_200_000, socialInsuranceSalary: exempt ? 0 : 1_000_000,
+    baseSalary: 2_200_000, socialInsuranceSalary: exempt ? 0 : 1_000_000, socialInsuranceMode: "fixed",
     payrollTaxExempt: exempt, fullSalaryRegardlessAttendance: false,
     monthlyExpectedWorkDays: 0, payFrequency: "twice", createdAt: epoch,
   };

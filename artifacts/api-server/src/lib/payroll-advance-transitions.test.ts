@@ -11,13 +11,13 @@ type Attendance = typeof attendanceTable.$inferSelect;
 const employee: Employee = {
   id: 1, name: "Transition fixture", role: "Test", phone: "", bankAccountNumber: "",
   socialInsuranceProfile: null, employeeType: "shift", salaryType: "monthly",
-  baseSalary: 2_500_000, socialInsuranceSalary: 0, payrollTaxExempt: false,
+  baseSalary: 2_500_000, socialInsuranceSalary: 0, socialInsuranceMode: "prorated", payrollTaxExempt: false,
   fullSalaryRegardlessAttendance: false, monthlyExpectedWorkDays: 14,
   payFrequency: "twice", status: "active", joinedAt: "2026-09-16", inactiveAt: null,
 };
 const history = (effectiveFrom: string, type: "office" | "shift", overrides: Partial<History> = {}): History => ({
   id: 1, employeeId: 1, effectiveFrom, employeeType: type, salaryType: "monthly",
-  baseSalary: 2_500_000, socialInsuranceSalary: 0, payrollTaxExempt: false,
+  baseSalary: 2_500_000, socialInsuranceSalary: 0, socialInsuranceMode: "prorated", payrollTaxExempt: false,
   fullSalaryRegardlessAttendance: false, payFrequency: "twice",
   monthlyExpectedWorkDays: type === "office" ? 0 : 14, createdAt: new Date(0), ...overrides,
 });

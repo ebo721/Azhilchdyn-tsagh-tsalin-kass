@@ -4077,6 +4077,7 @@ components:
         employeeType: { type: string, enum: [shift, office, five_two] }
         baseSalary: { type: number }
         socialInsuranceSalary: { type: number }
+        socialInsuranceMode: { type: string, enum: [prorated, fixed] }
         payrollTaxExempt: { type: boolean }
         fullSalaryRegardlessAttendance: { type: boolean }
         payFrequency: { type: string, enum: [once, twice] }
@@ -4177,6 +4178,7 @@ components:
         monthlyExpectedWorkDays: { type: integer }
         baseSalary: { type: number }
         socialInsuranceSalary: { type: number }
+        socialInsuranceMode: { type: string, enum: [prorated, fixed] }
         payrollTaxExempt: { type: boolean }
         fullSalaryRegardlessAttendance: { type: boolean }
         payFrequency: { type: string, enum: [once, twice] }
@@ -4188,6 +4190,7 @@ components:
         effectiveFrom: { type: string, format: date }
         baseSalary: { type: number, minimum: 0 }
         socialInsuranceSalary: { type: number, minimum: 0 }
+        socialInsuranceMode: { type: string, enum: [prorated, fixed] }
         payrollTaxExempt: { type: boolean }
         fullSalaryRegardlessAttendance: { type: boolean }
         payFrequency: { type: string, enum: [once, twice] }
@@ -4206,6 +4209,7 @@ components:
         salaryType: { type: string, enum: [daily, monthly] }
         baseSalary: { type: number, minimum: 0 }
         socialInsuranceSalary: { type: number, minimum: 0 }
+        socialInsuranceMode: { type: string, enum: [prorated, fixed] }
         payrollTaxExempt: { type: boolean }
         fullSalaryRegardlessAttendance: { type: boolean }
         payFrequency: { type: string, enum: [once, twice] }
@@ -4225,6 +4229,7 @@ components:
         monthlyExpectedWorkDays: { type: integer, minimum: 0, maximum: 31 }
         baseSalary: { type: number, minimum: 0 }
         socialInsuranceSalary: { type: number, minimum: 0 }
+        socialInsuranceMode: { type: string, enum: [prorated, fixed] }
         payrollTaxExempt: { type: boolean }
         fullSalaryRegardlessAttendance: { type: boolean }
         payFrequency: { type: string, enum: [once, twice] }

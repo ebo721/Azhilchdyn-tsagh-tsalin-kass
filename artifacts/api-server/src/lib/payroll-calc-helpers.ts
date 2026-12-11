@@ -259,8 +259,11 @@ export function calculatePayrollMonth(
       .map(date => salaryAt(employee, salaryHistory, date));
     const isFixedInsuredRate = (salary: SalaryHistoryRow) => !salary.payrollTaxExempt
       && Number(salary.socialInsuranceSalary) > 0
-      && (Number(salary.socialInsuranceSalary) === minimumInsuredSalary
-        || Number(salary.socialInsuranceSalary) < Number(salary.baseSalary));
+      && (salary.socialInsuranceMode === "fixed"
+        || (salary.socialInsuranceMode == null && (
+          Number(salary.socialInsuranceSalary) === minimumInsuredSalary
+          || Number(salary.socialInsuranceSalary) < Number(salary.baseSalary)
+        )));
     const fixedInsuredSalary = Number(insuredRates[0]?.socialInsuranceSalary ?? 0);
     // Guaranteed salary is paid employment even without clocked attendance.
     // Only ordinary attendance-based employees need worked records for tax.

@@ -10,7 +10,7 @@ import { defaultPayrollSchedule } from "./route-shared.js";
 const epoch = new Date(0);
 const employee: typeof employeesTable.$inferSelect = {
   id: 1, name: "Fixture", role: "Жолооч", phone: "", bankAccountNumber: "00001234",
-  employeeType: "office", salaryType: "monthly", baseSalary: 2_500_000, socialInsuranceSalary: 1_000_000,
+  employeeType: "office", salaryType: "monthly", baseSalary: 2_500_000, socialInsuranceSalary: 1_000_000, socialInsuranceMode: "fixed",
   payrollTaxExempt: true, fullSalaryRegardlessAttendance: false, payFrequency: "twice",
   monthlyExpectedWorkDays: 0, status: "active", joinedAt: "2026-09-01", inactiveAt: null,
   socialInsuranceProfile: { registrationNumber: "тт00123456", clanName: "Ургийн", parentName: "Эцгийн",
@@ -18,7 +18,7 @@ const employee: typeof employeesTable.$inferSelect = {
 };
 const rate: typeof employeeSalaryHistoryTable.$inferSelect = {
   id: 1, employeeId: 1, effectiveFrom: employee.joinedAt, employeeType: "office", salaryType: "monthly",
-  baseSalary: 2_500_000, socialInsuranceSalary: 1_000_000, monthlyExpectedWorkDays: 0,
+  baseSalary: 2_500_000, socialInsuranceSalary: 1_000_000, socialInsuranceMode: "fixed", monthlyExpectedWorkDays: 0,
   payrollTaxExempt: true, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: epoch,
 };
 function summary(changes: Partial<PayrollLine> = {}): PayrollSummary {

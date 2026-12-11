@@ -18,7 +18,7 @@ function fixture(): { data: PayrollCalculationData; schedules: Schedule[] } {
   const employee: typeof employeesTable.$inferSelect = {
     id: 1, name: "History fixture", role: "Test", phone: "", bankAccountNumber: "",
     employeeType: "office", salaryType: "monthly", baseSalary: 1_500_000,
-    socialInsuranceSalary: 1_200_000, payrollTaxExempt: false,
+    socialInsuranceSalary: 1_200_000, socialInsuranceMode: "fixed", payrollTaxExempt: false,
     fullSalaryRegardlessAttendance: false, payFrequency: "twice",
     monthlyExpectedWorkDays: 15, status: "active", joinedAt: "2016-01-01",
     inactiveAt: null,
@@ -40,18 +40,20 @@ function fixture(): { data: PayrollCalculationData; schedules: Schedule[] } {
     { id: e.id, employeeId: e.id, effectiveFrom: e.joinedAt, employeeType: e.employeeType,
       salaryType: e.salaryType, monthlyExpectedWorkDays: e.monthlyExpectedWorkDays,
       baseSalary: e.baseSalary, socialInsuranceSalary: e.socialInsuranceSalary,
+      socialInsuranceMode: e.socialInsuranceMode,
       payrollTaxExempt: e.payrollTaxExempt, fullSalaryRegardlessAttendance: e.fullSalaryRegardlessAttendance,
       payFrequency: e.payFrequency, createdAt: epoch },
     ...(e.id <= 2 ? [{
       id: e.id + 10, employeeId: e.id, effectiveFrom: "2019-06-14", employeeType: e.employeeType,
       salaryType: e.salaryType, monthlyExpectedWorkDays: 10,
       baseSalary: e.id === 1 ? 1_800_000 : 120_000, socialInsuranceSalary: 1_500_000,
+      socialInsuranceMode: e.id === 1 ? "fixed" : "prorated",
       payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: epoch,
     }] : []),
     ...(e.id === 2 ? [{
       id: 22, employeeId: e.id, effectiveFrom: "2022-03-15", employeeType: "shift",
       salaryType: "daily", monthlyExpectedWorkDays: 10, baseSalary: 120_000,
-      socialInsuranceSalary: 1_500_000, payrollTaxExempt: false,
+      socialInsuranceSalary: 1_500_000, socialInsuranceMode: "prorated", payrollTaxExempt: false,
       fullSalaryRegardlessAttendance: true, payFrequency: "twice", createdAt: epoch,
     }] : []),
   ]);

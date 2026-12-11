@@ -9,6 +9,7 @@ import type { EmployeeIdentityProfileInput } from './employeeIdentityProfileInpu
 import type { EmployeeUpdateEmployeeType } from './employeeUpdateEmployeeType';
 import type { EmployeeUpdatePayFrequency } from './employeeUpdatePayFrequency';
 import type { EmployeeUpdateSalaryType } from './employeeUpdateSalaryType';
+import type { EmployeeUpdateSocialInsuranceMode } from './employeeUpdateSocialInsuranceMode';
 import type { EmployeeUpdateStatus } from './employeeUpdateStatus';
 
 export interface EmployeeUpdate {
@@ -41,6 +42,7 @@ export interface EmployeeUpdate {
   baseSalary?: number;
   /** @minimum 0 */
   socialInsuranceSalary?: number;
+  socialInsuranceMode?: EmployeeUpdateSocialInsuranceMode;
   payrollTaxExempt?: boolean;
   fullSalaryRegardlessAttendance?: boolean;
   payFrequency?: EmployeeUpdatePayFrequency;

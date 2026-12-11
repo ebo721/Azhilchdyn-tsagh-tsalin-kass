@@ -17,9 +17,13 @@ function day(offset: number) {
   return date.toISOString().slice(0, 10);
 }
 function employee(changes: Partial<Employee> = {}): Employee {
+  const baseSalary = Number(changes.baseSalary ?? 100_000);
+  const socialInsuranceSalary = Number(changes.socialInsuranceSalary ?? 1_200_000);
+  const socialInsuranceMode = changes.socialInsuranceMode
+    ?? (socialInsuranceSalary === 792_000 || socialInsuranceSalary < baseSalary ? "fixed" : "prorated");
   return { id: 999, name: "Insurance fixture", role: "Test", phone: "", bankAccountNumber: "",
     employeeType: "shift", salaryType: "daily", baseSalary: 100_000,
-    socialInsuranceSalary: 1_200_000, payrollTaxExempt: false,
+    socialInsuranceSalary: 1_200_000, socialInsuranceMode, payrollTaxExempt: false,
     fullSalaryRegardlessAttendance: false, payFrequency: "twice",
     monthlyExpectedWorkDays: 15, status: "active", joinedAt: start,
     inactiveAt: null, socialInsuranceProfile: null, ...changes };
@@ -32,6 +36,7 @@ async function calculate(e: Employee, records: Attendance[], salaryHistory: Hist
     id: 1, employeeId: e.id, effectiveFrom: e.joinedAt, employeeType: e.employeeType,
     salaryType: e.salaryType, monthlyExpectedWorkDays: e.monthlyExpectedWorkDays,
     baseSalary: Number(e.baseSalary), socialInsuranceSalary: Number(e.socialInsuranceSalary),
+    socialInsuranceMode: e.socialInsuranceMode,
     payrollTaxExempt: e.payrollTaxExempt, fullSalaryRegardlessAttendance: e.fullSalaryRegardlessAttendance,
     payFrequency: e.payFrequency, createdAt: new Date(0),
   }];
@@ -72,11 +77,12 @@ describe("actual shift attendance insurance proration", () => {
     const history: History[] = [{
       id: 1, employeeId: e.id, effectiveFrom: start, employeeType: e.employeeType,
       salaryType: e.salaryType, monthlyExpectedWorkDays: e.monthlyExpectedWorkDays,
-      baseSalary: 2_000_000, socialInsuranceSalary: 1_000_000,
+      baseSalary: 2_000_000, socialInsuranceSalary: 1_000_000, socialInsuranceMode: "fixed",
       payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: new Date(0),
     }];
     assert.equal((await calculate(e, [attendance(0)], history)).socialInsuranceSalary, 1_000_000);
     history[0].baseSalary = 500_000;
+    history[0].socialInsuranceMode = "prorated";
     assert.equal((await calculate({ ...e, baseSalary: 2_000_000 }, [attendance(0)], history)).socialInsuranceSalary, 66_666.67);
   });
   it("keeps equal or higher configured insurance salaries prorated", async () => {
@@ -91,10 +97,10 @@ describe("actual shift attendance insurance proration", () => {
       socialInsuranceSalary: 1_500_000, monthlyExpectedWorkDays: 14 });
     const history: History[] = [
       { id: 1, employeeId: e.id, effectiveFrom: start, employeeType: "shift", salaryType: "monthly",
-        monthlyExpectedWorkDays: 14, baseSalary: 1_500_000, socialInsuranceSalary: 1_500_000,
+        monthlyExpectedWorkDays: 14, baseSalary: 1_500_000, socialInsuranceSalary: 1_500_000, socialInsuranceMode: "prorated",
         payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: new Date(0) },
       { id: 2, employeeId: e.id, effectiveFrom: day(1), employeeType: "shift", salaryType: "monthly",
-        monthlyExpectedWorkDays: 14, baseSalary: 1_700_000, socialInsuranceSalary: 1_500_000,
+        monthlyExpectedWorkDays: 14, baseSalary: 1_700_000, socialInsuranceSalary: 1_500_000, socialInsuranceMode: "fixed",
         payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: new Date(0) },
     ];
     for (const count of [2, 14, 20]) {
@@ -179,11 +185,12 @@ describe("actual shift attendance insurance proration", () => {
     const history: History[] = [{
       id: 1, employeeId: e.id, effectiveFrom: start, employeeType: e.employeeType,
       salaryType: e.salaryType, monthlyExpectedWorkDays: e.monthlyExpectedWorkDays,
-      baseSalary: Number(e.baseSalary), socialInsuranceSalary: 792_000,
+      baseSalary: Number(e.baseSalary), socialInsuranceSalary: 792_000, socialInsuranceMode: "fixed",
       payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: new Date(0),
     }];
     assert.equal((await calculate(e, [attendance(0)], history)).socialInsuranceSalary, 792_000);
     history[0].socialInsuranceSalary = 1_200_000;
+    history[0].socialInsuranceMode = "prorated";
     assert.equal((await calculate({ ...e, socialInsuranceSalary: 792_000 }, [attendance(0)], history))
       .socialInsuranceSalary, 80_000);
   });
@@ -232,9 +239,9 @@ describe("actual shift attendance insurance proration", () => {
     const e = employee();
     const history: History[] = [
       { id: 1, employeeId: e.id, effectiveFrom: start, employeeType: "shift", salaryType: "daily", monthlyExpectedWorkDays: 15,
-        baseSalary: 100_000, socialInsuranceSalary: 1_200_000, payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: new Date(0) },
+        baseSalary: 100_000, socialInsuranceSalary: 1_200_000, socialInsuranceMode: "prorated", payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: new Date(0) },
       { id: 2, employeeId: e.id, effectiveFrom: day(2), employeeType: "shift", salaryType: "daily", monthlyExpectedWorkDays: 10,
-        baseSalary: 120_000, socialInsuranceSalary: 1_500_000, payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: new Date(0) },
+        baseSalary: 120_000, socialInsuranceSalary: 1_500_000, socialInsuranceMode: "prorated", payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: new Date(0) },
     ];
     const line = await calculate(e, [attendance(0), attendance(1), attendance(2)], history);
     assert.equal(line.socialInsuranceSalary, 310_000);
@@ -323,5 +330,31 @@ describe("actual shift attendance insurance proration", () => {
   it("retains the existing relief brackets", () => {
     assert.equal(monthlyIncomeTaxRelief(800_000), 18_000);
     assert.equal(monthlyIncomeTaxRelief(3_100_000), 0);
+  });
+  it("respects explicit socialInsuranceMode: fixed keeps entered amount even with overtime, prorated scales with worked days", async () => {
+    const weekdays = weekdayDatesBetween(start, end);
+    const weekend = Array.from({ length: 30 }, (_, i) => day(i)).find(d => !weekdays.includes(d))!;
+    const overtimeRecords = [...weekdays, weekend].map((d, i) => ({ ...attendance(i), date: d }));
+    const expectedOvertime = Math.round(2_200_000 * (weekdays.length + 1) / weekdays.length * 100) / 100;
+    const expectedShort = Math.round(2_200_000 * 10 / weekdays.length * 100) / 100;
+    const fixedOffice = employee({
+      employeeType: "office", salaryType: "monthly", monthlyExpectedWorkDays: 0,
+      baseSalary: 2_200_000, socialInsuranceSalary: 2_200_000, socialInsuranceMode: "fixed",
+    });
+    const fixedOvertime = await calculate(fixedOffice, overtimeRecords);
+    assert.equal(fixedOvertime.gross, expectedOvertime);
+    assert.equal(fixedOvertime.socialInsuranceSalary, 2_200_000);
+    const fixedShort = await calculate(fixedOffice, overtimeRecords.slice(0, 10));
+    assert.equal(fixedShort.gross, expectedShort);
+    assert.equal(fixedShort.socialInsuranceSalary, 2_200_000);
+    assert.equal((await calculate(fixedOffice, [])).socialInsuranceSalary, 0);
+
+    const proratedOffice = employee({
+      employeeType: "office", salaryType: "monthly", monthlyExpectedWorkDays: 0,
+      baseSalary: 2_200_000, socialInsuranceSalary: 2_200_000, socialInsuranceMode: "prorated",
+    });
+    const proratedOvertime = await calculate(proratedOffice, overtimeRecords);
+    assert.equal(proratedOvertime.gross, expectedOvertime);
+    assert.equal(proratedOvertime.socialInsuranceSalary, expectedOvertime);
   });
 });
