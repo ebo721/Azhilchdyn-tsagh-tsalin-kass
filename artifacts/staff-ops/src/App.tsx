@@ -35,7 +35,14 @@ import { canEditMenu, canOpenMenuPage, menuLandingHref } from '@workspace/api-zo
 import { BankTransactionJournalReview } from '@/pages/BankTransactionJournalReview';
 import { Route, Switch, useLocation, useSearch, Router as WouterRouter } from 'wouter';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 function Router() {
   const [location] = useLocation();
