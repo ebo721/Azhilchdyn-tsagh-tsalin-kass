@@ -37,8 +37,8 @@ export async function readDashboardSummary(month: string) {
         .where(and(gte(operatingExpensesTable.date, start), lt(operatingExpensesTable.date, end), isNull(cashTransactionsTable.unclearAt))),
       tx.select({ count: sql<number>`count(*)::int` }).from(employeesTable)
         .where(and(lt(employeesTable.joinedAt, end), sql`(${employeesTable.inactiveAt} is null or ${employeesTable.inactiveAt} >= ${start})`)),
-      tx.select().from(payrollAttendanceSnapshotsTable).where(eq(payrollAttendanceSnapshotsTable.month, month)),
-      tx.select().from(payrollMonthClosuresTable).where(eq(payrollMonthClosuresTable.month, month)),
+      tx.select({ payroll: payrollAttendanceSnapshotsTable.payroll, pulledAt: payrollAttendanceSnapshotsTable.pulledAt }).from(payrollAttendanceSnapshotsTable).where(eq(payrollAttendanceSnapshotsTable.month, month)),
+      tx.select({ payroll: payrollMonthClosuresTable.payroll }).from(payrollMonthClosuresTable).where(eq(payrollMonthClosuresTable.month, month)),
       tx.select({ dirty: payrollMonthBalancesTable.dirty }).from(payrollMonthBalancesTable).where(eq(payrollMonthBalancesTable.month, month)),
       tx.select({ id: shiftTemplatesTable.id, name: shiftTemplatesTable.name }).from(shiftTemplatesTable).orderBy(asc(shiftTemplatesTable.id)),
       tx.select().from(cashTransactionsTable).where(and(gte(cashTransactionsTable.date, start), lt(cashTransactionsTable.date, end),

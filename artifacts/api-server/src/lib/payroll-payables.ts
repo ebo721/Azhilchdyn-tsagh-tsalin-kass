@@ -4,7 +4,7 @@ import {
 } from "@workspace/db";
 import { GetPayrollResponse, GetPayrollAdvanceResponse } from "@workspace/api-zod";
 import { advanceSettledAmount } from "./payroll-advance-installments.js";
-import { lte } from "drizzle-orm";
+import { and, lte, sql } from "drizzle-orm";
 import { applyPayrollFinancials } from "./payroll-calc-helpers.js";
 import { currentMonth, money, previousMonth } from "./date-utils.js";
 import { PayrollBalancesNotReadyError } from "./payroll-balance-store.js";
@@ -52,8 +52,15 @@ export async function readPayrollPayables(connection?: Tx, asOfMonth = currentMo
   const read = async (tx: Tx) => {
     // Fixed number of bulk reads, not one readSavedPayroll call per historical month/employee.
     const [snapshots, closures, balances, adjustments, approvals, employees] = await Promise.all([
-      tx.select().from(payrollAttendanceSnapshotsTable).where(lte(payrollAttendanceSnapshotsTable.month, asOfMonth)),
-      tx.select().from(payrollMonthClosuresTable).where(lte(payrollMonthClosuresTable.month, asOfMonth)),
+      tx.select({ month: payrollAttendanceSnapshotsTable.month, payroll: payrollAttendanceSnapshotsTable.payroll })
+        .from(payrollAttendanceSnapshotsTable)
+        .where(and(
+          lte(payrollAttendanceSnapshotsTable.month, asOfMonth),
+          sql`NOT EXISTS (SELECT 1 FROM ${payrollMonthClosuresTable} c WHERE c.month = ${payrollAttendanceSnapshotsTable.month})`,
+        )),
+      tx.select({ month: payrollMonthClosuresTable.month, payroll: payrollMonthClosuresTable.payroll })
+        .from(payrollMonthClosuresTable)
+        .where(lte(payrollMonthClosuresTable.month, asOfMonth)),
       tx.select().from(payrollMonthBalancesTable).where(lte(payrollMonthBalancesTable.month, asOfMonth)),
       tx.select().from(payrollAdjustmentsTable).where(lte(payrollAdjustmentsTable.month, asOfMonth)),
       tx.select().from(payrollAdvanceApprovalsTable).where(lte(payrollAdvanceApprovalsTable.month, asOfMonth)),

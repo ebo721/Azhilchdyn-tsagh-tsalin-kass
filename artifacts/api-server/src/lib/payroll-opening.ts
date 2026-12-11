@@ -66,7 +66,7 @@ export async function confirmPayrollOpening(input: PayrollOpeningConfirmation, u
       employeeId: l.employeeId, employeeName: names.get(l.employeeId)!, balanceAmount: money(l.balanceAmount),
     }));
     const [old] = await tx.select().from(payrollMonthBalancesTable).where(eq(payrollMonthBalancesTable.month, input.month));
-    const [closed] = await tx.select().from(payrollMonthClosuresTable).where(eq(payrollMonthClosuresTable.month, input.month));
+    const [closed] = await tx.select({ month: payrollMonthClosuresTable.month }).from(payrollMonthClosuresTable).where(eq(payrollMonthClosuresTable.month, input.month));
     if (closed && (!old || lines.some(line => money(old.lines.find(l => l.employeeId === line.employeeId)?.balanceAmount ?? 0) !== line.balanceAmount)
       || old.lines.some(l => l.balanceAmount && !lines.some(n => n.employeeId === l.employeeId)))) {
       throw new PayrollOpeningConflict("Хаасан сарын баталгаажсан үлдэгдэлтэй дүн зөрж байна. Админ эхлээд сарыг нээнэ үү.");

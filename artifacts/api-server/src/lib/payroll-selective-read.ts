@@ -13,7 +13,7 @@ export async function readSelectivePayroll(month: string, tx: Tx) {
   const baseline = await latestPayrollOpening(tx);
   if (!baseline || month <= baseline.month) return null;
   const [snapshots, schedules, employees, adjustments, approvals, ledgers, previous, closed] = await Promise.all([
-    tx.select().from(payrollAttendanceSnapshotsTable).where(eq(payrollAttendanceSnapshotsTable.month, month)),
+    tx.select({ payroll: payrollAttendanceSnapshotsTable.payroll, pulledAt: payrollAttendanceSnapshotsTable.pulledAt }).from(payrollAttendanceSnapshotsTable).where(eq(payrollAttendanceSnapshotsTable.month, month)),
     tx.select().from(payrollScheduleSettingsTable).where(lte(payrollScheduleSettingsTable.effectiveFromMonth, month))
       .orderBy(desc(payrollScheduleSettingsTable.effectiveFromMonth)).limit(1),
     tx.select().from(employeesTable).orderBy(asc(employeesTable.id)),

@@ -17,7 +17,7 @@ async function assertAdvanceMonthOpen(tx: Tx, cash: Cash) {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(20260919)`);
   const month = cash.sourceKey?.split(":")[0];
   if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw conflict("Урьдчилгааны эх үүсвэрийн сар тодорхойгүй байна.");
-  const [closed] = await tx.select().from(payrollMonthClosuresTable).where(eq(payrollMonthClosuresTable.month, month));
+  const [closed] = await tx.select({ month: payrollMonthClosuresTable.month }).from(payrollMonthClosuresTable).where(eq(payrollMonthClosuresTable.month, month));
   if (closed) throw conflict("Цалингийн сар хаалттай. Урьдчилгааны банкны холбоос, журналыг өөрчлөх боломжгүй.");
 }
 

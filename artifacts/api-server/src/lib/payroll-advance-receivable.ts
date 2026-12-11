@@ -16,7 +16,7 @@ export async function updateAdvanceReceivable(input: PayrollAdvanceReceivableInp
   if (input.amount > 0 && input.receivableId === null) throw fail("Авлагын суутгалын дүнг зөв оруулна уу", 400);
   return db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(20260919)`);
-    const [closed] = await tx.select().from(payrollMonthClosuresTable).where(eq(payrollMonthClosuresTable.month, input.month));
+    const [closed] = await tx.select({ month: payrollMonthClosuresTable.month }).from(payrollMonthClosuresTable).where(eq(payrollMonthClosuresTable.month, input.month));
     if (closed) throw fail("Цалингийн сар хаалттай");
     const [approval] = await tx.select().from(payrollAdvanceApprovalsTable)
       .where(eq(payrollAdvanceApprovalsTable.month, input.month)).for("update");

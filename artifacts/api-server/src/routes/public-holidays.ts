@@ -58,10 +58,14 @@ for (const method of ["post", "put"] as const) {
             if (b) changedDates.add(b.date);
           }
         }
-        const closures = await tx.select().from(payrollMonthClosuresTable);
+        const closures = await tx.select({
+          month: payrollMonthClosuresTable.month,
+          periodStart: sql<string | null>`${payrollMonthClosuresTable.payroll}->>'periodStart'`,
+          periodEnd: sql<string | null>`${payrollMonthClosuresTable.payroll}->>'periodEnd'`,
+        }).from(payrollMonthClosuresTable);
         if (closures.some(row => {
-          const start = String(row.payroll.periodStart ?? `${row.month}-01`);
-          const end = String(row.payroll.periodEnd ?? `${row.month}-31`);
+          const start = String(row.periodStart ?? `${row.month}-01`);
+          const end = String(row.periodEnd ?? `${row.month}-31`);
           return [...changedDates].some(date => date >= start && date <= end);
         })) throw Object.assign(new Error("Энэ өөрчлөлт хаасан цалингийн сард нөлөөлнө. Админ эхлээд тухайн сарыг дахин нээнэ үү."), { status: 409 });
         await tx.insert(publicHolidaysTable).values(replacement)
