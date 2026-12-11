@@ -3841,6 +3841,11 @@ components:
         counterAccountId: { type: integer, minimum: 1, maximum: 2147483647 }
         fixedAssetId: { type: integer, minimum: 1, maximum: 2147483647 }
         fixedAsset: { $ref: "#/components/schemas/EmployeePayableFixedAssetInput" }
+        inventoryPurchaseIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { type: integer, minimum: 1, maximum: 2147483647 }
     JournalReceivable:
       type: object
       required: [id, originJournalEntryId, originJournalLineId, partyType, partyId, partyLabel, originalAmount, openAmount, status, createdAt]
@@ -5402,6 +5407,7 @@ components:
           items:
             $ref: "#/components/schemas/InventoryReceivableSettlement"
         paymentGroupBankTransactionId: { type: ["integer", "null"], minimum: 1 }
+        payableId: { type: ["integer", "null"], minimum: 1 }
         bankConnection:
           description: Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status.
           oneOf:

@@ -42,6 +42,11 @@ export interface InventoryPurchase {
      * @nullable
      */
   paymentGroupBankTransactionId: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  payableId?: number | null;
   /** Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status. */
   bankConnection?: PurchaseBankConnection | null;
   /** All reciprocal bank links when one purchase is paid across multiple bank transactions. */

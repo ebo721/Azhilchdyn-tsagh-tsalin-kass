@@ -4865,6 +4865,7 @@ export const listInventoryPurchasesResponseRemainingAmountMin = 0;
 
 
 
+
 export const ListInventoryPurchasesResponseItem = zod.object({
   "id": zod.number().int(),
   "documentNumber": zod.string().describe('Daily purchase document number based on the selected date, formatted YYYY\/MM\/DD\/001.'),
@@ -4894,6 +4895,7 @@ export const ListInventoryPurchasesResponseItem = zod.object({
   "amount": zod.number()
 })).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
+  "payableId": zod.number().int().min(1).nullish(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),
   "transactionAt": zod.string(),
@@ -4969,6 +4971,7 @@ export const createInventoryPurchaseResponseRemainingAmountMin = 0;
 
 
 
+
 export const CreateInventoryPurchaseResponse = zod.object({
   "id": zod.number().int(),
   "documentNumber": zod.string().describe('Daily purchase document number based on the selected date, formatted YYYY\/MM\/DD\/001.'),
@@ -4998,6 +5001,7 @@ export const CreateInventoryPurchaseResponse = zod.object({
   "amount": zod.number()
 })).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
+  "payableId": zod.number().int().min(1).nullish(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),
   "transactionAt": zod.string(),
@@ -5076,6 +5080,7 @@ export const updateInventoryPurchaseResponseRemainingAmountMin = 0;
 
 
 
+
 export const UpdateInventoryPurchaseResponse = zod.object({
   "id": zod.number().int(),
   "documentNumber": zod.string().describe('Daily purchase document number based on the selected date, formatted YYYY\/MM\/DD\/001.'),
@@ -5105,6 +5110,7 @@ export const UpdateInventoryPurchaseResponse = zod.object({
   "amount": zod.number()
 })).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
+  "payableId": zod.number().int().min(1).nullish(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),
   "transactionAt": zod.string(),
@@ -5175,6 +5181,7 @@ export const confirmInventoryPurchasePaymentResponseRemainingAmountMin = 0;
 
 
 
+
 export const ConfirmInventoryPurchasePaymentResponse = zod.object({
   "id": zod.number().int(),
   "documentNumber": zod.string().describe('Daily purchase document number based on the selected date, formatted YYYY\/MM\/DD\/001.'),
@@ -5204,6 +5211,7 @@ export const ConfirmInventoryPurchasePaymentResponse = zod.object({
   "amount": zod.number()
 })).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
+  "payableId": zod.number().int().min(1).nullish(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),
   "transactionAt": zod.string(),
@@ -5249,6 +5257,7 @@ export const cancelInventoryPurchasePaymentResponseRemainingAmountMin = 0;
 
 
 
+
 export const CancelInventoryPurchasePaymentResponse = zod.object({
   "id": zod.number().int(),
   "documentNumber": zod.string().describe('Daily purchase document number based on the selected date, formatted YYYY\/MM\/DD\/001.'),
@@ -5278,6 +5287,7 @@ export const CancelInventoryPurchasePaymentResponse = zod.object({
   "amount": zod.number()
 })).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
+  "payableId": zod.number().int().min(1).nullish(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),
   "transactionAt": zod.string(),
@@ -5361,6 +5371,7 @@ export const settleInventoryPurchaseReceivableResponseRemainingAmountMin = 0;
 
 
 
+
 export const SettleInventoryPurchaseReceivableResponse = zod.object({
   "id": zod.number().int(),
   "documentNumber": zod.string().describe('Daily purchase document number based on the selected date, formatted YYYY\/MM\/DD\/001.'),
@@ -5390,6 +5401,7 @@ export const SettleInventoryPurchaseReceivableResponse = zod.object({
   "amount": zod.number()
 })).optional(),
   "paymentGroupBankTransactionId": zod.number().int().min(1).nullable(),
+  "payableId": zod.number().int().min(1).nullish(),
   "bankConnection": zod.union([zod.object({
   "id": zod.number().int(),
   "transactionAt": zod.string(),
@@ -7040,6 +7052,10 @@ export const createEmployeePayableBodyFixedAssetDetailsUsefulLifeMonthsMax = 120
 export const createEmployeePayableBodyFixedAssetDetailsDepreciationStartMonthRegExp = new RegExp('^[1-9]\\d{3}-(0[1-9]|1[0-2])$');
 export const createEmployeePayableBodyFixedAssetDetailsSalvageValueMin = 0;
 
+export const createEmployeePayableBodyInventoryPurchaseIdsItemMax = 2147483647;
+
+export const createEmployeePayableBodyInventoryPurchaseIdsMax = 200;
+
 
 
 export const CreateEmployeePayableBody = zod.object({
@@ -7064,7 +7080,8 @@ export const CreateEmployeePayableBody = zod.object({
   "depreciationStartMonth": zod.string().regex(createEmployeePayableBodyFixedAssetDetailsDepreciationStartMonthRegExp).nullish(),
   "salvageValue": zod.number().min(createEmployeePayableBodyFixedAssetDetailsSalvageValueMin).optional()
 }).optional()
-}).optional()
+}).optional(),
+  "inventoryPurchaseIds": zod.array(zod.number().int().min(1).max(createEmployeePayableBodyInventoryPurchaseIdsItemMax)).min(1).max(createEmployeePayableBodyInventoryPurchaseIdsMax).optional()
 })
 
 export const createEmployeePayableResponseDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');

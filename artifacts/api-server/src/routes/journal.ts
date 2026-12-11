@@ -10,7 +10,7 @@ import {
   CreateEmployeePayableBody, CreateEmployeePayableResponse, GetPayrollPayablesResponse,
 } from "@workspace/api-zod";
 import { and, asc, desc, eq, gte, lte, inArray, sql } from "drizzle-orm";
-import { db, bankTransactionsTable, cashTransactionsTable, chartOfAccountsTable, fixedAssetsTable, journalEntriesTable, journalLinesTable, receivablesTable, receivableAllocationsTable, payablesTable, payableAllocationsTable, employeesTable, inventorySuppliersTable, type JournalEntry, type JournalLine } from "@workspace/db";
+import { db, bankTransactionsTable, cashTransactionsTable, chartOfAccountsTable, fixedAssetsTable, inventoryPurchasesTable, journalEntriesTable, journalLinesTable, receivablesTable, receivableAllocationsTable, payablesTable, payableAllocationsTable, employeesTable, inventorySuppliersTable, type JournalEntry, type JournalLine } from "@workspace/db";
 import { getStaffSession } from "../lib/hr-session.js";
 import { hasEditAccess } from "../lib/staff-menu-access.js";
 import {
@@ -19,9 +19,12 @@ import {
 import { money, type Tx } from "../lib/route-shared.js";
 import { readPayrollPayables } from "../lib/payroll-payables.js";
 import { PayrollBalancesNotReadyError } from "../lib/payroll-balance-store.js";
-import { inventoryReceivableSource } from "../lib/inventory-receivable-settlement.js";
+import { inventoryReceivableSettlements, inventoryReceivableSource } from "../lib/inventory-receivable-settlement.js";
 import { fixedAssetDetails } from "../lib/fixed-asset-details.js";
 import { activeFixedAssetPayable, fixedAssetPayableSource } from "../lib/fixed-asset-payables.js";
+import { activeInventoryPurchasePayable, inventoryPurchasePayableSource } from "../lib/inventory-purchase-payables.js";
+import { activePurchasePaymentGroup } from "../lib/bank-document-linking.js";
+import { inventoryPurchaseCashCondition } from "../lib/inventory-purchase-bank-links.js";
 
 const router: IRouter = Router();
 
@@ -47,11 +50,15 @@ function registerEmployeeBalance(kind: "receivable" | "payable") {
       const input = parsed.data;
       const fixedAssetId = payableParsed?.success ? payableParsed.data.fixedAssetId : undefined;
       const fixedAssetInput = payableParsed?.success ? payableParsed.data.fixedAsset : undefined;
+      const inventoryPurchaseIds = payableParsed?.success ? payableParsed.data.inventoryPurchaseIds : undefined;
       if (Number(input.amount.toFixed(2)) !== input.amount || !input.description.trim()) {
         throw new JournalValidationError("Дүнг хоёр хүртэл бутархай оронтой, тайлбарыг хоосон биш оруулна уу");
       }
       if (fixedAssetId !== undefined && fixedAssetInput !== undefined) {
         throw new JournalValidationError("Бүртгэлтэй хөрөнгө сонгох ба шинэ хөрөнгө үүсгэхийг зэрэг илгээх боломжгүй");
+      }
+      if (inventoryPurchaseIds !== undefined && new Set(inventoryPurchaseIds).size !== inventoryPurchaseIds.length) {
+        throw new JournalValidationError("Давхардсан бараа материалын худалдан авалт сонгох боломжгүй");
       }
       const date = journalDate(input.date);
       const session = await getStaffSession(req);
@@ -128,15 +135,78 @@ function registerEmployeeBalance(kind: "receivable" | "payable") {
         } else if (fixedAssetId !== undefined || fixedAssetInput !== undefined) {
           throw new JournalValidationError("Эд хөрөнгийн холбоосыг зөвхөн 1800 Үндсэн хөрөнгө данстай өглөг дээр ашиглана");
         }
+        let linkedPurchases: Array<typeof inventoryPurchasesTable.$inferSelect> = [];
+        const isInventoryAccount = counter.code === "1500" || counter.code === "1510";
+        if (!receivable && isInventoryAccount) {
+          if (!inventoryPurchaseIds || inventoryPurchaseIds.length === 0) {
+            throw new JournalValidationError(`${counter.code} дансаар өглөг бүртгэхэд 1 буюу түүнээс дээш бараа материалын худалдан авалт сонгоно уу`);
+          }
+          const ids = [...inventoryPurchaseIds].sort((a, b) => a - b);
+          linkedPurchases = await tx.select().from(inventoryPurchasesTable)
+            .where(inArray(inventoryPurchasesTable.id, ids))
+            .orderBy(inventoryPurchasesTable.id)
+            .for("update");
+          if (linkedPurchases.length !== ids.length) {
+            throw new JournalValidationError("Сонгосон бараа материалын худалдан авалт олдсонгүй");
+          }
+          if ((await inventoryReceivableSettlements(tx, ids)).length > 0) {
+            throw new PayableConflictError("Сонгосон худалдан авалт авлагаас хэсэгчлэн эсвэл бүрэн хаагдсан байна");
+          }
+          let totalCents = 0n;
+          for (const purchase of linkedPurchases) {
+            if (purchase.accountId !== counter.id) {
+              throw new JournalValidationError(`Сонгосон худалдан авалт (${purchase.documentNumber}) ${counter.code} дансанд харьяалагдахгүй байна`);
+            }
+            if (purchase.paymentDate !== null || purchase.paymentAmount !== null || purchase.journalEntryId !== null) {
+              throw new PayableConflictError("Сонгосон худалдан авалт аль хэдийн төлбөр эсвэл өглөгтэй холбогдсон байна");
+            }
+            if (await activePurchasePaymentGroup(tx, purchase.id) || await activeInventoryPurchasePayable(tx, purchase.id)) {
+              throw new PayableConflictError("Сонгосон худалдан авалт аль хэдийн төлбөр эсвэл өглөгтэй холбогдсон байна");
+            }
+            const [priorCash] = await tx.select({ id: cashTransactionsTable.id })
+              .from(cashTransactionsTable)
+              .where(inventoryPurchaseCashCondition(purchase.id))
+              .limit(1);
+            if (priorCash) {
+              throw new PayableConflictError("Сонгосон худалдан авалт аль хэдийн касс эсвэл банкны төлбөртэй холбогдсон байна");
+            }
+            if (purchase.date > date) {
+              throw new JournalValidationError("Өглөгийн огноо худалдан авалтын огнооноос өмнө байж болохгүй");
+            }
+            totalCents += cents(Number(purchase.totalAmount));
+          }
+          if (totalCents !== cents(input.amount)) {
+            throw new JournalValidationError("Сонгосон худалдан авалтуудын нийт дүн өглөгийн дүнтэй таарах ёстой");
+          }
+          sourceType = inventoryPurchasePayableSource;
+          sourceId = linkedPurchases.length === 1 ? linkedPurchases[0].id : null;
+        } else if (inventoryPurchaseIds !== undefined) {
+          throw new JournalValidationError("Бараа материалын холбоосыг зөвхөн 1500, 1510 данстай өглөг дээр ашиглана");
+        }
+        const counterLines = linkedPurchases.length > 0
+          ? linkedPurchases.map((purchase) => ({
+              accountId: counter.id,
+              debit: Number(purchase.totalAmount),
+              credit: 0,
+              memo: `${purchase.documentNumber} ${purchase.documentName}`.trim() || description,
+            }))
+          : [{ accountId: counter.id, debit: receivable ? 0 : input.amount, credit: receivable ? input.amount : 0, memo: description }];
         const result = await postJournalEntry(tx, {
           date, description, sourceType, sourceId, createdBy: session.id,
           lines: [
             { accountId: account.id, debit: receivable ? input.amount : 0, credit: receivable ? 0 : input.amount,
               memo: description, allocation: { kind: "create", partyType: "employee", employeeId: employee.id } },
-            { accountId: counter.id, debit: receivable ? 0 : input.amount, credit: receivable ? input.amount : 0, memo: description },
+            ...counterLines,
           ],
         });
         if (result.status !== "posted") throw new JournalValidationError("Журнал тэнцэж батлагдсангүй");
+        for (const purchase of linkedPurchases) {
+          await tx.update(inventoryPurchasesTable).set({
+            paymentDate: date,
+            paymentAmount: Number(purchase.totalAmount),
+            journalEntryId: result.journalEntryId,
+          }).where(eq(inventoryPurchasesTable.id, purchase.id));
+        }
         if (receivable) {
           const [row] = await tx.select({ record: receivablesTable }).from(receivablesTable)
             .innerJoin(journalLinesTable, eq(journalLinesTable.id, receivablesTable.originJournalLineId))
@@ -462,6 +532,11 @@ router.post("/journal/entries/:id/void", async (req, res, next) => {
         await tx.update(fixedAssetsTable)
           .set({ purchased: false })
           .where(eq(fixedAssetsTable.id, entry.sourceId));
+      }
+      if (entry?.sourceType === inventoryPurchasePayableSource) {
+        await tx.update(inventoryPurchasesTable)
+          .set({ paymentDate: null, paymentAmount: null, journalEntryId: null })
+          .where(eq(inventoryPurchasesTable.journalEntryId, id));
       }
       return voided;
     });
