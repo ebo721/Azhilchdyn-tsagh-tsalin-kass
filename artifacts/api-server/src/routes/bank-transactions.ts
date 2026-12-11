@@ -59,6 +59,9 @@ import {
   LinkBankTransactionFixedAssetBody,
   LinkBankTransactionFixedAssetParams,
   LinkBankTransactionFixedAssetResponse,
+  LinkBankTransactionFixedAssetsBody,
+  LinkBankTransactionFixedAssetsParams,
+  LinkBankTransactionFixedAssetsResponse,
   TransferBankTransactionToCashBody,
   TransferBankTransactionToCashParams,
   TransferBankTransactionToCashResponse,
@@ -86,6 +89,7 @@ import {
   linkBankPurchases,
   linkBankExpense,
   linkBankFixedAsset,
+  linkBankFixedAssets,
 } from "../lib/bank-document-linking.js";
 
 const router: IRouter = Router();
@@ -551,6 +555,32 @@ router.post("/bank-transactions/:id/link-fixed-asset", async (req, res, next) =>
       ?? (error as { cause?: { code?: string } }).cause?.code;
     if (code === "23505" || (error instanceof Error && error.message.includes("claimed concurrently"))) {
       return res.status(409).json({ error: "Банкны гүйлгээ аль хэдийн холбогдсон байна" });
+    }
+    return next(error);
+  }
+});
+
+router.post("/bank-transactions/:id/link-fixed-assets", async (req, res, next) => {
+  try {
+    const { id } = LinkBankTransactionFixedAssetsParams.parse(req.params);
+    const { fixedAssetIds } = LinkBankTransactionFixedAssetsBody.parse(req.body);
+    const result = await linkBankFixedAssets(id, fixedAssetIds);
+    if (typeof result === "string") {
+      const status = result === "missing_bank" || result === "missing_fixed_asset"
+        ? 404
+        : result === "bank_resolved" || result === "fixed_asset_conflict" || result === "purchase_document_required" || result === "closed"
+          ? 409
+          : 400;
+      return res.status(status).json({ error: result === "purchase_document_required"
+        ? "Бараа материал, хангамжийн банкны зарлагыг худалдан авалтын баримтаар холбоно уу. Өөр төрлийн гүйлгээ бол GL дансыг эхлээд өөрчилнө үү"
+        : result });
+    }
+    return res.json(LinkBankTransactionFixedAssetsResponse.parse(result));
+  } catch (error) {
+    const code = (error as { code?: string; cause?: { code?: string } }).code
+      ?? (error as { cause?: { code?: string } }).cause?.code;
+    if (code === "23505" || (error instanceof Error && error.message.includes("claimed concurrently"))) {
+      return res.status(409).json({ error: "Банкны гүйлгээ эсвэл эд хөрөнгө аль хэдийн холбогдсон байна" });
     }
     return next(error);
   }

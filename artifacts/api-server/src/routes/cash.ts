@@ -336,7 +336,7 @@ async function loadCashTransactions(id?: number) {
       accountName: row.accountName,
       category,
       subcategory: category === "Үйл ажиллагааны зардал"
-        && !["payroll", "payroll_advance", "inventory_purchase", "inventory_purchase_group", "fixed_asset_purchase"].includes(transaction.sourceType ?? "")
+        && !["payroll", "payroll_advance", "inventory_purchase", "inventory_purchase_group", "fixed_asset_purchase", "fixed_asset_group"].includes(transaction.sourceType ?? "")
         ? subcategoryByCashId.get(transaction.id) ?? (transaction.category !== "Үйл ажиллагааны зардал" ? transaction.category : null)
         : null,
       amount: Number(transaction.amount),

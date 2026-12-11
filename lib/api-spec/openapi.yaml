@@ -1746,6 +1746,30 @@ paths:
           description: Bank transaction or one or more purchases not found
         "409":
           description: Bank transaction or purchase is incompatible or already resolved
+  /bank-transactions/{id}/link-fixed-assets:
+    post:
+      operationId: linkBankTransactionFixedAssets
+      tags: [bank-transactions]
+      summary: Link multiple existing unlinked fixed assets to one bank expense
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BankFixedAssetsLinkInput" }
+      responses:
+        "200":
+          description: Fixed assets linked through one cash transaction and balanced journal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BankFixedAssetsLinkResult" }
+        "400":
+          description: Invalid fixed asset selection
+        "404":
+          description: Bank transaction or one or more fixed assets not found
+        "409":
+          description: Bank transaction or fixed asset is incompatible or already resolved
   /bank-transactions/{id}/purchase-group:
     delete:
       operationId: cancelBankTransactionPurchaseGroup
@@ -5008,6 +5032,27 @@ components:
       properties:
         bankTransactionId: { type: integer, minimum: 1 }
         inventoryPurchaseIds:
+          type: array
+          minItems: 2
+          uniqueItems: true
+          items: { type: integer, minimum: 1 }
+        cashTransactionId: { type: integer, minimum: 1 }
+        journalEntryId: { type: integer, minimum: 1 }
+    BankFixedAssetsLinkInput:
+      type: object
+      required: [fixedAssetIds]
+      properties:
+        fixedAssetIds:
+          type: array
+          minItems: 2
+          uniqueItems: true
+          items: { type: integer, minimum: 1 }
+    BankFixedAssetsLinkResult:
+      type: object
+      required: [bankTransactionId, fixedAssetIds, cashTransactionId, journalEntryId]
+      properties:
+        bankTransactionId: { type: integer, minimum: 1 }
+        fixedAssetIds:
           type: array
           minItems: 2
           uniqueItems: true
