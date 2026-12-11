@@ -298,7 +298,8 @@ export function calculatePayrollMonth(
         ? shiftInsuredDailySalary(salary, employee.name, date) : 0);
     }, 0));
     const payrollTaxExempt = socialInsuranceSalary === 0;
-    const socialInsurance = payrollTaxExempt ? 0 : money(socialInsuranceSalary * 0.115);
+    const socialInsuranceRate = data.socialInsuranceRate ?? 0.115;
+    const socialInsurance = payrollTaxExempt ? 0 : money(socialInsuranceSalary * socialInsuranceRate);
     const taxableIncome = payrollTaxExempt ? 0 : money(Math.max(0, socialInsuranceSalary - socialInsurance));
     const adjustment = adjustmentMap.get(employee.id);
     const calculatedIncomeTax = payrollTaxExempt ? 0 : money(taxableIncome * 0.1);

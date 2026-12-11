@@ -17,6 +17,8 @@ function requiredMenus(path: string, method: string): StaffMenuPath[] {
   const read = method === "GET";
   if (starts("/public-holidays")) return read
     ? ["/public-holidays", "/attendance", "/hour-balance", "/payroll"] : ["/public-holidays"];
+  if (starts("/payroll/social-insurance-rates")) return read
+    ? ["/payroll-settings", "/payroll"] : ["/payroll-settings"];
   if (read && p === "/ar-ap/party-ledger") return ["/ar-ap"];
   if (starts("/dashboard")) return ["/"];
   if (starts("/attendance/office-network") || starts("/attendance/device-enrollments")) return ["/attendance/devices"];
@@ -85,7 +87,8 @@ export function canUseMenuApi(
   }
   if (normalized.startsWith("/payroll-advance") && !session.menuPaths.includes("/payroll")
     && !sectionAllowed("/payroll", ["advance"])) return false;
-  if ((normalized === "/payroll" || normalized.startsWith("/payroll/")) && method !== "GET"
+  if ((normalized === "/payroll" || normalized.startsWith("/payroll/"))
+    && !normalized.startsWith("/payroll/social-insurance-rates") && method !== "GET"
     && !session.menuPaths.includes("/payroll") && !sectionAllowed("/payroll", ["final"])) return false;
   if (method === "POST" && normalized === "/deletion-requests" && typeof deletionTarget === "string") {
     return requiredMenus(deletionTarget.split("?")[0], "DELETE").some(menu => allowed.includes(menu));
@@ -97,7 +100,7 @@ export function isAdminOnlyMutation(path: string, method: string): boolean {
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return false;
   const p = path.toLowerCase().replace(/\/+$/, "") || "/";
   const starts = (prefix: string) => p === prefix || p.startsWith(`${prefix}/`);
-  if (starts("/public-holidays") || starts("/chart-of-accounts") || starts("/unclear-transactions") || starts("/users")) return true;
+  if (starts("/public-holidays") || starts("/payroll/social-insurance-rates") || starts("/chart-of-accounts") || starts("/unclear-transactions") || starts("/users")) return true;
   if (p === "/payroll/close" || p === "/payroll/reopen" || starts("/payroll/opening-balances/confirm")) return true;
   if (/^\/payroll-advance\/[^/]+\/unapprove$/.test(p)) return true;
   if (starts("/cash/backfill")) return true;

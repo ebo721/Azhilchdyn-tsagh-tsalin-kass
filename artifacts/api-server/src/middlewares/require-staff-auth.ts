@@ -20,6 +20,11 @@ const requireStaffAuth: RequestHandler = async (req, res, next) => {
     res.status(403).json({ error: "Амралтын өдрийн тохиргоог зөвхөн админ өөрчилнө" });
     return;
   }
+  if (/^\/payroll\/social-insurance-rates(?:\/|$)/i.test(req.path)) {
+    if (session.role === "admin" || req.method === "GET") { next(); return; }
+    res.status(403).json({ error: "Цалингийн тохируулгыг зөвхөн админ өөрчилнө" });
+    return;
+  }
   // Mutations still pass through their existing role and handler-level guards.
   if (session.menuPaths !== null && req.method === "GET") {
     next();

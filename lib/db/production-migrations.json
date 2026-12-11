@@ -152,7 +152,11 @@
     {
       "filename": "20261212_fixed_asset_bank_transaction.sql",
       "releaseMode": "expand"
+    },
+    {
+      "filename": "20261213_payroll_social_insurance_rates.sql",
+      "releaseMode": "expand"
     }
   ],
-  "schemaFingerprint": "3ae8323a62e7a0c4780654a1964ed31ecd07b2638c5cf89860dd3a1f0d69d991"
+  "schemaFingerprint": "89820a9d708f768cc94150d84396e296e841f542831744267999cbda29eeac54"
 }

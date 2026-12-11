@@ -19,6 +19,7 @@ export const STAFF_MENUS = [
   { path: "/deletion-requests", label: "Устгах хүсэлт" },
   { path: "/users", label: "Хэрэглэгчийн тохиргоо" },
   { path: "/public-holidays", label: "Бүх нийтийн амралтын өдөр" },
+  { path: "/payroll-settings", label: "Цалингийн тохируулга" },
 ] as const;
 
 export type StaffMenuPath = typeof STAFF_MENUS[number]["path"];
@@ -105,6 +106,7 @@ export const NON_EDITABLE_MENU_PATHS: readonly StaffMenuPath[] = [
   "/deletion-requests",
   "/users",
   "/public-holidays",
+  "/payroll-settings",
 ];
 
 export const ROLE_EDITABLE_MENU_PATHS = {

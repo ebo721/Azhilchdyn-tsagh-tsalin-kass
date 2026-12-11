@@ -19,6 +19,58 @@ export interface PublicHolidayInput {
   fiveTwoRest: boolean;
 }
 
+export type PayrollSocialInsuranceRateRate = typeof PayrollSocialInsuranceRateRate[keyof typeof PayrollSocialInsuranceRateRate];
+
+
+export const PayrollSocialInsuranceRateRate = {
+  '0115': 0.115,
+  '0125': 0.125,
+  '0135': 0.135,
+  '0145': 0.145,
+} as const;
+
+export interface PayrollSocialInsuranceRate {
+  id: number;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  effectiveDate: string;
+  rate: PayrollSocialInsuranceRateRate;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PayrollSocialInsuranceRateInputRate = typeof PayrollSocialInsuranceRateInputRate[keyof typeof PayrollSocialInsuranceRateInputRate];
+
+
+export const PayrollSocialInsuranceRateInputRate = {
+  '0115': 0.115,
+  '0125': 0.125,
+  '0135': 0.135,
+  '0145': 0.145,
+} as const;
+
+export interface PayrollSocialInsuranceRateInput {
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  effectiveDate: string;
+  rate: PayrollSocialInsuranceRateInputRate;
+}
+
+export interface PayrollSocialInsuranceRatesResponse {
+  defaultRate: number;
+  allowedRates: number[];
+  items: PayrollSocialInsuranceRate[];
+}
+
+export interface PayrollSocialInsuranceRateSaveResponse {
+  item: PayrollSocialInsuranceRate;
+  affectedOpenMonths: string[];
+  affectedClosedMonths: string[];
+}
+
+export interface PayrollSocialInsuranceRateDeleteResponse {
+  affectedOpenMonths: string[];
+  affectedClosedMonths: string[];
+}
+
 export type PublicHolidaySource = typeof PublicHolidaySource[keyof typeof PublicHolidaySource];
 
 
