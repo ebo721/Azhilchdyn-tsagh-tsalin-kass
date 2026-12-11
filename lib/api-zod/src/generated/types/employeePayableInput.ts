@@ -36,4 +36,11 @@ export interface EmployeePayableInput {
      */
   fixedAssetId?: number;
   fixedAsset?: EmployeePayableFixedAssetInput;
+  /**
+     * @minItems 1
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  inventoryPurchaseIds?: number[];
 }

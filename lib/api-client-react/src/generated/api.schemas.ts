@@ -341,6 +341,13 @@ export interface EmployeePayableInput {
      */
   fixedAssetId?: number;
   fixedAsset?: EmployeePayableFixedAssetInput;
+  /**
+     * @minItems 1
+     * @maxItems 200
+     * @items.minimum 1
+     * @items.maximum 2147483647
+     */
+  inventoryPurchaseIds?: number[];
 }
 
 export type JournalReceivablePartyType = typeof JournalReceivablePartyType[keyof typeof JournalReceivablePartyType];
@@ -2760,6 +2767,11 @@ export interface InventoryPurchase {
      * @nullable
      */
   paymentGroupBankTransactionId: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  payableId?: number | null;
   /** Current reciprocal bank link, present on the purchase list response; null means no bank link, independent of paid status. */
   bankConnection?: PurchaseBankConnection | null;
   /** All reciprocal bank links when one purchase is paid across multiple bank transactions. */

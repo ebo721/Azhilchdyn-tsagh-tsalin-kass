@@ -73,7 +73,7 @@ export async function linkBankPurchases(id: number, purchaseIds: number[]) {
     if (eligibility.closed) return "closed";
     const date = bank.transactionAt.toISOString().slice(0, 10);
     const totalCents = purchases.reduce((sum, purchase) => sum + cents(Number(purchase.totalAmount)), 0);
-    if (purchases.some((purchase) => purchase.paymentDate !== null || purchase.date > date)
+    if (purchases.some((purchase) => purchase.paymentDate !== null || purchase.journalEntryId !== null || purchase.date > date)
       || totalCents !== cents(Number(bank.amount))) return "purchase_conflict";
     const materialTypes = new Set(purchases.map((purchase) => purchase.materialType));
     if (materialTypes.size !== 1) return "purchase_mixed_material_types";

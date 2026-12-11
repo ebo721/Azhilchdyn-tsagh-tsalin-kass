@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  getListFixedAssetsQueryKey, getListJournalPayablesQueryKey, getListJournalReceivablesQueryKey,
-  useCreateEmployeePayable, useCreateEmployeeReceivable, useListChartOfAccounts, useListEmployees, useListFixedAssets,
+  getListFixedAssetsQueryKey, getListInventoryPurchasesQueryKey, getListJournalPayablesQueryKey, getListJournalReceivablesQueryKey,
+  useCreateEmployeePayable, useCreateEmployeeReceivable, useListChartOfAccounts, useListEmployees, useListFixedAssets, useListInventoryPurchases,
   type FixedAssetDetailsInput, type JournalPayable, type JournalReceivable,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -44,6 +44,8 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
   const [assetQuantity, setAssetQuantity] = useState('1');
   const [assetUnitPrice, setAssetUnitPrice] = useState('');
   const [assetDetails, setAssetDetails] = useState<FixedAssetDetailsInput>({ depreciationEnabled: false });
+  const [selectedPurchaseIds, setSelectedPurchaseIds] = useState<number[]>([]);
+  const [purchaseSearch, setPurchaseSearch] = useState('');
   const [touched, setTouched] = useState(false);
 
   const active = createReceivable.isPending || createPayable.isPending;
@@ -62,6 +64,38 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
     [counters, counterId],
   );
   const needsFixedAsset = !receivable && selectedCounter?.code === '1800';
+  const inventoryMaterialType = !receivable && selectedCounter?.code === '1500'
+    ? 'food' as const
+    : !receivable && selectedCounter?.code === '1510'
+      ? 'supply' as const
+      : null;
+  const needsInventoryPurchases = inventoryMaterialType !== null;
+  const inventoryPurchases = useListInventoryPurchases(undefined, {
+    query: {
+      queryKey: getListInventoryPurchasesQueryKey(),
+      enabled: needsInventoryPurchases,
+    },
+  });
+  const linkablePurchases = useMemo(() => (inventoryPurchases.data ?? [])
+    .filter((p) => p.materialType === inventoryMaterialType && !p.paid && (p.paymentAmount ?? 0) === 0 && (p.payableId ?? null) === null && p.paymentGroupBankTransactionId === null && !p.bankConnection && !(p.receivableSettlements?.length))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id), [inventoryPurchases.data, inventoryMaterialType]);
+  const purchaseQuery = purchaseSearch.trim().toLocaleLowerCase('mn-MN');
+  const filteredPurchases = useMemo(() => linkablePurchases.filter((p) => !purchaseQuery
+    || p.supplierName.toLocaleLowerCase('mn-MN').includes(purchaseQuery)
+    || p.documentNumber.toLocaleLowerCase('mn-MN').includes(purchaseQuery)
+    || selectedPurchaseIds.includes(p.id)), [linkablePurchases, purchaseQuery, selectedPurchaseIds]);
+  const selectedPurchases = useMemo(
+    () => linkablePurchases.filter((p) => selectedPurchaseIds.includes(p.id)),
+    [linkablePurchases, selectedPurchaseIds],
+  );
+  const selectedPurchasesTotal = useMemo(
+    () => Math.round(selectedPurchases.reduce((sum, p) => sum + Math.round(p.totalAmount * 100), 0)) / 100,
+    [selectedPurchases],
+  );
+  const latestSelectedPurchaseDate = useMemo(
+    () => selectedPurchases.reduce((max, p) => (p.date > max ? p.date : max), ''),
+    [selectedPurchases],
+  );
   const linkableAssets = useMemo(() => (fixedAssets.data ?? [])
     .filter((a) => !a.purchased && a.bankTransactionId === null && (a.payableId ?? null) === null)
     .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id), [fixedAssets.data]);
@@ -90,6 +124,13 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
             : amountOk && Math.round(assetTotal * 100) !== Math.round(Number(amount) * 100)
               ? `Хөрөнгийн нийт дүн (${money(assetTotal)}) өглөгийн дүнтэй таарах ёстой.`
               : '';
+  const purchaseError = !needsInventoryPurchases ? ''
+    : selectedPurchases.length === 0 ? 'Холбох 1 буюу түүнээс дээш бараа материалын худалдан авалт сонгоно уу.'
+      : amountOk && Math.round(selectedPurchasesTotal * 100) !== Math.round(Number(amount) * 100)
+        ? `Сонгосон худалдан авалтуудын нийт дүн (${money(selectedPurchasesTotal)}) өглөгийн дүнтэй таарах ёстой.`
+        : /^\d{4}-\d{2}-\d{2}$/.test(date) && latestSelectedPurchaseDate > date
+          ? `Өглөгийн огноо худалдан авалтын огнооноос (${latestSelectedPurchaseDate}) өмнө байж болохгүй.`
+          : '';
   const errors = {
     employee: !employeeId ? 'Ажилтан сонгоно уу.' : '',
     date: !/^\d{4}-\d{2}-\d{2}$/.test(date) ? 'Огноо сонгоно уу.' : '',
@@ -97,6 +138,7 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
     description: !description.trim() ? 'Тайлбар заавал бөглөнө.' : description.length > 500 ? 'Тайлбар 500 тэмдэгтээс хэтрэхгүй.' : '',
     counter: !counterId ? 'Харьцсан дансаа сонгоно уу.' : '',
     asset: assetError,
+    purchases: purchaseError,
   };
   const valid = Object.values(errors).every((v) => !v);
   const loadFailed = employees.isError || accounts.isError;
@@ -110,7 +152,27 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
     if (needsFixedAsset) {
       void qc.invalidateQueries({ queryKey: getListFixedAssetsQueryKey() });
     }
+    if (needsInventoryPurchases) {
+      void qc.invalidateQueries({ predicate: (query) => typeof query.queryKey[0] === 'string' && (query.queryKey[0] as string).startsWith('/api/inventory/purchases') });
+    }
     onSaved(row);
+  };
+
+  const togglePurchase = (purchaseId: number) => {
+    const nextIds = selectedPurchaseIds.includes(purchaseId)
+      ? selectedPurchaseIds.filter((id) => id !== purchaseId)
+      : [...selectedPurchaseIds, purchaseId];
+    setSelectedPurchaseIds(nextIds);
+    const chosen = linkablePurchases.filter((p) => nextIds.includes(p.id));
+    if (chosen.length > 0) {
+      const nextTotal = Math.round(chosen.reduce((sum, p) => sum + Math.round(p.totalAmount * 100), 0)) / 100;
+      setAmount(String(nextTotal));
+      const maxDate = chosen.reduce((max, p) => (p.date > max ? p.date : max), '');
+      if (date < maxDate) setDate(maxDate);
+      if (!description.trim()) {
+        setDescription(chosen.length === 1 ? `${chosen[0].supplierName} (${chosen[0].documentNumber})` : `${selectedCounter?.name ?? 'Бараа материал'} (${chosen.length} баримт)`);
+      }
+    }
   };
 
   const syncAmountFromNewAsset = (nextUnitPrice: string, nextQty: string) => {
@@ -141,7 +203,9 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
               details: assetDetails,
             },
           }
-      : base;
+      : needsInventoryPurchases
+        ? { ...base, inventoryPurchaseIds: selectedPurchaseIds }
+        : base;
     createPayable.mutate({ data: payload }, { onSuccess: done });
   };
 
@@ -182,6 +246,8 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
               <select value={counterId} onChange={(e) => {
                 const nextId = e.target.value;
                 setCounterId(nextId);
+                setSelectedPurchaseIds([]);
+                setPurchaseSearch('');
                 const nextAcc = counters.find((a) => String(a.id) === nextId);
                 if (!receivable && nextAcc?.code === '1800') {
                   if (!assetName && description.trim()) setAssetName(description.trim());
@@ -242,6 +308,60 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
                   </div>
                 )}
                 {err(errors.asset)}
+              </div>
+            )}
+            {needsInventoryPurchases && (
+              <div className="space-y-2.5 rounded-xl border border-border bg-secondary/30 p-3" data-testid="section-payable-inventory-purchases">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold">Холбох бараа материалын худалдан авалт ({selectedPurchases.length} сонгосон)</span>
+                  {selectedPurchases.length > 0 && (
+                    <span className="font-mono text-xs font-bold text-primary" data-testid="text-payable-purchases-total">
+                      Нийт: {money(selectedPurchasesTotal)}
+                    </span>
+                  )}
+                </div>
+                <Input
+                  value={purchaseSearch}
+                  onChange={(e) => setPurchaseSearch(e.target.value)}
+                  placeholder="Харилцагч эсвэл баримтын дугаараар хайх"
+                  disabled={active}
+                  data-testid="input-payable-purchase-search"
+                />
+                {inventoryPurchases.isLoading ? <LoadingBlock className="h-16" /> : linkablePurchases.length === 0 ? (
+                  <p className="text-xs text-muted-foreground" data-testid="text-payable-purchases-empty">
+                    Энэ дансанд холбох боломжтой (төлөгдөөгүй) бараа материалын худалдан авалт алга.
+                  </p>
+                ) : (
+                  <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1" data-testid="list-payable-inventory-purchases">
+                    {filteredPurchases.map((p) => {
+                      const checked = selectedPurchaseIds.includes(p.id);
+                      return (
+                        <label
+                          key={p.id}
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs transition-colors ${checked ? 'border-primary bg-primary/5' : 'border-border bg-background hover:bg-secondary/40'}`}
+                          data-testid={`option-payable-purchase-${p.id}`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={active}
+                              onChange={() => togglePurchase(p.id)}
+                              className="size-4 accent-primary"
+                              data-testid={`checkbox-payable-purchase-${p.id}`}
+                            />
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">{p.supplierName}</span>
+                              <span className="block font-mono text-[11px] text-muted-foreground">{p.documentNumber} · {p.date} · {p.items.length} бараа</span>
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-mono font-bold text-primary">{money(p.totalAmount)}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                {err(errors.purchases)}
               </div>
             )}
             <p className="rounded-lg bg-secondary px-3 py-2 text-xs text-muted-foreground" data-testid="text-ar-ap-posting-note">
