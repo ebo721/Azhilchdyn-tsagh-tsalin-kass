@@ -7,6 +7,7 @@
  */
 import type { EmployeeSalaryHistoryUpdatePayFrequency } from './employeeSalaryHistoryUpdatePayFrequency';
 import type { EmployeeSalaryHistoryUpdateSalaryType } from './employeeSalaryHistoryUpdateSalaryType';
+import type { EmployeeSalaryHistoryUpdateSocialInsuranceMode } from './employeeSalaryHistoryUpdateSocialInsuranceMode';
 
 export interface EmployeeSalaryHistoryUpdate {
   effectiveFrom: Date;
@@ -14,6 +15,7 @@ export interface EmployeeSalaryHistoryUpdate {
   baseSalary: number;
   /** @minimum 0 */
   socialInsuranceSalary: number;
+  socialInsuranceMode?: EmployeeSalaryHistoryUpdateSocialInsuranceMode;
   payrollTaxExempt?: boolean;
   fullSalaryRegardlessAttendance?: boolean;
   payFrequency?: EmployeeSalaryHistoryUpdatePayFrequency;

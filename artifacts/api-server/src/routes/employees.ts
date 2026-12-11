@@ -211,6 +211,7 @@ router.post("/employees", async (req, res, next) => {
       const [created] = await tx.insert(employeesTable).values({
         ...input,
         ...identity,
+        socialInsuranceMode: input.socialInsuranceMode ?? "prorated",
         joinedAt,
          salaryType,
       }).returning();
@@ -222,6 +223,7 @@ router.post("/employees", async (req, res, next) => {
          monthlyExpectedWorkDays: input.monthlyExpectedWorkDays,
         baseSalary: input.baseSalary,
         socialInsuranceSalary: input.socialInsuranceSalary,
+        socialInsuranceMode: input.socialInsuranceMode ?? "prorated",
         payrollTaxExempt: input.payrollTaxExempt,
         fullSalaryRegardlessAttendance: input.fullSalaryRegardlessAttendance ?? false,
         payFrequency: input.payFrequency,
@@ -288,6 +290,7 @@ router.patch("/employees/:id", async (req, res, next) => {
       || (input.baseSalary !== undefined && Number(input.baseSalary) !== Number(current.baseSalary))
       || (input.socialInsuranceSalary !== undefined
         && Number(input.socialInsuranceSalary) !== (current.payrollTaxExempt ? 0 : Number(current.socialInsuranceSalary)))
+      || (input.socialInsuranceMode !== undefined && input.socialInsuranceMode !== current.socialInsuranceMode)
       || (input.payrollTaxExempt !== undefined && input.payrollTaxExempt !== current.payrollTaxExempt)
       || (input.fullSalaryRegardlessAttendance !== undefined && input.fullSalaryRegardlessAttendance !== current.fullSalaryRegardlessAttendance)
       || (input.payFrequency !== undefined && input.payFrequency !== current.payFrequency);
@@ -358,6 +361,7 @@ router.patch("/employees/:id", async (req, res, next) => {
             monthlyExpectedWorkDays: employeeInput.monthlyExpectedWorkDays ?? current.monthlyExpectedWorkDays,
             baseSalary: employeeInput.baseSalary ?? Number(current.baseSalary),
             socialInsuranceSalary: employeeInput.socialInsuranceSalary ?? Number(current.socialInsuranceSalary),
+            socialInsuranceMode: employeeInput.socialInsuranceMode ?? current.socialInsuranceMode,
             payrollTaxExempt: employeeInput.payrollTaxExempt ?? current.payrollTaxExempt,
             fullSalaryRegardlessAttendance: employeeInput.fullSalaryRegardlessAttendance ?? current.fullSalaryRegardlessAttendance,
             payFrequency: employeeInput.payFrequency ?? current.payFrequency,
@@ -371,6 +375,7 @@ router.patch("/employees/:id", async (req, res, next) => {
             monthlyExpectedWorkDays: employeeInput.monthlyExpectedWorkDays ?? current.monthlyExpectedWorkDays,
             baseSalary: employeeInput.baseSalary ?? Number(current.baseSalary),
             socialInsuranceSalary: employeeInput.socialInsuranceSalary ?? Number(current.socialInsuranceSalary),
+            socialInsuranceMode: employeeInput.socialInsuranceMode ?? current.socialInsuranceMode,
             payrollTaxExempt: employeeInput.payrollTaxExempt ?? current.payrollTaxExempt,
             fullSalaryRegardlessAttendance: employeeInput.fullSalaryRegardlessAttendance ?? current.fullSalaryRegardlessAttendance,
             payFrequency: employeeInput.payFrequency ?? current.payFrequency,
@@ -520,6 +525,9 @@ router.patch("/employees/:id/salary-history/:historyId", async (req, res, next) 
         effectiveFrom,
         baseSalary: input.baseSalary,
         socialInsuranceSalary: input.socialInsuranceSalary,
+        ...(input.socialInsuranceMode === undefined ? {} : {
+          socialInsuranceMode: input.socialInsuranceMode,
+        }),
         ...(input.payrollTaxExempt === undefined ? {} : {
           payrollTaxExempt: input.payrollTaxExempt,
         }),
@@ -540,6 +548,9 @@ router.patch("/employees/:id/salary-history/:historyId", async (req, res, next) 
         await tx.update(employeesTable).set({
           baseSalary: input.baseSalary,
           socialInsuranceSalary: input.socialInsuranceSalary,
+          ...(input.socialInsuranceMode === undefined ? {} : {
+            socialInsuranceMode: input.socialInsuranceMode,
+          }),
           ...(input.payrollTaxExempt === undefined ? {} : {
             payrollTaxExempt: input.payrollTaxExempt,
           }),
@@ -613,6 +624,7 @@ router.delete("/employees/:id/salary-history/:historyId", async (req, res, next)
           monthlyExpectedWorkDays: previous.monthlyExpectedWorkDays,
           baseSalary: previous.baseSalary,
           socialInsuranceSalary: previous.socialInsuranceSalary,
+          socialInsuranceMode: previous.socialInsuranceMode,
           payrollTaxExempt: previous.payrollTaxExempt,
           fullSalaryRegardlessAttendance: previous.fullSalaryRegardlessAttendance,
           payFrequency: previous.payFrequency,

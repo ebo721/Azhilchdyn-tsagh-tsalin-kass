@@ -12,13 +12,13 @@ const month = "2026-10"; // 22 Monday–Friday days.
 const schedule = { id: 1, effectiveFromMonth: "0001-01", ...defaultPayrollSchedule, updatedAt: epoch };
 const employee: Employee = {
   id: 1, name: "Office attendance fixture", role: "Test", phone: "", bankAccountNumber: "",
-  employeeType: "office", salaryType: "monthly", baseSalary: 2_500_000, socialInsuranceSalary: 1_100_000,
+  employeeType: "office", salaryType: "monthly", baseSalary: 2_500_000, socialInsuranceSalary: 1_100_000, socialInsuranceMode: "fixed",
   payrollTaxExempt: true, fullSalaryRegardlessAttendance: false, payFrequency: "twice",
   monthlyExpectedWorkDays: 0, status: "active", joinedAt: "2026-09-07", inactiveAt: null, socialInsuranceProfile: null,
 };
 const history: History = {
   id: 1, employeeId: 1, effectiveFrom: employee.joinedAt, employeeType: "office", salaryType: "monthly",
-  baseSalary: employee.baseSalary, socialInsuranceSalary: employee.socialInsuranceSalary,
+  baseSalary: employee.baseSalary, socialInsuranceSalary: employee.socialInsuranceSalary, socialInsuranceMode: "fixed",
   monthlyExpectedWorkDays: 0, payrollTaxExempt: true, fullSalaryRegardlessAttendance: false,
   payFrequency: "twice", createdAt: epoch,
 };

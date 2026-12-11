@@ -144,7 +144,11 @@
     {
       "filename": "20261210_inventory_purchase_discount.sql",
       "releaseMode": "expand"
+    },
+    {
+      "filename": "20261211_employee_social_insurance_mode.sql",
+      "releaseMode": "expand"
     }
   ],
-  "schemaFingerprint": "9e2e75c7f8441c8dd5a8ee25dcd4221a7abc4aaee0902c19434aaeb872e24758"
+  "schemaFingerprint": "52cb288fc6bb222e6ff91dad425ba57492999ba29cb71f3550dbc5c091033158"
 }

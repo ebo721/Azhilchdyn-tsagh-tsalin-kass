@@ -12,7 +12,7 @@ const schedule = { id: 1, effectiveFromMonth: "0001-01", ...defaultPayrollSchedu
 const weekdays = weekdayDatesBetween(`${month}-01`, `${month}-30`);
 const employee: Employee = {
   id: 1, name: "Office weekend fixture", role: "Test", phone: "", bankAccountNumber: "",
-  employeeType: "office", salaryType: "monthly", baseSalary: 2_200_000, socialInsuranceSalary: 1_100_000,
+  employeeType: "office", salaryType: "monthly", baseSalary: 2_200_000, socialInsuranceSalary: 1_100_000, socialInsuranceMode: "fixed",
   payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice",
   monthlyExpectedWorkDays: 0, status: "active", joinedAt: "2026-08-01", inactiveAt: null, socialInsuranceProfile: null,
 };
@@ -29,6 +29,7 @@ function calculate(
     id: 1, employeeId: current.id, effectiveFrom: current.joinedAt,
     employeeType: current.employeeType, salaryType: current.salaryType,
     baseSalary: Number(current.baseSalary), socialInsuranceSalary: Number(current.socialInsuranceSalary),
+    socialInsuranceMode: current.socialInsuranceMode,
     monthlyExpectedWorkDays: current.monthlyExpectedWorkDays, payrollTaxExempt: current.payrollTaxExempt,
     fullSalaryRegardlessAttendance: current.fullSalaryRegardlessAttendance,
     payFrequency: current.payFrequency, createdAt: epoch,
@@ -74,10 +75,10 @@ test("late weekends count, leave and absence weekends do not", () => {
 test("weekend earnings and insurance use salary effective on each worked date", () => {
   const history: History[] = [
     { id: 1, employeeId: 1, effectiveFrom: "2026-08-01", employeeType: "office", salaryType: "monthly",
-      baseSalary: 2_200_000, socialInsuranceSalary: 1_100_000, monthlyExpectedWorkDays: 0,
+      baseSalary: 2_200_000, socialInsuranceSalary: 1_100_000, socialInsuranceMode: "fixed", monthlyExpectedWorkDays: 0,
       payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: epoch },
     { id: 2, employeeId: 1, effectiveFrom: "2026-09-15", employeeType: "office", salaryType: "monthly",
-      baseSalary: 4_400_000, socialInsuranceSalary: 2_200_000, monthlyExpectedWorkDays: 0,
+      baseSalary: 4_400_000, socialInsuranceSalary: 2_200_000, socialInsuranceMode: "fixed", monthlyExpectedWorkDays: 0,
       payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice", createdAt: epoch },
   ];
   const base = calculate([], [], {}, history);
@@ -100,7 +101,7 @@ test("full salary override does not double-count weekends and no attendance stil
 });
 test("shift calculations are unchanged", () => {
   const line = calculate(["2026-09-11", "2026-09-18", "2026-09-22"], ["2026-09-13", "2026-09-20"],
-    { employeeType: "shift", salaryType: "daily", baseSalary: 100_000, monthlyExpectedWorkDays: 22 });
+    { employeeType: "shift", salaryType: "daily", baseSalary: 100_000, socialInsuranceMode: "prorated", monthlyExpectedWorkDays: 22 });
   assert.equal(line.gross, 2_100_000); assert.equal(line.socialInsuranceSalary, 1_050_000);
 });
 test("weekend recalculation preserves first/second payments, financial carryover and source inputs", () => {

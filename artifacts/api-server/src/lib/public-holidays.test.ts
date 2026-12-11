@@ -8,7 +8,7 @@ import { defaultPayrollSchedule, weekdayDatesBetween } from "./route-shared.js";
 const epoch = new Date(0);
 const employee: typeof employeesTable.$inferSelect = {
   id: 1, name: "Holiday fixture", role: "Test", phone: "", bankAccountNumber: "", socialInsuranceProfile: null,
-  employeeType: "office", salaryType: "monthly", baseSalary: 2_200_000, socialInsuranceSalary: 2_200_000,
+  employeeType: "office", salaryType: "monthly", baseSalary: 2_200_000, socialInsuranceSalary: 2_200_000, socialInsuranceMode: "prorated",
   payrollTaxExempt: false, fullSalaryRegardlessAttendance: false, payFrequency: "twice",
   monthlyExpectedWorkDays: 22, status: "active", joinedAt: "2026-01-01", inactiveAt: null,
 };
@@ -141,7 +141,7 @@ test("office holiday work uses dated rates and preserves fixed insurance bases",
   const line = calculate(e21, [holiday("2026-10-15")], [record("2026-10-15")], [history(e21), updated]);
   assert.equal(line.gross, 200_000);
   assert.equal(line.socialInsuranceSalary, 200_000);
-  const fixed = { ...e21, socialInsuranceSalary: 792_000 };
+  const fixed = { ...e21, socialInsuranceSalary: 792_000, socialInsuranceMode: "fixed" };
   assert.equal(calculate(fixed, [holiday("2026-10-01")], [record("2026-10-01")]).socialInsuranceSalary, 792_000);
 });
 test("shift rest and disabled holidays stay independent; weekends are not substituted", () => {

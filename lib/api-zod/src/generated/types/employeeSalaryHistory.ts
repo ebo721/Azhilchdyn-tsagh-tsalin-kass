@@ -8,6 +8,7 @@
 import type { EmployeeSalaryHistoryEmployeeType } from './employeeSalaryHistoryEmployeeType';
 import type { EmployeeSalaryHistoryPayFrequency } from './employeeSalaryHistoryPayFrequency';
 import type { EmployeeSalaryHistorySalaryType } from './employeeSalaryHistorySalaryType';
+import type { EmployeeSalaryHistorySocialInsuranceMode } from './employeeSalaryHistorySocialInsuranceMode';
 
 export interface EmployeeSalaryHistory {
   id: number;
@@ -18,6 +19,7 @@ export interface EmployeeSalaryHistory {
   monthlyExpectedWorkDays: number;
   baseSalary: number;
   socialInsuranceSalary: number;
+  socialInsuranceMode?: EmployeeSalaryHistorySocialInsuranceMode;
   payrollTaxExempt: boolean;
   fullSalaryRegardlessAttendance: boolean;
   payFrequency: EmployeeSalaryHistoryPayFrequency;
