@@ -323,7 +323,7 @@ async function loadCashTransactions(id?: number) {
             ? (purchaseId !== null ? inventoryCategoryByPurchaseId.get(purchaseId) : undefined) ?? "Хангамжийн материал"
             : transaction.sourceType === "inventory_purchase_group"
               ? transaction.category
-              : transaction.sourceType === "fixed_asset_purchase"
+              : transaction.sourceType === "fixed_asset_purchase" || transaction.sourceType === "fixed_asset_group"
                 ? "Эд хөрөнгө"
                 : isCanonicalCashCategory(transaction.category)
                   ? transaction.category

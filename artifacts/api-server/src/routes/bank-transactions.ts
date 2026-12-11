@@ -252,13 +252,13 @@ function bankAndCashAmountsMatch(
 
 function cashSuggestionResponse(row: typeof cashTransactionsTable.$inferSelect, score: number) {
   const isOperatingExpense = row.type === "expense"
-    && !["payroll", "payroll_advance", "inventory_purchase", "inventory_purchase_group", "fixed_asset_purchase", "bank_payable"].includes(row.sourceType ?? "");
+    && !["payroll", "payroll_advance", "inventory_purchase", "inventory_purchase_group", "fixed_asset_purchase", "fixed_asset_group", "bank_payable"].includes(row.sourceType ?? "");
   const category = row.sourceType === "bank_payable" ? "Өглөг" : row.type === "expense"
     ? row.sourceType === "payroll" || row.sourceType === "payroll_advance"
       ? "Цалин"
           : row.sourceType === "inventory_purchase" || row.sourceType === "inventory_purchase_group"
         ? "Бараа материал"
-        : row.sourceType === "fixed_asset_purchase"
+        : row.sourceType === "fixed_asset_purchase" || row.sourceType === "fixed_asset_group"
           ? "Эд хөрөнгө"
           : "Үйл ажиллагааны зардал"
     : row.category;
@@ -275,7 +275,7 @@ function cashSuggestionResponse(row: typeof cashTransactionsTable.$inferSelect, 
     journalEntryId: row.journalEntryId,
     createdAt: row.createdAt.toISOString(),
     editable: row.sourceType === null,
-    transactionKind: (row.sourceType ?? "manual") as "manual" | "payroll" | "payroll_advance" | "inventory_purchase" | "inventory_purchase_group" | "fixed_asset_purchase" | "bank_transaction" | "bank_payable",
+    transactionKind: (row.sourceType ?? "manual") as "manual" | "payroll" | "payroll_advance" | "inventory_purchase" | "inventory_purchase_group" | "fixed_asset_purchase" | "fixed_asset_group" | "bank_transaction" | "bank_payable",
     score,
   };
 }

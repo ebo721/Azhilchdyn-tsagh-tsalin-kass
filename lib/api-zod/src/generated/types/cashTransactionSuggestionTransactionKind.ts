@@ -17,6 +17,7 @@ export const CashTransactionSuggestionTransactionKind = {
   inventory_purchase: 'inventory_purchase',
   inventory_purchase_group: 'inventory_purchase_group',
   fixed_asset_purchase: 'fixed_asset_purchase',
+  fixed_asset_group: 'fixed_asset_group',
   operating_expense: 'operating_expense',
   bank_transaction: 'bank_transaction',
   bank_payable: 'bank_payable',

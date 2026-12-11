@@ -13,7 +13,7 @@ const conclusionText = { receivable: 'Авлагатай (1200)', payable: 'Өг
 const sourceText = (s: string) => ({
   bank_transaction: 'Банк', cash: 'Касс', payroll: 'Цалин', payroll_advance: 'Урьдчилгаа цалин',
   payroll_receivable: 'Цалингаас авлага суутгал', inventory_purchase: 'Худалдан авалт',
-  inventory_purchase_group: 'Худалдан авалтын багц', employee_receivable: 'Ажилтны авлага',
+  inventory_purchase_group: 'Худалдан авалтын багц', fixed_asset_group: 'Эд хөрөнгийн багц', employee_receivable: 'Ажилтны авлага',
   employee_payable: 'Ажилтны өглөг', receivable: 'Авлага', payable: 'Өглөг',
   reversal: 'Буцаалт', operating_expense: 'Зардал',
 } as Record<string, string>)[s] ?? s;

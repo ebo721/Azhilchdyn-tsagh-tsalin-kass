@@ -12,6 +12,7 @@ const KIND_LABELS: Record<string, string> = {
   inventory_purchase: 'Агуулахын худалдан авалт',
   inventory_purchase_group: 'Агуулахын худалдан авалтын бүлэг',
   fixed_asset_purchase: 'Үндсэн хөрөнгийн худалдан авалт',
+  fixed_asset_group: 'Үндсэн хөрөнгийн худалдан авалтын бүлэг',
   operating_expense: 'Үйл ажиллагааны зардал',
   bank_transaction: 'Банкны гүйлгээнээс',
   bank_payable: 'Банкны өглөг',
