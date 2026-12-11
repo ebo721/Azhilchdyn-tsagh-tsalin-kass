@@ -535,6 +535,46 @@ export function Payroll() {
   const activePeriod = query.data;
   const headerPeriodEnd = showAdvance ? activePeriod?.advancePeriodEnd : activePeriod?.periodEnd;
   const paymentDay = showAdvance ? activePeriod?.advancePaymentDate : activePeriod?.finalPaymentDate;
+  const advanceTotals = filteredAdvanceLines.reduce((acc, line) => {
+    const raw = Number(advanceAmounts[line.employeeId] ?? line.advanceAmount);
+    const approved = Number.isFinite(raw) ? raw : line.advanceAmount;
+    const deduction = line.receivableDeduction ?? 0;
+    return {
+      approved: acc.approved + approved,
+      deduction: acc.deduction + deduction,
+      payable: acc.payable + Math.max(0, approved - deduction),
+      paid: acc.paid + advancePaid(line),
+      remaining: acc.remaining + advanceRemaining(line),
+    };
+  }, { approved: 0, deduction: 0, payable: 0, paid: 0, remaining: 0 });
+  const finalTotals = filteredFinalLines.reduce((acc, line) => {
+    if (line.calculationReady === false) return acc;
+    return {
+      gross: acc.gross + line.gross,
+      deductions: acc.deductions + line.deductions,
+      payable: acc.payable + Math.max(0, line.gross - line.deductions),
+      paid: acc.paid + line.paidAmount,
+      remaining: acc.remaining + payrollRemaining(line),
+    };
+  }, { gross: 0, deductions: 0, payable: 0, paid: 0, remaining: 0 });
+  const advanceFooter = <>
+    <td className="px-5 py-3 text-xs font-bold">Нийт ({filteredAdvanceLines.length})</td>
+    <PayrollValue testId="total-advance-approved">{money(advanceTotals.approved)}</PayrollValue>
+    <PayrollValue testId="total-advance-deduction">{money(advanceTotals.deduction)}</PayrollValue>
+    <PayrollValue primary testId="total-advance-payable">{money(advanceTotals.payable)}</PayrollValue>
+    <PayrollValue testId="total-advance-paid">{money(advanceTotals.paid)}</PayrollValue>
+    <PayrollValue primary testId="total-advance-remaining">{remainingLabel(advanceTotals.remaining)}</PayrollValue>
+    <td className="px-4 py-3" />
+  </>;
+  const finalFooter = <>
+    <td className="px-5 py-3 text-xs font-bold">Нийт ({filteredFinalLines.length})</td>
+    <PayrollValue testId="total-payroll-gross">{money(finalTotals.gross)}</PayrollValue>
+    <PayrollValue testId="total-payroll-deductions">{money(finalTotals.deductions)}</PayrollValue>
+    <PayrollValue primary testId="total-payroll-payable">{money(finalTotals.payable)}</PayrollValue>
+    <PayrollValue testId="total-payroll-paid">{money(finalTotals.paid)}</PayrollValue>
+    <PayrollValue primary testId="total-payroll-remaining">{remainingLabel(finalTotals.remaining)}</PayrollValue>
+    <td className="px-4 py-3" />
+  </>;
   return <div className="page-enter">
     <div className="mb-3 flex flex-wrap items-center gap-3">
       <h1 className="text-2xl font-bold tracking-tight">{showAdvance ? 'Урьдчилгаа цалин' : 'Сүүл цалин'}</h1>
@@ -574,7 +614,7 @@ export function Payroll() {
     {reportError && <p role="alert" className="mb-3 text-sm text-destructive" data-testid="error-insurance-report">{reportError}</p>}
     {query.isError && query.error instanceof Error && <p role="alert" className="mb-3 text-sm text-destructive">{query.error.message}</p>}
     {query.isLoading ? <LoadingBlock className="h-48" /> : query.isError ? <ErrorBlock onRetry={() => void query.refetch()} /> : showAdvance ? <>
-      {advanceQuery.isLoading || advanceShiftLoading ? <LoadingBlock className="h-48" /> : advanceQuery.isError || advanceShiftError ? <ErrorBlock onRetry={() => { void advanceQuery.refetch(); void advanceStartPlans.refetch(); void advanceEndPlans.refetch(); }} /> : <PayrollRegister key={'advance-' + month} advance lines={filteredAdvanceLines} renderRow={(line, expanded, toggle) => {
+      {advanceQuery.isLoading || advanceShiftLoading ? <LoadingBlock className="h-48" /> : advanceQuery.isError || advanceShiftError ? <ErrorBlock onRetry={() => { void advanceQuery.refetch(); void advanceStartPlans.refetch(); void advanceEndPlans.refetch(); }} /> : <PayrollRegister key={'advance-' + month} advance lines={filteredAdvanceLines} footer={advanceFooter} renderRow={(line, expanded, toggle) => {
         const id = line.employeeId;
         const selectedDate = advanceDates[id] ?? line.paymentDate ?? advanceQuery.data?.approvalDate ?? today();
         const cashClosed = closedCashDates.has(selectedDate) || Boolean(line.paymentDate && closedCashDates.has(line.paymentDate));
@@ -585,7 +625,7 @@ export function Payroll() {
         return { details, cells: <><PayrollEmployee name={line.employeeName} role={line.employeeType === 'office' ? 'Оффис' : line.employeeType === 'five_two' ? '5/2' : 'Ээлжийн'} expanded={expanded} onToggle={toggle} /><PayrollValue>{money(Number(advanceAmounts[id] ?? line.advanceAmount))}</PayrollValue><PayrollValue>{money(line.receivableDeduction ?? 0)}</PayrollValue><PayrollValue primary>{money(Math.max(0, Number(advanceAmounts[id] ?? line.advanceAmount) - (line.receivableDeduction ?? 0)))}</PayrollValue><PayrollValue>{money(paid)}</PayrollValue><PayrollValue primary>{remainingLabel(remainder)}</PayrollValue><td className="px-4 py-3.5 text-right">{canEditPayroll && <Button size="sm" variant={line.paid ? 'outline' : 'default'} disabled={!advanceQuery.data?.approved || updateAdvancePayment.isPending || cashClosed || closed || installments} onClick={() => setAdvancePaid(id, !line.paid, line.advanceAmount, line.paymentDate)} data-testid={'button-advance-paid-' + id}>{line.paid ? 'Олгосон' : paid > 0 ? 'Хэсэгчлэн олгосон' : 'Шилжүүлэх'}</Button>}</td></> };
       }} />}
       {revertAdvanceApproval.isError && <p role="alert" className="text-sm text-destructive">Устгах хүсэлт үүсгэхэд алдаа гарлаа.</p>}
-    </> : advanceShiftLoading ? <LoadingBlock className="h-48" /> : advanceShiftError ? <ErrorBlock onRetry={() => { void advanceStartPlans.refetch(); void advanceEndPlans.refetch(); }} /> : <PayrollRegister key={'final-' + month} lines={filteredFinalLines} summary={partial && <span className="text-[10px] text-orange-800" data-testid="badge-payroll-partial">Дутуу / төсөөлөл</span>} renderRow={(line, expanded, toggle) => {
+    </> : advanceShiftLoading ? <LoadingBlock className="h-48" /> : advanceShiftError ? <ErrorBlock onRetry={() => { void advanceStartPlans.refetch(); void advanceEndPlans.refetch(); }} /> : <PayrollRegister key={'final-' + month} lines={filteredFinalLines} summary={partial && <span className="text-[10px] text-orange-800" data-testid="badge-payroll-partial">Дутуу / төсөөлөл</span>} footer={finalFooter} renderRow={(line, expanded, toggle) => {
       const id = line.employeeId;
       const cashClosed = Boolean((line.paymentDate && closedCashDates.has(line.paymentDate)) || (line.secondPaymentDate && closedCashDates.has(line.secondPaymentDate)) || (line.additionalPayments ?? []).some(payment => closedCashDates.has(payment.date)));
       const remainder = payrollRemaining(line);

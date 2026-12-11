@@ -2,10 +2,11 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export function PayrollRegister<T extends { employeeId: number; employeeName: string }>({ lines, advance = false, summary, renderRow }: {
+export function PayrollRegister<T extends { employeeId: number; employeeName: string }>({ lines, advance = false, summary, footer, renderRow }: {
   lines: T[];
   advance?: boolean;
   summary?: ReactNode;
+  footer?: ReactNode;
   renderRow: (line: T, expanded: boolean, toggle: () => void) => { cells: ReactNode; details: ReactNode };
 }) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
@@ -22,6 +23,7 @@ export function PayrollRegister<T extends { employeeId: number; employeeName: st
       })}
       {lines.length === 0 && <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-muted-foreground" data-testid="empty-payroll-filter">Тохирох ажилтан алга.</td></tr>}
       </tbody>
+      {lines.length > 0 && footer && <tfoot className="border-t-2 border-border bg-secondary/40 font-bold" data-testid={advance ? 'tfoot-payroll-advance' : 'tfoot-payroll-final'}><tr>{footer}</tr></tfoot>}
     </table></div>
   </section>;
 }
