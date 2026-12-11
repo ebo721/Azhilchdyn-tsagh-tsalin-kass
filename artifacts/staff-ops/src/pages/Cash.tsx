@@ -249,7 +249,7 @@ export function Cash() {
   const [detailId, setDetailId] = useState<number | null>(null);
   const [filterMonth, setFilterMonth] = useState(currentMonth());
   const payableSettlements = useListCashPayableSettlements({ month: filterMonth }, {
-    query: { queryKey: getListCashPayableSettlementsQueryKey({ month: filterMonth }), refetchOnMount: 'always', staleTime: 0, refetchInterval: 30_000 },
+    query: { queryKey: getListCashPayableSettlementsQueryKey({ month: filterMonth }), refetchOnMount: 'always', staleTime: 0 },
   });
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense'>('all');
   const [filterCategory, setFilterCategory] = useState('all');

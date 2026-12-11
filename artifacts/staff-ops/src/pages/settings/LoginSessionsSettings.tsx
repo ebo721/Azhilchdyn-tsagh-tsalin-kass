@@ -48,7 +48,7 @@ export function LoginSessionsSettings() {
     ...(status ? { status: status as ListLoginSessionsParams['status'] } : {}),
     ...(username ? { username } : {}),
   };
-  const q = useListLoginSessions(params, { query: { queryKey: getListLoginSessionsQueryKey(params), refetchInterval: 30_000, refetchOnMount: 'always' } });
+  const q = useListLoginSessions(params, { query: { queryKey: getListLoginSessionsQueryKey(params), refetchOnMount: 'always' } });
   const data = q.data;
   const pageSize = data?.pageSize || 25;
   const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
@@ -56,7 +56,7 @@ export function LoginSessionsSettings() {
 
   return <section className="overflow-hidden rounded-2xl border border-border bg-card" data-testid="section-login-sessions">
     <div className="flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
-      <div><h2 className="text-base font-bold">Нэвтрэлтийн хяналт</h2><p className="mt-1 text-xs text-muted-foreground">Хэн, хэзээ, ямар төхөөрөмжөөс нэвтэрснийг харуулна. 30 секунд тутам шинэчлэгдэнэ.</p></div>
+      <div><h2 className="text-base font-bold">Нэвтрэлтийн хяналт</h2><p className="mt-1 text-xs text-muted-foreground">Хэн, хэзээ, ямар төхөөрөмжөөс нэвтэрснийг харуулна.</p></div>
       <Button variant="outline" size="sm" onClick={() => q.refetch()} disabled={q.isFetching} data-testid="button-refresh-login-sessions"><RefreshCw className={`size-4 ${q.isFetching ? 'animate-spin' : ''}`} />Шинэчлэх</Button>
     </div>
 

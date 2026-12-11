@@ -13,7 +13,7 @@ export function PendingPurchaseSuggestions({ pending, onLinked, onBusyChange, di
 }) {
   const qc = useQueryClient();
   const query = useListPendingPurchaseSuggestions(pending.id, {
-    query: { queryKey: getListPendingPurchaseSuggestionsQueryKey(pending.id), staleTime: 0, refetchOnMount: 'always', refetchInterval: 15000 },
+    query: { queryKey: getListPendingPurchaseSuggestionsQueryKey(pending.id), staleTime: 0, refetchOnMount: 'always' },
   });
   const mutation = useRegisterPendingInventoryPurchase();
   useEffect(() => { onBusyChange(mutation.isPending); return () => onBusyChange(false); }, [mutation.isPending, onBusyChange]);

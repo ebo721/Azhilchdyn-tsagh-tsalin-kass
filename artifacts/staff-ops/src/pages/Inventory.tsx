@@ -228,7 +228,7 @@ export function Inventory() {
   const session = useGetAuthSession();
   const canReadSection = (key: string) => hasMenuSection((session.data?.role ?? 'viewer') as MenuStaffRole, session.data?.menuPaths, '/inventory', key);
   const canManageMaterialRequests = useCanEditMenu('/inventory', 'requests');
-  const purchasesQuery = useListInventoryPurchases({ query: { queryKey: getListInventoryPurchasesQueryKey(), enabled: canReadSection('purchases') || canReadSection('stock'), staleTime: 15000, refetchOnMount: 'always', refetchInterval: 15000 } });
+  const purchasesQuery = useListInventoryPurchases({ query: { queryKey: getListInventoryPurchasesQueryKey(), enabled: canReadSection('purchases') || canReadSection('stock'), staleTime: 15000, refetchOnMount: 'always' } });
   const suppliers = useListInventorySuppliers({ query: { queryKey: getListInventorySuppliersQueryKey(), enabled: canReadSection('suppliers') || canReadSection('purchases') } });
   const updateSupplier = useUpdateInventorySupplier();
   const catalog = useListInventoryItems({ query: { queryKey: getListInventoryItemsQueryKey(), staleTime: 15000, refetchOnMount: 'always' } });

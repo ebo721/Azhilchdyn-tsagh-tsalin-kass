@@ -41,7 +41,7 @@ function Router() {
   const [location] = useLocation();
   const [, navigate] = useLocation();
   const search = useSearch();
-  const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), refetchOnMount: 'always', refetchInterval: 30_000 } });
+  const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), refetchOnMount: 'always', refetchInterval: 5 * 60_000 } });
   const logout = useLogoutHrManager();
   // Keep this frontend-compatible while the generated client catches up with the API role.
   const sessionRole = session.data?.authenticated ? String(session.data.role) : '';

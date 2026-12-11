@@ -117,7 +117,7 @@ function OperatingExpensePaymentModal({ expense, onClose }: { expense: Operating
 }
 
 export function OperatingExpenses() {
-  const query = useListOperatingExpenses({ query: { queryKey: getListOperatingExpensesQueryKey(), refetchOnMount: 'always', refetchInterval: 60_000 } });
+  const query = useListOperatingExpenses({ query: { queryKey: getListOperatingExpensesQueryKey(), refetchOnMount: 'always' } });
   const accounts = useListChartOfAccounts();
   const session = useGetAuthSession();
   const isViewer = !useCanEditMenu('/operating-expenses');

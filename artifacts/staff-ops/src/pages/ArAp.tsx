@@ -32,7 +32,7 @@ export function ArAp({ canCreate }: { canCreate: boolean }) {
   });
 
   const payroll = useGetPayrollPayables({
-    query: { queryKey: getGetPayrollPayablesQueryKey(), enabled: tab === 'payables', refetchOnMount: 'always', refetchInterval: tab === 'payables' ? 30_000 : false },
+    query: { queryKey: getGetPayrollPayablesQueryKey(), enabled: tab === 'payables', refetchOnMount: 'always' },
   });
   const role = session.data?.authenticated ? String(session.data.role) : '';
   const canOpenPayroll = ['admin', 'accountant', 'viewer'].includes(role) && (menuPaths == null || menuPaths.includes('/payroll'));

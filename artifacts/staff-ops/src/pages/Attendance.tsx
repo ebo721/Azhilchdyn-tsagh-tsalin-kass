@@ -96,7 +96,7 @@ export function AttendancePage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const days = useMemo(() => calendarDays(month), [month]);
   const query = useListAttendance({ month });
-  const closures = useListAttendanceClosures({ month }, { query: { queryKey: getListAttendanceClosuresQueryKey({ month }), refetchOnMount: 'always', refetchInterval: 15_000, retry: false } });
+  const closures = useListAttendanceClosures({ month }, { query: { queryKey: getListAttendanceClosuresQueryKey({ month }), refetchOnMount: 'always', retry: false } });
   const closureUnavailable = closures.isLoading || closures.isError;
   const dayLocked = (date: string) => closureUnavailable
     || (closures.data ?? []).some(period => period.periodStart <= date && date <= period.periodEnd);
