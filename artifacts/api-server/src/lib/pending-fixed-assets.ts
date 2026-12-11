@@ -12,6 +12,7 @@ import type { FixedAssetDetailsInput } from "@workspace/api-zod";
 import { lockCashDate } from "./cash-date-lock.js";
 import { postBankCashJournal } from "./bank-cash-lifecycle.js";
 import { fixedAssetDetails } from "./fixed-asset-details.js";
+import { activeFixedAssetPayable, fixedAssetPayableSource } from "./fixed-asset-payables.js";
 import { JournalValidationError, reassignJournalSource, voidJournalEntry } from "./journal-posting.js";
 import { money, type Tx } from "./route-shared.js";
 import { linkSettlementJournal } from "./settlement-journal-link.js";
@@ -95,6 +96,12 @@ export async function pendingFixedAssetSuggestions(id: number) {
         AND c.source_key = 'fixed-asset:' || f.id::text
         AND c.bank_transaction_id IS NOT NULL
     )
+      AND NOT EXISTS (
+        SELECT 1 FROM journal_entries j
+        WHERE j.source_type = ${fixedAssetPayableSource}
+          AND j.source_id = f.id
+          AND j.status = 'posted'
+      )
     ORDER BY
       (ROUND(f.unit_price * f.quantity * 100) = ROUND(${pending.amount} * 100) AND f.date::text = ${pending.date}) DESC,
       (ROUND(f.unit_price * f.quantity * 100) = ROUND(${pending.amount} * 100)) DESC,
@@ -156,6 +163,7 @@ export async function registerPendingFixedAsset(id: number, input: FixedAssetLin
         .where(eq(fixedAssetsTable.id, input.fixedAssetId))
         .for("update");
       if (!asset) return "missing_fixed_asset" as const;
+      if (await activeFixedAssetPayable(tx, asset.id)) return "conflict" as const;
       const assetUpdate = input.assetUpdate;
       if (assetUpdate && (!assetUpdate.name.trim() || money(assetUpdate.unitPrice) !== assetUpdate.unitPrice)) {
         return "invalid" as const;

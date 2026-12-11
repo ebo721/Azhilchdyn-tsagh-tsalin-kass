@@ -126,6 +126,8 @@ export * from './employeeInsuranceImportPreview';
 export * from './employeeInsuranceImportResult';
 export * from './employeeInsuranceImportRow';
 export * from './employeeInsuranceImportRowStatus';
+export * from './employeePayableFixedAssetInput';
+export * from './employeePayableInput';
 export * from './employeePayFrequency';
 export * from './employeeSalaryBankAccount';
 export * from './employeeSalaryHistory';

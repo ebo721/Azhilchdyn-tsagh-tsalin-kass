@@ -14,6 +14,7 @@ import { adoptPendingInventoryPayment, pendingPurchaseKey } from "./pending-inve
 import { inventoryCustodian } from "./inventory-custodian.js";
 import type { CreateFixedAssetBody } from "@workspace/api-zod";
 import { fixedAssetDetails } from "./fixed-asset-details.js";
+import { activeFixedAssetPayable } from "./fixed-asset-payables.js";
 import { linkSettlementJournal } from "./settlement-journal-link.js";
 import { inventoryReceivableSettlements } from "./inventory-receivable-settlement.js";
 import { inventoryPurchaseCashCondition } from "./inventory-purchase-bank-links.js";
@@ -457,6 +458,7 @@ export async function linkBankFixedAsset(id: number, input: FixedAssetInput): Pr
         .where(eq(fixedAssetsTable.id, input.fixedAssetId))
         .for("update");
       if (!asset) return "missing_fixed_asset";
+      if (await activeFixedAssetPayable(tx, asset.id)) return "fixed_asset_conflict";
       if (assetUpdate && (!assetUpdate.name.trim() || money(assetUpdate.unitPrice) !== assetUpdate.unitPrice)) {
         return "invalid_fixed_asset";
       }

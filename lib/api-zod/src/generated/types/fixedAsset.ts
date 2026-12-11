@@ -20,6 +20,11 @@ export interface FixedAsset {
      * @nullable
      */
   bankTransactionId: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  payableId?: number | null;
   createdAt: string;
   assetCode?: string;
   details?: FixedAssetDetailsInput;

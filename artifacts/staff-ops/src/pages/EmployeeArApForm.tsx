@@ -2,13 +2,15 @@ import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  getListJournalPayablesQueryKey, getListJournalReceivablesQueryKey,
-  useCreateEmployeePayable, useCreateEmployeeReceivable, useListChartOfAccounts, useListEmployees,
-  type JournalPayable, type JournalReceivable,
+  getListFixedAssetsQueryKey, getListJournalPayablesQueryKey, getListJournalReceivablesQueryKey,
+  useCreateEmployeePayable, useCreateEmployeeReceivable, useListChartOfAccounts, useListEmployees, useListFixedAssets,
+  type FixedAssetDetailsInput, type JournalPayable, type JournalReceivable,
 } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LoadingBlock, Modal } from '@/components/ui-primitives';
+import { FixedAssetDetailsFields } from '@/components/FixedAssetDetailsFields';
+import { money } from '@/lib/app-shared';
 
 export type ArApKind = 'receivables' | 'payables';
 export type SavedArAp = JournalReceivable | JournalPayable;
@@ -29,12 +31,19 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
   const createPayable = useCreateEmployeePayable();
   const employees = useListEmployees();
   const accounts = useListChartOfAccounts();
+  const fixedAssets = useListFixedAssets({ query: { queryKey: getListFixedAssetsQueryKey(), enabled: !receivable } });
   const [search, setSearch] = useState('');
   const [employeeId, setEmployeeId] = useState('');
   const [date, setDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [counterId, setCounterId] = useState('');
+  const [assetMode, setAssetMode] = useState<'new' | 'existing'>('new');
+  const [selectedAssetId, setSelectedAssetId] = useState('');
+  const [assetName, setAssetName] = useState('');
+  const [assetQuantity, setAssetQuantity] = useState('1');
+  const [assetUnitPrice, setAssetUnitPrice] = useState('');
+  const [assetDetails, setAssetDetails] = useState<FixedAssetDetailsInput>({ depreciationEnabled: false });
   const [touched, setTouched] = useState(false);
 
   const active = createReceivable.isPending || createPayable.isPending;
@@ -48,14 +57,46 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
   const counters = useMemo(() => (accounts.data ?? [])
     .filter((a) => a.isActive && a.code !== '1200' && a.code !== '2000')
     .sort((a, b) => a.code.localeCompare(b.code)), [accounts.data]);
+  const selectedCounter = useMemo(
+    () => counters.find((a) => String(a.id) === counterId) ?? null,
+    [counters, counterId],
+  );
+  const needsFixedAsset = !receivable && selectedCounter?.code === '1800';
+  const linkableAssets = useMemo(() => (fixedAssets.data ?? [])
+    .filter((a) => !a.purchased && a.bankTransactionId === null && (a.payableId ?? null) === null)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id), [fixedAssets.data]);
+  const selectedAsset = useMemo(
+    () => linkableAssets.find((a) => String(a.id) === selectedAssetId) ?? null,
+    [linkableAssets, selectedAssetId],
+  );
+  const assetQtyNum = Number(assetQuantity);
+  const assetUnitPriceOk = /^\d+(\.\d{1,2})?$/.test(assetUnitPrice.trim()) && Number(assetUnitPrice) >= 0.01 && Number(assetUnitPrice) <= 999999999999.99;
+  const assetTotal = assetUnitPriceOk && Number.isInteger(assetQtyNum) && assetQtyNum >= 1
+    ? Math.round(Number(assetUnitPrice) * assetQtyNum * 100) / 100
+    : 0;
 
   const amountOk = /^\d+(\.\d{1,2})?$/.test(amount.trim()) && Number(amount) >= 0.01 && Number(amount) <= 999999999999.99;
+  const assetError = !needsFixedAsset ? ''
+    : assetMode === 'existing'
+      ? !selectedAsset ? 'Холбох эд хөрөнгө сонгоно уу.'
+        : amountOk && Math.round(selectedAsset.totalAmount * 100) !== Math.round(Number(amount) * 100)
+          ? `Сонгосон хөрөнгийн нийт дүн (${money(selectedAsset.totalAmount)}) өглөгийн дүнтэй таарах ёстой.`
+          : /^\d{4}-\d{2}-\d{2}$/.test(date) && selectedAsset.date > date
+            ? `Өглөгийн огноо хөрөнгийн огнооноос (${selectedAsset.date}) өмнө байж болохгүй.`
+            : ''
+      : !assetName.trim() ? 'Хөрөнгийн нэр оруулна уу.'
+        : !Number.isInteger(assetQtyNum) || assetQtyNum < 1 ? 'Тоо ширхэг 1-ээс дээш бүхэл тоо байна.'
+          : !assetUnitPriceOk ? 'Нэгж үнэ зөв оруулна уу.'
+            : amountOk && Math.round(assetTotal * 100) !== Math.round(Number(amount) * 100)
+              ? `Хөрөнгийн нийт дүн (${money(assetTotal)}) өглөгийн дүнтэй таарах ёстой.`
+              : '';
   const errors = {
     employee: !employeeId ? 'Ажилтан сонгоно уу.' : '',
     date: !/^\d{4}-\d{2}-\d{2}$/.test(date) ? 'Огноо сонгоно уу.' : '',
     amount: !amount.trim() ? 'Дүн оруулна уу.' : amountOk ? '' : 'Дүн 0-ээс их, хамгийн ихдээ 2 орны бутархайтай, 999,999,999,999.99-аас хэтрэхгүй байх ёстой.',
     description: !description.trim() ? 'Тайлбар заавал бөглөнө.' : description.length > 500 ? 'Тайлбар 500 тэмдэгтээс хэтрэхгүй.' : '',
     counter: !counterId ? 'Харьцсан дансаа сонгоно уу.' : '',
+    asset: assetError,
   };
   const valid = Object.values(errors).every((v) => !v);
   const loadFailed = employees.isError || accounts.isError;
@@ -66,15 +107,42 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
     qc.setQueryData<SavedArAp[]>(key, (cur) => cur ? [row, ...cur.filter((r) => r.id !== row.id)] : cur);
     void qc.invalidateQueries({ queryKey: [kind === 'receivables' ? '/api/journal/receivables' : '/api/journal/payables'] });
     void qc.invalidateQueries({ predicate: (query) => typeof query.queryKey[0] === 'string' && (query.queryKey[0] as string).startsWith('/api/journal') });
+    if (needsFixedAsset) {
+      void qc.invalidateQueries({ queryKey: getListFixedAssetsQueryKey() });
+    }
     onSaved(row);
+  };
+
+  const syncAmountFromNewAsset = (nextUnitPrice: string, nextQty: string) => {
+    const u = Number(nextUnitPrice);
+    const qNum = Number(nextQty);
+    if (Number.isFinite(u) && u > 0 && Number.isInteger(qNum) && qNum >= 1) {
+      setAmount(String(Math.round(u * qNum * 100) / 100));
+    }
   };
 
   const save = () => {
     setTouched(true);
     if (!valid || active) return;
-    const data = { employeeId: Number(employeeId), date, amount: Number(Number(amount).toFixed(2)), description: description.trim(), counterAccountId: Number(counterId) };
-    if (receivable) createReceivable.mutate({ data }, { onSuccess: done });
-    else createPayable.mutate({ data }, { onSuccess: done });
+    const base = { employeeId: Number(employeeId), date, amount: Number(Number(amount).toFixed(2)), description: description.trim(), counterAccountId: Number(counterId) };
+    if (receivable) {
+      createReceivable.mutate({ data: base }, { onSuccess: done });
+      return;
+    }
+    const payload = needsFixedAsset
+      ? assetMode === 'existing'
+        ? { ...base, fixedAssetId: Number(selectedAssetId) }
+        : {
+            ...base,
+            fixedAsset: {
+              name: assetName.trim(),
+              unitPrice: Number(Number(assetUnitPrice).toFixed(2)),
+              quantity: assetQtyNum,
+              details: assetDetails,
+            },
+          }
+      : base;
+    createPayable.mutate({ data: payload }, { onSuccess: done });
   };
 
   const err = (m: string) => touched && m ? <span className="block font-normal text-destructive">{m}</span> : null;
@@ -111,12 +179,71 @@ export function EmployeeArApForm({ kind, onClose, onSaved }: { kind: ArApKind; o
             </div>
             <label className={labelCls}>Тайлбар<Input value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} disabled={active} data-testid="input-ar-ap-description" />{err(errors.description)}</label>
             <label className={labelCls}>Харьцсан данс
-              <select value={counterId} onChange={(e) => setCounterId(e.target.value)} disabled={active} className={cls} data-testid="select-ar-ap-counter-account">
+              <select value={counterId} onChange={(e) => {
+                const nextId = e.target.value;
+                setCounterId(nextId);
+                const nextAcc = counters.find((a) => String(a.id) === nextId);
+                if (!receivable && nextAcc?.code === '1800') {
+                  if (!assetName && description.trim()) setAssetName(description.trim());
+                  if (!assetUnitPrice && amountOk && assetQtyNum === 1) setAssetUnitPrice(amount.trim());
+                }
+              }} disabled={active} className={cls} data-testid="select-ar-ap-counter-account">
                 <option value="">Данс сонгоно уу</option>
                 {counters.map((a) => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}
               </select>
               {err(errors.counter)}
             </label>
+            {needsFixedAsset && (
+              <div className="space-y-3 rounded-xl border border-border bg-secondary/30 p-3" data-testid="section-payable-fixed-asset">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold">Холбох үндсэн хөрөнгө</span>
+                  <div className="flex gap-1.5">
+                    <Button type="button" size="sm" variant={assetMode === 'new' ? 'default' : 'outline'} disabled={active} onClick={() => setAssetMode('new')} data-testid="button-payable-asset-new">Шинээр бүртгэх</Button>
+                    <Button type="button" size="sm" variant={assetMode === 'existing' ? 'default' : 'outline'} disabled={active} onClick={() => setAssetMode('existing')} data-testid="button-payable-asset-existing">Бүртгэлтэйгээс сонгох ({linkableAssets.length})</Button>
+                  </div>
+                </div>
+                {assetMode === 'existing' ? (
+                  <div className="space-y-1.5 text-xs">
+                    {fixedAssets.isLoading ? <LoadingBlock className="h-10" /> : linkableAssets.length === 0 ? (
+                      <p className="text-muted-foreground" data-testid="text-payable-asset-empty">Холбох боломжтой (худалдан аваагүй) эд хөрөнгө алга. Шинээр бүртгэх сонголтыг ашиглана уу.</p>
+                    ) : (
+                      <select aria-label="Холбох эд хөрөнгө сонгох" value={selectedAssetId} disabled={active} className={cls} data-testid="select-payable-fixed-asset" onChange={(e) => {
+                        const nextId = e.target.value;
+                        setSelectedAssetId(nextId);
+                        const chosen = linkableAssets.find((a) => String(a.id) === nextId);
+                        if (chosen) {
+                          setAmount(String(chosen.totalAmount));
+                          if (!description.trim()) setDescription(chosen.name);
+                          if (date < chosen.date) setDate(chosen.date);
+                        }
+                      }}>
+                        <option value="">Эд хөрөнгө сонгоно уу</option>
+                        {linkableAssets.map((a) => (
+                          <option key={a.id} value={a.id}>{a.date} · {a.name} ({a.quantity} ш × {money(a.unitPrice)} = {money(a.totalAmount)})</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <label className={labelCls}>Хөрөнгийн нэр<Input value={assetName} maxLength={200} onChange={(e) => setAssetName(e.target.value)} disabled={active} placeholder="Жишээ: Хөргөгч" data-testid="input-payable-asset-name" /></label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className={labelCls}>Тоо ширхэг<Input inputMode="numeric" value={assetQuantity} disabled={active} data-testid="input-payable-asset-quantity" onChange={(e) => {
+                        setAssetQuantity(e.target.value);
+                        syncAmountFromNewAsset(assetUnitPrice, e.target.value);
+                      }} /></label>
+                      <label className={labelCls}>Нэгж үнэ (₮)<Input inputMode="decimal" value={assetUnitPrice} disabled={active} placeholder="0.00" data-testid="input-payable-asset-unit-price" onChange={(e) => {
+                        setAssetUnitPrice(e.target.value);
+                        syncAmountFromNewAsset(e.target.value, assetQuantity);
+                      }} /></label>
+                    </div>
+                    {assetTotal > 0 && <p className="text-[11px] font-mono text-muted-foreground">Хөрөнгийн нийт дүн: {money(assetTotal)}</p>}
+                    <FixedAssetDetailsFields value={assetDetails} onChange={setAssetDetails} totalAmount={assetTotal} />
+                  </div>
+                )}
+                {err(errors.asset)}
+              </div>
+            )}
             <p className="rounded-lg bg-secondary px-3 py-2 text-xs text-muted-foreground" data-testid="text-ar-ap-posting-note">
               Журнал: Дебет {debit}, Кредит {credit}. Энэ нь цалин, кассын төлбөр, банкны тулгалтыг өөрчлөхгүй.
             </p>

@@ -94,7 +94,7 @@ export function BankDocumentLinkPanel({
     && selectedPurchaseMaterialTypes.size === 1;
   const unlinkedFixedAssets = useMemo(
     () => (fixedAssets.data ?? [])
-      .filter((item) => item.bankTransactionId === null)
+      .filter((item) => item.bankTransactionId === null && (item.payableId ?? null) === null)
       .map((item) => {
         const sameDate = item.date === row.date;
         const sameAmount = Math.round(item.totalAmount * 100) === Math.round(row.amount * 100);
