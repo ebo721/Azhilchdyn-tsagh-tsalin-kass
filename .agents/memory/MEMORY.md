@@ -57,3 +57,4 @@
 - [Single login policy](single-login-policy.md) — Нэг нэрээр шинэ төхөөрөмжөөс нэвтрэхэд хуучин нэвтрэлтийг хүчингүй болгоно; ижил эрхтэй бусад нэрд нөлөөлөхгүй.
 - [Employee-funded purchases](inventory-receivable-payment-scope.md) — Inventory and supply purchases can partly clear employee receivables; pay the remainder later without duplicating cash.
 - [Public holiday settings](public-holiday-scope.md) — Монголын баяруудыг жил бүр автоматаар оруулж, сонгосон оффис/ээлжийн/5/2 бүлгийг цалин хасахгүй амраана.
+- [Migration backfill user triggers](migration-backfill-user-triggers.md) — Wrap payroll-table backfill UPDATEs with DISABLE/ENABLE TRIGGER USER so closed-month guards do not abort prod migrations.
