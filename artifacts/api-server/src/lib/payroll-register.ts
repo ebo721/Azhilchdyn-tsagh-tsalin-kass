@@ -71,7 +71,10 @@ export async function readPayrollRegister(month: string, connection?: Tx) {
         const history = await tx.select().from(employeeSalaryHistoryTable)
           .where(inArray(employeeSalaryHistoryTable.employeeId, candidates));
         for (const employee of employees) {
-          if (paidHolidayDates(employee, history, holidays, payroll.periodStart, payroll.periodEnd).length) eligible.add(employee.id);
+          if (employee.employeeType === "shift"
+            && paidHolidayDates(employee, history, holidays, payroll.periodStart, payroll.periodEnd).length) {
+            eligible.add(employee.id);
+          }
         }
       }
     }

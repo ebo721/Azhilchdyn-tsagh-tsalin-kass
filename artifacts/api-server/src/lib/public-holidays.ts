@@ -80,6 +80,15 @@ export function isHolidayRest(holiday: Holiday, employeeType: string) {
     : employeeType === "five_two" ? holiday.fiveTwoRest : holiday.officeRest);
 }
 
+/** Enabled public holidays falling on Mon–Fri within [start, end], deduplicated by date. */
+export function weekdayPublicHolidayDates(holidays: Holiday[], start: string, end: string): string[] {
+  return [...new Set(
+    holidays
+      .filter(h => h.enabled && h.date >= start && h.date <= end && isWeekday(h.date))
+      .map(h => h.date),
+  )];
+}
+
 /** A holiday is paid once, only within employment/history and on an ordinary working day. */
 export function paidHolidayDates(
   employee: { id: number; joinedAt: string; inactiveAt: string | null },

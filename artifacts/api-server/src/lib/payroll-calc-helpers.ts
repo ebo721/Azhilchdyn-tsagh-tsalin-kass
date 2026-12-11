@@ -18,7 +18,7 @@ import { PayrollConfigurationError, shiftInsuredDailySalary } from "./shift-insu
 import { defaultPayrollSchedule, scheduleDate, weekdayDatesBetween, type PayrollCalculationData, type SalaryHistoryRow, type DbClient } from "./route-shared.js";
 import { readMonthlyPayroll } from "./payroll-balance-store.js";
 import { hasPayrollAdvanceEntitlement } from "./payroll-advance-eligibility.js";
-import { holidaysBetween, paidHolidayDates, type Holiday } from "./public-holidays.js";
+import { holidaysBetween, paidHolidayDates, weekdayPublicHolidayDates, type Holiday } from "./public-holidays.js";
 
 export const monthlyIncomeTaxRelief = (socialInsuranceSalary: number) => {
   if (socialInsuranceSalary <= 500_000) return 20_000;
@@ -172,6 +172,9 @@ export function calculatePayrollMonth(
   );
   const previousLineMap = new Map(data.openingBalances?.map(line => [line.employeeId, line]) ?? []);
   const weekdays = weekdayDatesBetween(period.periodStart, period.periodEnd);
+  const weekdayHolidaySet = new Set(weekdayPublicHolidayDates(data.holidays ?? [], monthStart, monthEnd));
+  const expectedWorkWeekdays = weekdays.filter((date) => !weekdayHolidaySet.has(date));
+  const officeWorkdayDenominator = expectedWorkWeekdays.length || weekdays.length;
   const monthRecords = records.filter((record) => String(record.date) >= period.periodStart && String(record.date) <= period.periodEnd);
   const adjustmentMap = new Map(adjustments.map((adjustment) => [adjustment.employeeId, adjustment]));
   const approvedAdvanceLines = Array.isArray(advanceApprovals[0]?.lines)
@@ -188,11 +191,16 @@ export function calculatePayrollMonth(
     const eligibleWeekdays = weekdays.filter((date) =>
       date >= employee.joinedAt && (!employee.inactiveAt || date <= employee.inactiveAt)
     );
+    const eligibleExpectedWorkWeekdays = expectedWorkWeekdays.filter((date) =>
+      date >= employee.joinedAt && (!employee.inactiveAt || date <= employee.inactiveAt)
+    );
     const employeeHistory = salaryHistory.filter(row => row.employeeId === employee.id)
       .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
     // Determine dated full-salary entitlement without treating uncovered,
     // attendance-free days as earning days or backdating a later exception.
     const fullSalaryDates = eligibleWeekdays.filter(date =>
+      employeeHistory.find(row => row.effectiveFrom <= date)?.fullSalaryRegardlessAttendance === true);
+    const fullSalaryExpectedDates = eligibleExpectedWorkWeekdays.filter(date =>
       employeeHistory.find(row => row.effectiveFrom <= date)?.fullSalaryRegardlessAttendance === true);
     if (employeeRecords.length > 0
       || (employee.fullSalaryRegardlessAttendance && !employeeHistory.some(row =>
@@ -208,25 +216,25 @@ export function calculatePayrollMonth(
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const daysWorked = workedRecords.length;
     const hours = money(workedRecords.reduce((total, record) => total + Number(record.hours), 0));
-    // Weekend work and office work on a paid weekday holiday earn an extra
-    // daily share. Use the same dates for earnings and insurance; a holiday
-    // rest credit must not replace payment for actually working that day.
-    const supplementalOfficeWorkedRecords = workedRecords.filter((record) => {
-      const date = String(record.date);
-      return !weekdays.includes(date)
-        || (holidayRestDates.includes(date) && salaryAt(employee, salaryHistory, date).employeeType === "office");
-    });
+    const shiftHolidayRestDates = holidayRestDates.filter(
+      (date) => salaryAt(employee, salaryHistory, date).employeeType === "shift",
+    );
+    // Weekend work and work on a weekday public holiday earn an extra daily share
+    // for non-shift staff using the holiday-adjusted expected-workday denominator.
+    const supplementalOfficeWorkedRecords = workedRecords.filter((record) =>
+      !expectedWorkWeekdays.includes(String(record.date)),
+    );
     // Missing, absent and leave records never establish ordinary office pay.
-    // Only the effective-dated full-salary exception can pay unworked weekdays.
+    // Only the effective-dated full-salary exception can pay unworked expected weekdays.
     const workedDates = new Set(workedRecords.map(record => String(record.date)));
-    const officeSalaryDates = eligibleWeekdays.filter(date =>
-      fullSalaryDates.includes(date) || workedDates.has(date) || holidayRestDates.includes(date));
+    const officeSalaryDates = eligibleExpectedWorkWeekdays.filter(date =>
+      fullSalaryExpectedDates.includes(date) || workedDates.has(date));
     const officeGross = officeSalaryDates.reduce((total, date) => {
       const salary = salaryAt(employee, salaryHistory, date);
-      return total + (salary.employeeType !== "shift" ? Number(salary.baseSalary) / weekdays.length : 0);
+      return total + (salary.employeeType !== "shift" ? Number(salary.baseSalary) / officeWorkdayDenominator : 0);
     }, 0) + supplementalOfficeWorkedRecords.reduce((total, record) => {
       const salary = salaryAt(employee, salaryHistory, String(record.date));
-      return total + (salary.employeeType !== "shift" && !salary.fullSalaryRegardlessAttendance ? Number(salary.baseSalary) / weekdays.length : 0);
+      return total + (salary.employeeType !== "shift" && !salary.fullSalaryRegardlessAttendance ? Number(salary.baseSalary) / officeWorkdayDenominator : 0);
     }, 0);
     const fullShiftGross = fullSalaryDates.reduce((total, date) => {
       const salary = salaryAt(employee, salaryHistory, date);
@@ -234,7 +242,7 @@ export function calculatePayrollMonth(
           ? (salary.salaryType === "monthly" ? Number(salary.baseSalary) : Number(salary.baseSalary) * salary.monthlyExpectedWorkDays) / weekdays.length
         : 0);
     }, 0);
-    const paidShiftDates = [...new Set([...workedDates, ...holidayRestDates])];
+    const paidShiftDates = [...new Set([...workedDates, ...shiftHolidayRestDates])];
     const attendedShiftGross = paidShiftDates
       .reduce((total, date) => {
         const salary = salaryAt(employee, salaryHistory, date);
@@ -247,7 +255,7 @@ export function calculatePayrollMonth(
     // Compare configured salaries, never attendance-prorated gross. Preserve
     // effective salary history rather than reading today's employee settings.
     const minimumInsuredSalary = 792_000;
-    const insuredRates = [...new Set([...insuredSalaryDates, ...workedDates, ...holidayRestDates])]
+    const insuredRates = [...new Set([...insuredSalaryDates, ...workedDates, ...shiftHolidayRestDates])]
       .map(date => salaryAt(employee, salaryHistory, date));
     const isFixedInsuredRate = (salary: SalaryHistoryRow) => !salary.payrollTaxExempt
       && Number(salary.socialInsuranceSalary) > 0
@@ -256,7 +264,7 @@ export function calculatePayrollMonth(
     const fixedInsuredSalary = Number(insuredRates[0]?.socialInsuranceSalary ?? 0);
     // Guaranteed salary is paid employment even without clocked attendance.
     // Only ordinary attendance-based employees need worked records for tax.
-    const payableFixedRates = new Set([...workedDates, ...fullSalaryDates, ...holidayRestDates]
+    const payableFixedRates = new Set([...workedDates, ...fullSalaryDates, ...shiftHolidayRestDates]
       .map(date => salaryAt(employee, salaryHistory, date))
       .filter(isFixedInsuredRate).map(salary => salary.effectiveFrom));
     // A base-salary change must not split an unchanged insurance base into
@@ -276,11 +284,11 @@ export function calculatePayrollMonth(
       const salary = salaryAt(employee, salaryHistory, date);
       return total + (salary.payrollTaxExempt || isFixedInsuredRate(salary)
         || (salary.employeeType === "shift" && !salary.fullSalaryRegardlessAttendance)
-        ? 0 : Number(salary.socialInsuranceSalary) / weekdays.length);
+        ? 0 : Number(salary.socialInsuranceSalary) / officeWorkdayDenominator);
     }, 0) + supplementalOfficeWorkedRecords.reduce((total, record) => {
       const salary = salaryAt(employee, salaryHistory, String(record.date));
       return total + (salary.payrollTaxExempt || isFixedInsuredRate(salary) || salary.fullSalaryRegardlessAttendance || salary.employeeType === "shift"
-        ? 0 : Number(salary.socialInsuranceSalary) / weekdays.length);
+        ? 0 : Number(salary.socialInsuranceSalary) / officeWorkdayDenominator);
     }, 0) + paidShiftDates.reduce((total, date) => {
       const salary = salaryAt(employee, salaryHistory, date);
       return total + (salary.employeeType === "shift" && !salary.fullSalaryRegardlessAttendance && !isFixedInsuredRate(salary)

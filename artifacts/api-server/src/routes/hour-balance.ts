@@ -156,7 +156,7 @@ import {
   shouldMirrorCashAsOperatingExpense,
 } from "../lib/cash-account.js";
 import * as shared from "../lib/route-shared.js";
-import { holidaysBetween, paidHolidayDates } from "../lib/public-holidays.js";
+import { holidaysBetween, weekdayPublicHolidayDates } from "../lib/public-holidays.js";
 import type { SalaryHistoryRow, PayrollCalculationData, Tx } from "../lib/route-shared.js";
 
 const router: IRouter = Router();
@@ -177,21 +177,21 @@ router.get("/hour-balance", async (req, res, next) => {
       holidaysBetween(start, end),
     ]);
     const monthRecords = records.filter((record) => String(record.date).startsWith(selectedMonth));
+    const weekdayHolidayCount = weekdayPublicHolidayDates(holidays, start, end).length;
     const lines = employees.map((employee) => {
       const employeeRecords = monthRecords.filter((record) => record.employeeId === employee.id);
       const workedRecords = employeeRecords.filter((record) =>
         ["present", "late"].includes(record.status),
       );
-      const restDays = paidHolidayDates(employee, salaryHistory, holidays, start, end).length;
       return {
         employeeId: employee.id,
         employeeName: employee.name,
         role: employee.role,
         month: selectedMonth,
         totalHours: money(workedRecords.reduce((total, record) => total + Number(record.hours), 0)),
-        expectedWorkDays: Math.max(0, (employee.employeeType !== "shift"
-          ? weekdayCount(selectedMonth)
-          : employee.monthlyExpectedWorkDays) - restDays),
+        expectedWorkDays: employee.employeeType !== "shift"
+          ? Math.max(0, weekdayCount(selectedMonth) - weekdayHolidayCount)
+          : employee.monthlyExpectedWorkDays,
         workDays: workedRecords.length,
         eightHourDays: workedRecords.filter((record) => Number(record.hours) === 8).length,
         twelveHourDays: workedRecords.filter((record) => Number(record.hours) === 12).length,

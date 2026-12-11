@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { employeesTable, employeeSalaryHistoryTable, attendanceTable, PublicHolidayOverride } from "@workspace/db";
-import { automaticHolidays, resolveHolidays, paidHolidayDates, type Holiday } from "./public-holidays.js";
+import { automaticHolidays, resolveHolidays, paidHolidayDates, weekdayPublicHolidayDates, type Holiday } from "./public-holidays.js";
 import { calculatePayrollMonth, calculatePayrollAdvanceLine } from "./payroll-calc-helpers.js";
 import { defaultPayrollSchedule, weekdayDatesBetween } from "./route-shared.js";
 
@@ -66,68 +66,96 @@ test("office and 5/2 rest preserve a full monthly salary without fake attendance
     assert.equal(line.socialInsurance, 253_000);
   }
 });
-test("office holiday work adds one daily share while duplicate holidays add no further credits", () => {
+test("weekday public holidays reduce non-shift expected workdays and daily divisor, ignoring weekend overlaps and shift staff", () => {
+  // 2026-11 has 21 weekdays; 3 holidays with 1 on a Saturday (2026-11-14) leaves 19 expected workdays.
+  const novHolidays = [holiday("2026-11-10"), holiday("2026-11-14"), holiday("2026-11-26")];
+  assert.deepEqual(weekdayPublicHolidayDates(novHolidays, "2026-11-01", "2026-11-30"), ["2026-11-10", "2026-11-26"]);
+  const e = { ...employee, baseSalary: 1_900_000, socialInsuranceSalary: 1_900_000 };
+  const worked = weekdayDatesBetween("2026-11-01", "2026-11-30")
+    .filter(d => d !== "2026-11-10" && d !== "2026-11-26")
+    .map(d => record(d));
+  assert.equal(worked.length, 19);
+  const fullMonth = calculatePayrollMonth("2026-11", {
+    allEmployees: [e], salaryHistory: [history(e)], holidays: novHolidays, records: worked,
+    allAdjustments: [], allAdvanceApprovals: [],
+  }, schedule).lines[0];
+  assert.equal(fullMonth.gross, 1_900_000);
+  assert.equal(fullMonth.socialInsuranceSalary, 1_900_000);
+  const oneMissed = calculatePayrollMonth("2026-11", {
+    allEmployees: [e], salaryHistory: [history(e)], holidays: novHolidays, records: worked.slice(1),
+    allAdjustments: [], allAdvanceApprovals: [],
+  }, schedule).lines[0];
+  assert.equal(oneMissed.gross, 1_800_000);
+  assert.equal(oneMissed.socialInsuranceSalary, 1_800_000);
+  const noWork = calculatePayrollMonth("2026-11", {
+    allEmployees: [e], salaryHistory: [history(e)], holidays: novHolidays, records: [],
+    allAdjustments: [], allAdvanceApprovals: [],
+  }, schedule).lines[0];
+  assert.equal(noWork.gross, 0);
+  assert.equal(noWork.socialInsuranceSalary, 0);
+});
+test("office holiday work adds one holiday-adjusted daily share while duplicate holidays add no further credits", () => {
   const rests = [holiday("2026-10-01"), holiday("2026-10-01", { id: "other" })];
-  for (const employeeType of ["office", "five_two", "shift"]) {
-    const e = { ...employee, employeeType };
-    assert.equal(calculate(e, rests).gross, 100_000);
+  const e21 = { ...employee, baseSalary: 2_100_000, socialInsuranceSalary: 2_100_000 };
+  for (const employeeType of ["office", "five_two"]) {
+    const e = { ...e21, employeeType };
+    assert.equal(calculate(e, rests).gross, 0);
     const line = calculate(e, rests, [record("2026-10-01")]);
-    const expected = employeeType === "office" ? 200_000 : 100_000;
-    assert.equal(line.gross, expected);
-    assert.equal(line.socialInsuranceSalary, expected);
+    assert.equal(line.gross, 100_000);
+    assert.equal(line.socialInsuranceSalary, 100_000);
     assert.equal(line.daysWorked, 1);
   }
+  const shift = { ...employee, employeeType: "shift" };
+  assert.equal(calculate(shift, rests).gross, 100_000);
+  assert.equal(calculate(shift, rests, [record("2026-10-01")]).gross, 100_000);
 });
-test("working all 22 office weekdays including a paid holiday earns 23 daily shares", () => {
+test("working all 22 office weekdays including a weekday holiday earns 22/21 of monthly salary", () => {
+  const e21 = { ...employee, baseSalary: 2_100_000, socialInsuranceSalary: 2_100_000 };
   const records = weekdayDatesBetween("2026-10-01", "2026-10-31").map(date => record(date));
-  const line = calculate(employee, [holiday("2026-10-01")], records);
-  assert.equal(line.gross, 2_300_000);
-  assert.equal(line.socialInsuranceSalary, 2_300_000);
-  assert.equal(line.socialInsurance, 264_500);
+  const line = calculate(e21, [holiday("2026-10-01")], records);
+  assert.equal(line.gross, 2_200_000);
+  assert.equal(line.socialInsuranceSalary, 2_200_000);
+  assert.equal(line.socialInsurance, 253_000);
   assert.equal(line.daysWorked, 22);
   assert.equal(line.hours, 176);
 });
-test("office holiday supplement requires worked attendance and an enabled office rest policy", () => {
+test("absent or leave on a weekday holiday earns nothing; disabled holiday keeps full weekday denominator", () => {
+  const e21 = { ...employee, baseSalary: 2_100_000, socialInsuranceSalary: 2_100_000 };
   for (const status of ["absent", "leave"]) {
-    assert.equal(calculate(employee, [holiday("2026-10-01")], [record("2026-10-01", status)]).gross, 100_000);
+    assert.equal(calculate(e21, [holiday("2026-10-01")], [record("2026-10-01", status)]).gross, 0);
   }
-  assert.equal(calculate(employee, [holiday("2026-10-01")], [record("2026-10-01", "late")]).gross, 200_000);
-  for (const changes of [{ enabled: false }, { officeRest: false }]) {
-    const line = calculate(employee, [holiday("2026-10-01", changes)], [record("2026-10-01")]);
-    assert.equal(line.gross, 100_000);
-    assert.equal(line.socialInsuranceSalary, 100_000);
-  }
+  assert.equal(calculate(e21, [holiday("2026-10-01")], [record("2026-10-01", "late")]).gross, 100_000);
+  const disabledLine = calculate(employee, [holiday("2026-10-01", { enabled: false })], [record("2026-10-01")]);
+  assert.equal(disabledLine.gross, 100_000);
+  assert.equal(disabledLine.socialInsuranceSalary, 100_000);
 });
 test("a holiday on a weekend earns ordinary weekend work without an extra rest credit", () => {
   const line = calculate(employee, [holiday("2026-10-03")], [record("2026-10-03")]);
   assert.equal(line.gross, 100_000);
   assert.equal(line.socialInsuranceSalary, 100_000);
 });
-test("office holiday supplement uses dated rates and preserves fixed insurance bases", () => {
-  const updated = { ...history(), id: 2, effectiveFrom: "2026-10-15", baseSalary: 4_400_000,
-    socialInsuranceSalary: 4_400_000 };
-  const line = calculate(employee, [holiday("2026-10-15")], [record("2026-10-15")], [history(), updated]);
-  assert.equal(line.gross, 400_000);
-  assert.equal(line.socialInsuranceSalary, 400_000);
-  const fixed = { ...employee, socialInsuranceSalary: 792_000 };
+test("office holiday work uses dated rates and preserves fixed insurance bases", () => {
+  const e21 = { ...employee, baseSalary: 2_100_000, socialInsuranceSalary: 2_100_000 };
+  const updated = { ...history(e21), id: 2, effectiveFrom: "2026-10-15", baseSalary: 4_200_000,
+    socialInsuranceSalary: 4_200_000 };
+  const line = calculate(e21, [holiday("2026-10-15")], [record("2026-10-15")], [history(e21), updated]);
+  assert.equal(line.gross, 200_000);
+  assert.equal(line.socialInsuranceSalary, 200_000);
+  const fixed = { ...e21, socialInsuranceSalary: 792_000 };
   assert.equal(calculate(fixed, [holiday("2026-10-01")], [record("2026-10-01")]).socialInsuranceSalary, 792_000);
 });
-test("each group and disabled holiday are independent; weekends are not substituted", () => {
+test("shift rest and disabled holidays stay independent; weekends are not substituted", () => {
   const rest = holiday("2026-10-01", { officeRest: false, shiftRest: false });
   assert.equal(calculate(employee, [rest]).gross, 0);
   assert.equal(calculate({ ...employee, employeeType: "shift" }, [rest]).gross, 0);
-  assert.equal(calculate({ ...employee, employeeType: "five_two" }, [rest]).gross, 100_000);
   assert.equal(calculate(employee, [{ ...rest, enabled: false }]).gross, 0);
   assert.equal(calculate(employee, [holiday("2026-10-03")]).gross, 0);
   assert.equal(calculate({ ...employee, employeeType: "shift" }, [holiday("2026-10-03")]).gross, 100_000);
 });
-test("employment boundaries and dated employee types control paid rest", () => {
+test("employment boundaries and dated employee types control paidHolidayDates", () => {
   const e = { ...employee, employeeType: "five_two", joinedAt: "2026-10-05", inactiveAt: "2026-10-06" };
   const rests = ["01", "05", "06", "07"].map(day => holiday(`2026-10-${day}`));
   assert.deepEqual(paidHolidayDates(e, [history(e)], rests, "2026-10-01", "2026-10-31"), ["2026-10-05", "2026-10-06"]);
-  const rows = [history(), { ...history(), id: 2, employeeType: "five_two", effectiveFrom: "2026-10-02" }];
-  const onlyFiveTwo = ["01", "02"].map(day => holiday(`2026-10-${day}`, { officeRest: false }));
-  assert.equal(calculate(employee, onlyFiveTwo, [], rows).gross, 100_000);
   assert.throws(() => calculate(employee, [holiday("2026-10-01")], [], []), /цалингийн түүх/);
 });
 test("salary guarantee is not increased by holidays", () => {
@@ -155,12 +183,13 @@ test("holiday-only advance is eligible and actual worked-day count stays zero", 
   const shift = calculatePayrollAdvanceLine(e, [record("2026-10-01")], [history(e)], "2026-10-01", "2026-10-31", "2026-10-15", rests);
   assert.equal(shift.advanceAmount, 100_000); assert.equal(shift.daysWorked, 1);
 });
-test("cross-calendar-month payroll includes holidays within its effective period only", () => {
-  const e = { ...employee, baseSalary: 2_200_000 };
+test("cross-calendar-month payroll subtracts only weekday holidays within its effective period", () => {
+  // 2026-10-26..2026-11-25 has 23 weekdays; 2026-10-26 is inside, 2026-11-26 is outside -> 22 expected workdays.
+  const e = { ...employee, baseSalary: 2_200_000, socialInsuranceSalary: 2_200_000 };
   const result = calculatePayrollMonth("2026-11", { allEmployees: [e], salaryHistory: [history(e)],
-    records: [], allAdjustments: [], allAdvanceApprovals: [],
+    records: [record("2026-10-27")], allAdjustments: [], allAdvanceApprovals: [],
     holidays: [holiday("2026-10-26"), holiday("2026-11-26")] },
   { ...schedule, periodStartDay: 26, periodEndDay: 25 });
   assert.equal(result.periodStart, "2026-10-26");
-  assert.equal(result.lines[0].gross, 95_652.17);
+  assert.equal(result.lines[0].gross, 100_000);
 });

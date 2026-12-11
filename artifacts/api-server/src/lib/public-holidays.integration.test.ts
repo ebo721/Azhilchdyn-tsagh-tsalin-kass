@@ -105,28 +105,30 @@ it("isolated HTTP/SQL: annual defaults, CRUD, role guards, dirty flags, closed m
       VALUES ('2026-09','[]','Isolated debt-free fixture',1)`);
     await query(`INSERT INTO payroll_month_balances(month,period_start,period_end,lines)
       VALUES ('2026-09','2026-09-01','2026-09-30','[]')`);
+    await query(`INSERT INTO attendance(employee_id,date,clock_in,clock_out,hours,status) VALUES (1,'2026-10-02','08:00','16:00',8,'present')`);
     await query(`INSERT INTO payroll_adjustments(employee_id,month,paid_amount,payment_date)
       VALUES (1,'2026-10',50000,'2026-10-02')`);
     const calculated = await readMonthlyPayroll("2026-10");
-    assert.equal(calculated.lines[0].gross, 100000, "DB-backed calculation includes paid holiday without fake attendance");
-    assert.equal(calculated.lines[0].daysWorked, 0);
+    // 22 weekdays minus 1 weekday holiday = 21 expected workdays -> 2,200,000 / 21 = 104,761.90 per day.
+    assert.equal(calculated.lines[0].gross, 104761.9, "DB-backed calculation divides monthly salary by holiday-adjusted expected workdays");
+    assert.equal(calculated.lines[0].daysWorked, 1);
     assert.equal(calculated.lines[0].paidAmount, 50000);
-    assert.equal(calculated.lines[0].remainingAmount, 50000);
+    assert.equal(calculated.lines[0].remainingAmount, 54761.9);
     await query(`INSERT INTO payroll_attendance_snapshots(month,payroll,advance) VALUES ('2026-10',$1,$2)`,
       [JSON.stringify(calculated), JSON.stringify(advance)]);
-    assert.equal((await readPayrollAdvanceRegister("2026-10")).lines[0].employeeId, 1, "holiday-only advance must not disappear from the roster");
+    assert.equal((await readPayrollAdvanceRegister("2026-10")).lines[0].employeeId, 1, "advance register includes eligible employee");
     assert.equal((await readPayrollRegister("2026-10")).lines[0].employeeId, 1);
-    // Even an earlier zero-earnings snapshot must expose a holiday-only employee
+    // Even an earlier zero-earnings snapshot must expose a worked employee
     // so the user can explicitly pull their newly entitled earnings.
     const zero = { ...calculated, lines: calculated.lines.map(line => ({ ...line, gross: 0, daysWorked: 0 })) };
     await query(`UPDATE payroll_attendance_snapshots SET payroll=$1 WHERE month='2026-10'`, [JSON.stringify(zero)]);
     assert.equal((await readPayrollRegister("2026-10")).lines[0].employeeId, 1);
-    // Disabling a holiday removes its rest credit but retains the audit-friendly saved row.
+    // Disabling a holiday restores the full weekday count while retaining the saved ledger.
     assert.equal((await request(`/public-holidays/${created.id}`, "PUT", { ...input, enabled: false })).status, 200);
     response = await request("/hour-balance?month=2026-10");
     assert.equal((await response.json() as Array<{ expectedWorkDays: number }>)[0].expectedWorkDays, 22);
     balance = (await query("SELECT * FROM payroll_month_balances WHERE month='2026-10'")).rows[0];
-    assert.deepEqual(balance.lines, [{ employeeId: 1, movement: 50000, balanceAmount: 50000 }], "holiday edit leaves saved earnings and payment ledger unchanged");
+    assert.deepEqual(balance.lines, [{ employeeId: 1, movement: 54761.9, balanceAmount: 54761.9 }], "holiday edit leaves saved earnings and payment ledger unchanged");
     assert.equal(balance.dirty, true);
     // Forward SQL is idempotent in this isolated schema, never public DDL.
     await query(readFileSync(new URL("../../../../lib/db/migrations/20261201_public_holidays.sql", import.meta.url), "utf8"));
