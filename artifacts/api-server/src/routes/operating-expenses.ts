@@ -146,6 +146,7 @@ import {
   deletionRequestsTable,
   shiftTemplatesTable,
   chartOfAccountsTable,
+  journalLinesTable,
   payrollScheduleSettingsTable,
 } from "@workspace/db";
 import { getStaffRole, getStaffSession, type StaffRole } from "../lib/hr-session.js";
@@ -235,13 +236,52 @@ router.put("/operating-expenses/:id", async (req, res, next) => {
     const { id } = UpdateOperatingExpenseParams.parse(req.params);
     const input = UpdateOperatingExpenseBody.parse(req.body);
     if (!isValidCalendarDate(input.date)) { res.status(400).json({ error: "Хуанлийн огноо буруу байна" }); return; }
-    if (await isCashDateClosed(input.date)) { res.status(409).json({ error: "Өндөрлөсөн өдөр зардал бүртгэх боломжгүй" }); return; }
     const result = await db.transaction(async (tx) => {
       const account = await lockedExpenseAccount(tx, input.accountId);
       if (!account) return "invalid_account" as const;
       const [old] = await tx.select().from(operatingExpensesTable).where(eq(operatingExpensesTable.id, id)).for("update");
       if (!old) return null;
-      if (old.paymentDate) return "paid" as const;
+      if (old.paymentDate) {
+        const sameCore = input.description.trim() === old.description
+          && input.date === String(old.date)
+          && money(input.amount) === money(Number(old.amount));
+        if (!sameCore) return "paid" as const;
+        if (account.id === old.accountId) return old;
+
+        const [updated] = await tx.update(operatingExpensesTable).set({
+          accountId: account.id,
+        }).where(eq(operatingExpensesTable.id, id)).returning();
+
+        const [linkedCash] = old.cashTransactionId !== null
+          ? await tx.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.id, old.cashTransactionId)).for("update")
+          : await tx.select().from(cashTransactionsTable).where(and(
+              eq(cashTransactionsTable.sourceType, "operating_expense"),
+              eq(cashTransactionsTable.sourceKey, `expense:${old.id}`),
+            )).for("update");
+        const bankId = old.bankTransactionId ?? linkedCash?.bankTransactionId ?? null;
+        const [linkedBank] = bankId !== null
+          ? await tx.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId)).for("update")
+          : [];
+
+        if (linkedBank) {
+          await tx.update(bankTransactionsTable).set({ accountId: account.id }).where(eq(bankTransactionsTable.id, linkedBank.id));
+        }
+        if (linkedCash && linkedCash.sourceType === "bank_transaction") {
+          await tx.update(cashTransactionsTable).set({ accountId: account.id }).where(eq(cashTransactionsTable.id, linkedCash.id));
+        }
+        const journalEntryId = linkedCash?.journalEntryId ?? linkedBank?.journalEntryId ?? null;
+        if (journalEntryId !== null) {
+          await tx.update(journalLinesTable).set({
+            accountId: account.id,
+          }).where(and(
+            eq(journalLinesTable.journalEntryId, journalEntryId),
+            eq(journalLinesTable.accountId, old.accountId),
+            gt(journalLinesTable.debit, 0),
+          ));
+        }
+        return updated;
+      }
+      if (await isCashDateClosed(input.date)) return "closed_new" as const;
       const [oldClosure] = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable).where(eq(cashClosuresTable.date, old.date));
       if (oldClosure) return "closed" as const;
       return (await tx.update(operatingExpensesTable).set({
@@ -249,10 +289,12 @@ router.put("/operating-expenses/:id", async (req, res, next) => {
       }).where(eq(operatingExpensesTable.id, id)).returning())[0];
     });
     if (result === null) { res.status(404).json({ error: "Зардал олдсонгүй" }); return; }
-    if (result === "paid") { res.status(409).json({ error: "Төлбөр батлагдсан зардлыг засах боломжгүй" }); return; }
+    if (result === "paid") { res.status(409).json({ error: "Төлбөр батлагдсан зардлын зөвхөн ангиллыг засах боломжтой" }); return; }
+    if (result === "closed_new") { res.status(409).json({ error: "Өндөрлөсөн өдөр зардал бүртгэх боломжгүй" }); return; }
     if (result === "closed") { res.status(409).json({ error: "Өндөрлөсөн өдрийн зардлыг засах боломжгүй" }); return; }
     if (result === "invalid_account") { res.status(400).json({ error: "Зардлын хүчинтэй данс сонгоно уу" }); return; }
-    res.json(UpdateOperatingExpenseResponse.parse(await operatingExpenseResponse(result, await operatingExpenseAccountName(result.accountId))));
+    const statuses = await operatingExpenseAccountingStatuses([result.id]);
+    res.json(UpdateOperatingExpenseResponse.parse(await operatingExpenseResponse(result, await operatingExpenseAccountName(result.accountId), statuses.get(result.id))));
   } catch (error) { next(error); }
 });
 

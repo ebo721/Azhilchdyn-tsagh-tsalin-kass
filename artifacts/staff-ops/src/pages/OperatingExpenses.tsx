@@ -20,6 +20,7 @@ import { ExpenseAccountingBadge, ExpenseAccountingSummary, type AccountingFilter
 
 function OperatingExpenseModal({ expense, onClose }: { expense?: OperatingExpense; onClose: () => void }) {
   const isEdit = !!expense;
+  const isPaidEdit = Boolean(expense?.paymentDate);
   const create = useCreateOperatingExpense();
   const update = useUpdateOperatingExpense();
   const qc = useQueryClient();
@@ -34,21 +35,34 @@ function OperatingExpenseModal({ expense, onClose }: { expense?: OperatingExpens
   });
 
   const submit = (values: { description: string; accountId: string; date: string; amount: string }) => {
-    const data = { description: values.description, accountId: Number(values.accountId), date: values.date, amount: Number(values.amount) };
-    const done = () => { qc.invalidateQueries({ queryKey: getListOperatingExpensesQueryKey() }); qc.invalidateQueries({ queryKey: getGetCashSummaryQueryKey() }); qc.invalidateQueries({ queryKey: getListCashTransactionsQueryKey() }); onClose(); };
+    const data = isPaidEdit && expense
+      ? { description: expense.description, accountId: Number(values.accountId), date: expense.date, amount: Number(expense.amount) }
+      : { description: values.description, accountId: Number(values.accountId), date: values.date, amount: Number(values.amount) };
+    const done = () => {
+      qc.invalidateQueries({ queryKey: getListOperatingExpensesQueryKey() });
+      qc.invalidateQueries({ queryKey: getGetCashSummaryQueryKey() });
+      qc.invalidateQueries({ queryKey: getListCashTransactionsQueryKey() });
+      qc.invalidateQueries({ queryKey: getListBankTransactionsQueryKey() });
+      qc.invalidateQueries({ predicate: (query) => typeof query.queryKey[0] === 'string' && (query.queryKey[0] as string).startsWith('/api/journal') });
+      onClose();
+    };
     if (isEdit && expense) update.mutate({ id: expense.id, data }, { onSuccess: done, onError: (e) => window.alert(e instanceof Error ? e.message : 'Алдаа гарлаа.') });
     else create.mutate({ data }, { onSuccess: done, onError: (e) => window.alert(e instanceof Error ? e.message : 'Алдаа гарлаа.') });
   };
 
   return (
-    <Modal title={isEdit ? 'Зардал засах' : 'Зардал бүртгэх'} detail="Үйл ажиллагааны зардлын мэдээлэл." onClose={onClose}>
+    <Modal
+      title={isPaidEdit ? 'Зардлын ангилал засах' : isEdit ? 'Зардал засах' : 'Зардал бүртгэх'}
+      detail={isPaidEdit ? 'Төлөгдсөн зардлын зөвхөн ангилал (зардлын данс)-ыг өөрчилнө. Холбогдсон банк болон журнал хамт шинэчлэгдэнэ.' : 'Үйл ажиллагааны зардлын мэдээлэл.'}
+      onClose={onClose}
+    >
       <Form {...form}>
         <form onSubmit={form.handleSubmit(submit)} className="space-y-4">
-          <label className="block space-y-1.5 text-xs font-semibold">Утга<input className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('description', { required: true })} data-testid="input-expense-description" /></label>
+          <label className="block space-y-1.5 text-xs font-semibold">Утга<input disabled={isPaidEdit} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary disabled:opacity-60" {...form.register('description', { required: true })} data-testid="input-expense-description" /></label>
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block space-y-1.5 text-xs font-semibold">Зардлын данс<select className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('accountId', { required: true })} data-testid="select-expense-account"><option value="">Данс сонгоно уу</option>{accounts.data?.filter((account) => account.type === 'expense').map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}</select></label>
-            <label className="block space-y-1.5 text-xs font-semibold">Огноо<input type="date" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('date', { required: true })} data-testid="input-expense-date" /></label>
-            <label className="block space-y-1.5 text-xs font-semibold">Дүн<input type="number" min="0" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('amount', { required: true })} data-testid="input-expense-amount" /></label>
+            <label className="block space-y-1.5 text-xs font-semibold">Зардлын данс (Ангилал)<select className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('accountId', { required: true })} data-testid="select-expense-account"><option value="">Данс сонгоно уу</option>{accounts.data?.filter((account) => account.type === 'expense' && account.isActive).map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}</select></label>
+            <label className="block space-y-1.5 text-xs font-semibold">Огноо<input type="date" disabled={isPaidEdit} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary disabled:opacity-60" {...form.register('date', { required: true })} data-testid="input-expense-date" /></label>
+            <label className="block space-y-1.5 text-xs font-semibold">Дүн<input type="number" min="0" disabled={isPaidEdit} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary disabled:opacity-60" {...form.register('amount', { required: true })} data-testid="input-expense-amount" /></label>
           </div>
           <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Болих</Button><Button type="submit" disabled={create.isPending || update.isPending} data-testid="button-save-expense">{create.isPending || update.isPending ? 'Хадгалж байна...' : 'Хадгалах'}</Button></div>
         </form>
@@ -194,7 +208,10 @@ export function OperatingExpenses() {
                           <Button variant="outline" size="icon" onClick={() => remove(ex)} disabled={deletion.isPending} className="text-destructive hover:text-destructive" data-testid={`button-delete-expense-${ex.id}`}><Trash2 className="size-4" /></Button>
                         </>
                       ) : (
-                        <Button variant="outline" size="sm" onClick={() => onCancelPayment(ex)} disabled={cancelPayment.isPending} className="text-destructive hover:text-destructive" data-testid={`button-cancel-payment-expense-${ex.id}`}>Цуцлах</Button>
+                        <>
+                          <Button variant="outline" size="icon" title="Ангилал засах" aria-label="Ангилал засах" onClick={() => setEditing(ex)} data-testid={`button-edit-expense-${ex.id}`}><Pencil className="size-4" /></Button>
+                          <Button variant="outline" size="sm" onClick={() => onCancelPayment(ex)} disabled={cancelPayment.isPending} className="text-destructive hover:text-destructive" data-testid={`button-cancel-payment-expense-${ex.id}`}>Цуцлах</Button>
+                        </>
                       )}
                     </div>
                   </td>}
