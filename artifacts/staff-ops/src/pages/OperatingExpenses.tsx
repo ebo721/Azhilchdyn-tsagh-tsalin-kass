@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
+import { Link } from 'wouter';
 import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
 import { cn } from '@/lib/utils';
 import { EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeading } from '@/components/ui-primitives';
-import { CalendarDays, ChevronRight, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronRight, Landmark, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import {
   getGetCashSummaryQueryKey, getListBankTransactionsQueryKey, getListCashTransactionsQueryKey,
   getListChartOfAccountsQueryKey, getListOperatingExpensePaymentBankSuggestionsQueryKey, getListOperatingExpensesQueryKey,
@@ -130,6 +131,35 @@ function OperatingExpensePaymentModal({ expense, onClose }: { expense: Operating
   );
 }
 
+function OperatingExpenseBankModal({ expense, onClose }: { expense: OperatingExpense; onClose: () => void }) {
+  const bank = expense.bankTransaction;
+  if (!bank) return null;
+  const dateTime = bank.transactionAt.replace('T', ' ').slice(0, 16);
+  return (
+    <Modal title={`Банкны гүйлгээ #${bank.id}`} detail="Энэ үйл ажиллагааны зардалтай холбогдсон банкны гүйлгээний мэдээлэл." onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-secondary/30 p-3">
+          <div><p className="text-[11px] font-semibold text-muted-foreground">Огноо, цаг</p><p className="mt-0.5 font-mono text-xs font-medium">{dateTime}</p></div>
+          <div className="text-right"><p className="text-[11px] font-semibold text-muted-foreground">Дүн</p><p className="mt-0.5 font-mono text-sm font-bold text-destructive">{money(bank.amount)}</p></div>
+        </div>
+        <div className="space-y-1"><p className="text-[11px] font-semibold text-muted-foreground">Харилцагч</p><p className="rounded-lg border border-border bg-background px-3 py-2 text-xs">{bank.counterparty || '—'}</p></div>
+        <div className="space-y-1"><p className="text-[11px] font-semibold text-muted-foreground">Гүйлгээний утга</p><p className="rounded-lg border border-border bg-background px-3 py-2 text-xs">{bank.description || '—'}</p></div>
+        <div className="flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2 text-xs">
+          <span className="font-semibold text-muted-foreground">Холбогдсон журнал</span>
+          {bank.journalEntryId ? (
+            <Link href={`/journal?entryId=${bank.journalEntryId}`} onClick={onClose} className="font-mono font-semibold text-primary underline underline-offset-2" data-testid={`link-expense-bank-journal-${bank.journalEntryId}`}>
+              Журнал #{bank.journalEntryId}
+            </Link>
+          ) : (
+            <span className="text-muted-foreground">Байхгүй</span>
+          )}
+        </div>
+        <div className="flex justify-end pt-2"><Button type="button" variant="outline" onClick={onClose}>Хаах</Button></div>
+      </div>
+    </Modal>
+  );
+}
+
 export function OperatingExpenses() {
   const query = useListOperatingExpenses({ query: { queryKey: getListOperatingExpensesQueryKey(), refetchOnMount: 'always' } });
   const accounts = useListChartOfAccounts();
@@ -140,6 +170,7 @@ export function OperatingExpenses() {
   const cancelPayment = useCancelOperatingExpensePayment();
   const [editing, setEditing] = useState<OperatingExpense | 'new' | null>(null);
   const [paying, setPaying] = useState<OperatingExpense | null>(null);
+  const [viewingBank, setViewingBank] = useState<OperatingExpense | null>(null);
   const [filterAccountId, setFilterAccountId] = useState('all');
   const [filterMonth, setFilterMonth] = useState(currentMonth());
   const [filterAccounting, setFilterAccounting] = useState<AccountingFilter>('all');
@@ -182,7 +213,7 @@ export function OperatingExpenses() {
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full text-left text-sm" data-testid="table-expenses">
             <thead className="border-b border-border bg-secondary/50 text-xs text-muted-foreground">
-              <tr><th className="px-5 py-3 font-semibold">Огноо</th><th className="px-5 py-3 font-semibold">Утга</th><th className="px-5 py-3 font-semibold">Ангилал</th><th className="px-5 py-3 text-right font-semibold">Дүн</th><th className="px-5 py-3 text-center font-semibold">Төлбөр</th><th className="px-5 py-3 text-center font-semibold">Бичилт</th>{!isViewer && <th className="px-5 py-3 text-right font-semibold">Үйлдэл</th>}</tr>
+              <tr><th className="px-5 py-3 font-semibold">Огноо</th><th className="px-5 py-3 font-semibold">Утга</th><th className="px-5 py-3 font-semibold">Ангилал</th><th className="px-5 py-3 text-right font-semibold">Дүн</th><th className="px-5 py-3 text-center font-semibold">Төлбөр</th><th className="px-5 py-3 font-semibold">Банкны гүйлгээ</th><th className="px-5 py-3 text-center font-semibold">Бичилт</th>{!isViewer && <th className="px-5 py-3 text-right font-semibold">Үйлдэл</th>}</tr>
             </thead>
             <tbody className="divide-y divide-border">
               {filteredExpenses.map((ex) => (
@@ -196,6 +227,30 @@ export function OperatingExpenses() {
                       <span className="inline-flex flex-col items-center gap-1"><span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary" data-testid={`status-paid-expense-${ex.id}`}>Төлөгдсөн</span><span className="font-mono text-[10px] text-muted-foreground">{ex.paymentDate}</span></span>
                     ) : (
                       <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive" data-testid={`status-unpaid-expense-${ex.id}`}>Төлөгдөөгүй</span>
+                    )}
+                  </td>
+                  <td className="px-5 py-3 text-xs">
+                    {ex.bankTransaction ? (
+                      <button
+                        type="button"
+                        onClick={() => setViewingBank(ex)}
+                        className="group flex max-w-[220px] flex-col items-start gap-0.5 text-left"
+                        data-testid={`button-expense-bank-${ex.id}`}
+                      >
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-800 group-hover:bg-emerald-100">
+                          <Landmark className="size-3" />
+                          Банк #{ex.bankTransaction.id}
+                        </span>
+                        <span className="w-full truncate text-[11px] text-muted-foreground group-hover:text-foreground">
+                          {ex.bankTransaction.counterparty || ex.bankTransaction.description}
+                        </span>
+                      </button>
+                    ) : ex.bankTransactionId ? (
+                      <span className="font-mono text-[11px] text-muted-foreground">Банк #{ex.bankTransactionId}</span>
+                    ) : ex.paymentDate ? (
+                      <span className="text-[11px] text-muted-foreground">Бэлэн (Касс)</span>
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground">—</span>
                     )}
                   </td>
                   <td className="px-5 py-3 text-center"><ExpenseAccountingBadge status={ex.accountingStatus} /></td>
@@ -217,13 +272,14 @@ export function OperatingExpenses() {
                   </td>}
                 </tr>
               ))}
-              {!filteredExpenses.length && <tr><td colSpan={isViewer ? 6 : 7} className="px-5 py-10 text-center text-sm text-muted-foreground">Сонгосон сар, данс болон бичилтийн төлөвт тохирох зардал алга.</td></tr>}
+              {!filteredExpenses.length && <tr><td colSpan={isViewer ? 7 : 8} className="px-5 py-10 text-center text-sm text-muted-foreground">Сонгосон сар, данс болон бичилтийн төлөвт тохирох зардал алга.</td></tr>}
             </tbody>
           </table>
         </div>
       ) : <EmptyState title="Зардал бүртгэгдээгүй байна" detail="Шинээр үйл ажиллагааны зардал нэмж бүртгэнэ үү." icon={Receipt} />}
       {editing && <OperatingExpenseModal expense={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       {paying && <OperatingExpensePaymentModal expense={paying} onClose={() => setPaying(null)} />}
+      {viewingBank && <OperatingExpenseBankModal expense={viewingBank} onClose={() => setViewingBank(null)} />}
     </div>
   );
 }

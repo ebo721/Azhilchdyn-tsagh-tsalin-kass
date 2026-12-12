@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OperatingExpenseAccountingStatus } from './operatingExpenseAccountingStatus';
+import type { OperatingExpenseBankSummary } from './operatingExpenseBankSummary';
 
 export interface OperatingExpense {
   id: number;
@@ -22,6 +23,7 @@ export interface OperatingExpense {
   paymentAmount: number | null;
   /** @nullable */
   bankTransactionId: number | null;
+  bankTransaction?: OperatingExpenseBankSummary | null;
   /** @nullable */
   cashTransactionId: number | null;
   /** Actual cash and posted-journal completeness, independent of payment status. */

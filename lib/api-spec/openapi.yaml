@@ -5956,6 +5956,16 @@ components:
         purpose: { type: string, minLength: 1 }
         responsibleUserId: { type: ["integer", "null"], minimum: 1 }
         responsibleEmployeeId: { type: ["integer", "null"], minimum: 1 }
+    OperatingExpenseBankSummary:
+      type: object
+      required: [id, transactionAt, amount, counterparty, description, journalEntryId]
+      properties:
+        id: { type: integer }
+        transactionAt: { type: string, format: date-time }
+        amount: { type: number }
+        counterparty: { type: string }
+        description: { type: string }
+        journalEntryId: { type: ["integer", "null"] }
     OperatingExpense:
       type: object
       required: [id, description, category, accountId, date, amount, paymentDate, paymentAmount, bankTransactionId, cashTransactionId, accountingStatus, createdAt]
@@ -5969,6 +5979,10 @@ components:
         paymentDate: { type: ["string", "null"] }
         paymentAmount: { type: ["number", "null"] }
         bankTransactionId: { type: ["integer", "null"] }
+        bankTransaction:
+          oneOf:
+            - $ref: '#/components/schemas/OperatingExpenseBankSummary'
+            - type: "null"
         cashTransactionId: { type: ["integer", "null"] }
         accountingStatus:
           type: string

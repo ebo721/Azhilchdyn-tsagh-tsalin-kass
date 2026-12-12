@@ -304,6 +304,7 @@ export * from './officeNetworkInput';
 export * from './operatingExpense';
 export * from './operatingExpenseAccountingStatus';
 export * from './operatingExpenseBankSuggestion';
+export * from './operatingExpenseBankSummary';
 export * from './operatingExpenseInput';
 export * from './operatingExpensePaymentInput';
 export * from './partyLedger';

@@ -163,6 +163,7 @@ import { postJournalEntry, voidJournalEntry } from "../lib/journal-posting.js";
 import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import * as shared from "../lib/route-shared.js";
 import { operatingExpenseAccountingStatuses } from "../lib/operating-expense-accounting.js";
+import { operatingExpenseBankSummaries } from "../lib/operating-expense-helpers.js";
 import type { SalaryHistoryRow, PayrollCalculationData, Tx } from "../lib/route-shared.js";
 
 const router: IRouter = Router();
@@ -206,10 +207,14 @@ router.get("/operating-expenses", async (req, res, next) => {
     const accounts = await db.select().from(chartOfAccountsTable);
     const names = new Map(accounts.map((account) => [account.id, account.name]));
     const statuses = await operatingExpenseAccountingStatuses(rows.map(row => row.id));
+    const bankSummaries = await operatingExpenseBankSummaries(
+      rows.map((row) => row.bankTransactionId).filter((id): id is number => id !== null),
+    );
     res.json(ListOperatingExpensesResponse.parse(await Promise.all(rows.map((row) => {
       const category = names.get(row.accountId);
       if (!category) throw new Error(`Operating expense account ${row.accountId} is missing`);
-      return operatingExpenseResponse(row, category, statuses.get(row.id));
+      const bankSummary = row.bankTransactionId !== null ? (bankSummaries.get(row.bankTransactionId) ?? null) : null;
+      return operatingExpenseResponse(row, category, statuses.get(row.id), bankSummary);
     }))));
   } catch (error) { next(error); }
 });

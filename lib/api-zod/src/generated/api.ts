@@ -5604,6 +5604,14 @@ export const ReclassifyInventoryPurchaseAsExpenseResponse = zod.object({
   "paymentDate": zod.string().nullable(),
   "paymentAmount": zod.number().nullable(),
   "bankTransactionId": zod.number().int().nullable(),
+  "bankTransaction": zod.union([zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.coerce.date(),
+  "amount": zod.number(),
+  "counterparty": zod.string(),
+  "description": zod.string(),
+  "journalEntryId": zod.number().int().nullable()
+}),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
   "createdAt": zod.coerce.date()
@@ -5625,6 +5633,14 @@ export const ListOperatingExpensesResponseItem = zod.object({
   "paymentDate": zod.string().nullable(),
   "paymentAmount": zod.number().nullable(),
   "bankTransactionId": zod.number().int().nullable(),
+  "bankTransaction": zod.union([zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.coerce.date(),
+  "amount": zod.number(),
+  "counterparty": zod.string(),
+  "description": zod.string(),
+  "journalEntryId": zod.number().int().nullable()
+}),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
   "createdAt": zod.coerce.date()
@@ -5661,6 +5677,14 @@ export const CreateOperatingExpenseResponse = zod.object({
   "paymentDate": zod.string().nullable(),
   "paymentAmount": zod.number().nullable(),
   "bankTransactionId": zod.number().int().nullable(),
+  "bankTransaction": zod.union([zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.coerce.date(),
+  "amount": zod.number(),
+  "counterparty": zod.string(),
+  "description": zod.string(),
+  "journalEntryId": zod.number().int().nullable()
+}),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
   "createdAt": zod.coerce.date()
@@ -5700,6 +5724,14 @@ export const UpdateOperatingExpenseResponse = zod.object({
   "paymentDate": zod.string().nullable(),
   "paymentAmount": zod.number().nullable(),
   "bankTransactionId": zod.number().int().nullable(),
+  "bankTransaction": zod.union([zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.coerce.date(),
+  "amount": zod.number(),
+  "counterparty": zod.string(),
+  "description": zod.string(),
+  "journalEntryId": zod.number().int().nullable()
+}),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
   "createdAt": zod.coerce.date()
@@ -5758,6 +5790,14 @@ export const ConfirmOperatingExpensePaymentResponse = zod.object({
   "paymentDate": zod.string().nullable(),
   "paymentAmount": zod.number().nullable(),
   "bankTransactionId": zod.number().int().nullable(),
+  "bankTransaction": zod.union([zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.coerce.date(),
+  "amount": zod.number(),
+  "counterparty": zod.string(),
+  "description": zod.string(),
+  "journalEntryId": zod.number().int().nullable()
+}),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
   "createdAt": zod.coerce.date()
@@ -5783,6 +5823,14 @@ export const CancelOperatingExpensePaymentResponse = zod.object({
   "paymentDate": zod.string().nullable(),
   "paymentAmount": zod.number().nullable(),
   "bankTransactionId": zod.number().int().nullable(),
+  "bankTransaction": zod.union([zod.object({
+  "id": zod.number().int(),
+  "transactionAt": zod.coerce.date(),
+  "amount": zod.number(),
+  "counterparty": zod.string(),
+  "description": zod.string(),
+  "journalEntryId": zod.number().int().nullable()
+}),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
   "createdAt": zod.coerce.date()

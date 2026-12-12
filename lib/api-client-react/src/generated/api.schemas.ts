@@ -3347,6 +3347,16 @@ export interface InventoryIssueInput {
   responsibleEmployeeId?: number | null;
 }
 
+export interface OperatingExpenseBankSummary {
+  id: number;
+  transactionAt: string;
+  amount: number;
+  counterparty: string;
+  description: string;
+  /** @nullable */
+  journalEntryId: number | null;
+}
+
 /**
  * Actual cash and posted-journal completeness, independent of payment status.
  */
@@ -3375,6 +3385,7 @@ export interface OperatingExpense {
   paymentAmount: number | null;
   /** @nullable */
   bankTransactionId: number | null;
+  bankTransaction?: OperatingExpenseBankSummary | null;
   /** @nullable */
   cashTransactionId: number | null;
   /** Actual cash and posted-journal completeness, independent of payment status. */
