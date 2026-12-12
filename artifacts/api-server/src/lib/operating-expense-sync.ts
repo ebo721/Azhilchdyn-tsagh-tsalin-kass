@@ -3,6 +3,7 @@ import { bankTransactionsTable, cashTransactionsTable, chartOfAccountsTable, ope
 import { cashAccountForCategory, shouldMirrorCashAsOperatingExpense } from "./cash-account.js";
 
 import { SYSTEM_OWNED_CASH_SOURCES as SYSTEM_SOURCES } from "./cash-source-ownership.js";
+const FOREIGN_SYSTEM_SOURCES = SYSTEM_SOURCES.filter((source) => source !== "operating_expense");
 const OPERATING_EXPENSE_CATEGORY = "Үйл ажиллагааны зардал";
 
 const expenseAccountCode = (category: string) => {
@@ -20,7 +21,16 @@ export async function syncOperatingExpenseForBankCash(tx: any, bankId: number, c
     tx.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, bankId)).for("update"),
     tx.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.id, cashId)).for("update"),
   ]);
-  if (!bank || !cash || bank.type !== "expense" || (cash.sourceType && SYSTEM_SOURCES.includes(cash.sourceType))) return null;
+  if (!bank || !cash || bank.type !== "expense") return null;
+  if (cash.sourceType && SYSTEM_SOURCES.includes(cash.sourceType)) {
+    if (FOREIGN_SYSTEM_SOURCES.includes(cash.sourceType)) {
+      await tx.delete(operatingExpensesTable).where(or(
+        eq(operatingExpensesTable.bankTransactionId, bankId),
+        eq(operatingExpensesTable.cashTransactionId, cashId),
+      ));
+    }
+    return null;
+  }
   const usesBankAccount = cash.sourceType === "bank_transaction"
     && cash.category === OPERATING_EXPENSE_CATEGORY
     && bank.accountId !== null && cash.accountId === bank.accountId;
@@ -139,6 +149,18 @@ export async function reconcileOperatingExpenses(
     if (isCurrent) continue;
     await syncOperatingExpenseForBankCash(tx, bank.id, cash.id);
     syncedCount++;
+  }
+  if (FOREIGN_SYSTEM_SOURCES.length > 0) {
+    const staleRows = await tx.select({ id: operatingExpensesTable.id })
+      .from(operatingExpensesTable)
+      .innerJoin(cashTransactionsTable, eq(operatingExpensesTable.cashTransactionId, cashTransactionsTable.id))
+      .where(inArray(cashTransactionsTable.sourceType, FOREIGN_SYSTEM_SOURCES));
+    if (staleRows.length > 0) {
+      await tx.delete(operatingExpensesTable).where(inArray(
+        operatingExpensesTable.id,
+        staleRows.map((row: { id: number }) => row.id),
+      ));
+    }
   }
   const rows = await tx.select().from(operatingExpensesTable);
   report?.({ candidatePairCount: pairs.length, syncedCount, elapsedMs: Math.round(performance.now() - started) });
