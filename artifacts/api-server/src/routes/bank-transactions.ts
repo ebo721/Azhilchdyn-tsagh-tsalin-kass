@@ -740,18 +740,18 @@ router.post("/bank-transactions/:id/post-journal", async (req, res, next) => {
           throw new JournalValidationError("Банкны төлөлтийн огноо авлага/өглөг үүссэн огнооноос өмнө байж болохгүй");
         }
       }
-      if (bank.type === "expense") {
+      if (bank.type === "expense" && !allocation && !settlements) {
         const [assignedAccount] = bank.accountId === null || bank.accountId === accountId
           ? [] : await tx.select({ code: chartOfAccountsTable.code })
             .from(chartOfAccountsTable).where(eq(chartOfAccountsTable.id, bank.accountId));
         if (isInventoryPurchaseAccount(account?.code) || isInventoryPurchaseAccount(assignedAccount?.code)) {
-          if (!account || !isInventoryPurchaseAccount(account.code) || allocation || settlements) {
+          if (!account || !isInventoryPurchaseAccount(account.code)) {
             return "purchase-document-required" as const;
           }
           return postPendingInventoryPurchase(tx, bank, account);
         }
         if (account?.code === "1800" || assignedAccount?.code === "1800") {
-          if (!account || account.code !== "1800" || allocation || settlements) {
+          if (!account || account.code !== "1800") {
             return "fixed-asset-document-required" as const;
           }
           return postPendingFixedAsset(tx, bank, account);
