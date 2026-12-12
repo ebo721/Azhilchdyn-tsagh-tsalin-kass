@@ -6,11 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { JournalTrialBalanceAccountNormalBalance } from './journalTrialBalanceAccountNormalBalance';
+import type { JournalTrialBalanceAccountType } from './journalTrialBalanceAccountType';
 
 export interface JournalTrialBalanceAccount {
   accountId: number;
   code: string;
   name: string;
+  type?: JournalTrialBalanceAccountType;
   normalBalance: JournalTrialBalanceAccountNormalBalance;
   debit: number;
   credit: number;

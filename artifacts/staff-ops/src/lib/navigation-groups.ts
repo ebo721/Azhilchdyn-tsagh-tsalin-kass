@@ -5,7 +5,7 @@ import { payrollSectionHref, payrollSections, parsePayrollSection } from './payr
 export const navigationGroups = [
   { id: 'people', label: 'Хүний нөөц, ирц', paths: ['/employees', '/attendance', '/hour-balance', '/attendance/devices'] },
   { id: 'payroll', label: 'Цалин', paths: ['/payroll'] },
-  { id: 'finance', label: 'Санхүү', paths: ['/bank-transactions', '/cash', '/ar-ap', '/operating-expenses', '/journal'] },
+  { id: 'finance', label: 'Санхүү', paths: ['/bank-transactions', '/cash', '/ar-ap', '/operating-expenses', '/journal', '/balance'] },
   { id: 'inventory', label: 'Бараа материал, хөрөнгө', paths: ['/inventory', '/fixed-assets'] },
   { id: 'meals', label: 'Хоол үйлдвэрлэл', paths: ['/meals', '/meal-schedule', '/meal-counts'] },
   { id: 'management', label: 'Удирдлага', paths: ['/payroll-settings', '/public-holidays', '/deletion-requests', '/users'] },

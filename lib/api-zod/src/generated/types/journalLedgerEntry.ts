@@ -6,10 +6,21 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { JournalDate } from './journalDate';
+import type { JournalLedgerEntryStatus } from './journalLedgerEntryStatus';
 
 export interface JournalLedgerEntry {
   date: JournalDate;
+  createdAt?: Date;
   journalEntryId: number;
+  description?: string;
+  /** @nullable */
+  memo?: string | null;
+  sourceType?: string;
+  status?: JournalLedgerEntryStatus;
+  /** @nullable */
+  bankTransactionId?: number | null;
+  /** @nullable */
+  cashTransactionId?: number | null;
   debit: number;
   credit: number;
   balance: number;

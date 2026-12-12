@@ -22,6 +22,7 @@ import { MealSchedule } from '@/pages/MealSchedule';
 import { MealCounts } from '@/pages/MealCounts';
 import { OperatingExpenses } from '@/pages/OperatingExpenses';
 import { Journal, JournalNew } from '@/pages/Journal';
+import { Balance } from '@/pages/Balance';
 import { ArAp } from '@/pages/ArAp';
 import { PublicHolidays } from '@/pages/PublicHolidays';
 import { PayrollSettings } from '@/pages/PayrollSettings';
@@ -118,6 +119,7 @@ function Router() {
       <Route path="/fixed-assets" component={FixedAssets} />
       <Route path="/operating-expenses" component={OperatingExpenses} />
       <Route path="/journal" component={Journal} />
+      <Route path="/balance" component={Balance} />
       <Route path="/meals" component={Meals} />
       <Route path="/meal-schedule" component={MealSchedule} />
       <Route path="/meal-counts" component={MealCounts} />
