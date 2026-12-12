@@ -180,6 +180,7 @@ export function OperatingExpenses() {
       && (filterAccountId === 'all' || String(expense.accountId) === filterAccountId))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   const filteredExpenses = accountExpenses.filter(expense => filterAccounting === 'all' || expense.accountingStatus === filterAccounting);
+  const totalAmount = filteredExpenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
 
   const remove = (expense: OperatingExpense) => {
     if (window.confirm(`"${expense.description}" зардлыг устгах уу?`)) deletion.request(`/operating-expenses/${expense.id}`, `Зардал: ${expense.description}`);
@@ -274,6 +275,15 @@ export function OperatingExpenses() {
               ))}
               {!filteredExpenses.length && <tr><td colSpan={isViewer ? 7 : 8} className="px-5 py-10 text-center text-sm text-muted-foreground">Сонгосон сар, данс болон бичилтийн төлөвт тохирох зардал алга.</td></tr>}
             </tbody>
+            {filteredExpenses.length > 0 && (
+              <tfoot className="border-t-2 border-border bg-secondary/40 text-sm" data-testid="tfoot-expenses-total">
+                <tr>
+                  <td colSpan={3} className="px-5 py-3 font-bold">Нийт ({filteredExpenses.length} зардал)</td>
+                  <td className="px-5 py-3 text-right font-mono font-bold text-destructive" data-testid="text-expenses-total-amount">{money(totalAmount)}</td>
+                  <td colSpan={isViewer ? 3 : 4} className="px-5 py-3" />
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       ) : <EmptyState title="Зардал бүртгэгдээгүй байна" detail="Шинээр үйл ажиллагааны зардал нэмж бүртгэнэ үү." icon={Receipt} />}
