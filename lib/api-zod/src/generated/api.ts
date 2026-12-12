@@ -7615,7 +7615,14 @@ export const GetJournalAccountLedgerResponse = zod.object({
   "normalBalance": zod.enum(['debit', 'credit']),
   "entries": zod.array(zod.object({
   "date": zod.string().regex(getJournalAccountLedgerResponseEntriesItemDateRegExp),
+  "createdAt": zod.coerce.date().optional(),
   "journalEntryId": zod.number().int(),
+  "description": zod.string().optional(),
+  "memo": zod.string().nullish(),
+  "sourceType": zod.string().optional(),
+  "status": zod.enum(['posted', 'void']).optional(),
+  "bankTransactionId": zod.number().int().nullish(),
+  "cashTransactionId": zod.number().int().nullish(),
   "debit": zod.number(),
   "credit": zod.number(),
   "balance": zod.number()
@@ -7634,6 +7641,7 @@ export const GetJournalTrialBalanceResponse = zod.object({
   "accountId": zod.number().int(),
   "code": zod.string(),
   "name": zod.string(),
+  "type": zod.enum(['asset', 'liability', 'equity', 'revenue', 'expense']).optional(),
   "normalBalance": zod.enum(['debit', 'credit']),
   "debit": zod.number(),
   "credit": zod.number(),

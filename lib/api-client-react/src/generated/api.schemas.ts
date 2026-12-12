@@ -532,9 +532,27 @@ export const JournalLedgerNormalBalance = {
   credit: 'credit',
 } as const;
 
+export type JournalLedgerEntryStatus = typeof JournalLedgerEntryStatus[keyof typeof JournalLedgerEntryStatus];
+
+
+export const JournalLedgerEntryStatus = {
+  posted: 'posted',
+  void: 'void',
+} as const;
+
 export interface JournalLedgerEntry {
   date: JournalDate;
+  createdAt?: string;
   journalEntryId: number;
+  description?: string;
+  /** @nullable */
+  memo?: string | null;
+  sourceType?: string;
+  status?: JournalLedgerEntryStatus;
+  /** @nullable */
+  bankTransactionId?: number | null;
+  /** @nullable */
+  cashTransactionId?: number | null;
   debit: number;
   credit: number;
   balance: number;
@@ -548,6 +566,17 @@ export interface JournalLedger {
   entries: JournalLedgerEntry[];
 }
 
+export type JournalTrialBalanceAccountType = typeof JournalTrialBalanceAccountType[keyof typeof JournalTrialBalanceAccountType];
+
+
+export const JournalTrialBalanceAccountType = {
+  asset: 'asset',
+  liability: 'liability',
+  equity: 'equity',
+  revenue: 'revenue',
+  expense: 'expense',
+} as const;
+
 export type JournalTrialBalanceAccountNormalBalance = typeof JournalTrialBalanceAccountNormalBalance[keyof typeof JournalTrialBalanceAccountNormalBalance];
 
 
@@ -560,6 +589,7 @@ export interface JournalTrialBalanceAccount {
   accountId: number;
   code: string;
   name: string;
+  type?: JournalTrialBalanceAccountType;
   normalBalance: JournalTrialBalanceAccountNormalBalance;
   debit: number;
   credit: number;

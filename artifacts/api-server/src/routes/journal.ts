@@ -702,26 +702,108 @@ router.get("/journal/accounts/:id/ledger", async (req, res, next) => {
     const [account] = await db.select().from(chartOfAccountsTable).where(eq(chartOfAccountsTable.id, id));
     if (!account) return res.status(404).json({ error: "Account not found" });
     const rows = await db.select({
-      date: journalEntriesTable.date, journalEntryId: journalEntriesTable.id, lineId: journalLinesTable.id,
-      debit: journalLinesTable.debit, credit: journalLinesTable.credit,
+      date: journalEntriesTable.date,
+      createdAt: journalEntriesTable.createdAt,
+      journalEntryId: journalEntriesTable.id,
+      description: journalEntriesTable.description,
+      sourceType: journalEntriesTable.sourceType,
+      sourceId: journalEntriesTable.sourceId,
+      status: journalEntriesTable.status,
+      lineId: journalLinesTable.id,
+      memo: journalLinesTable.memo,
+      debit: journalLinesTable.debit,
+      credit: journalLinesTable.credit,
     }).from(journalLinesTable)
       .innerJoin(journalEntriesTable, eq(journalEntriesTable.id, journalLinesTable.journalEntryId))
       .where(and(eq(journalLinesTable.accountId, id), inArray(journalEntriesTable.status, ["posted", "void"])))
       .orderBy(asc(journalEntriesTable.date), asc(journalEntriesTable.id), asc(journalLinesTable.id));
-    const grouped = new Map<number, { date: string; journalEntryId: number; debit: bigint; credit: bigint }>();
+    const grouped = new Map<number, {
+      date: string;
+      createdAt: Date;
+      journalEntryId: number;
+      description: string;
+      memos: Set<string>;
+      sourceType: string;
+      sourceId: number | null;
+      status: "posted" | "void";
+      debit: bigint;
+      credit: bigint;
+    }>();
     for (const row of rows) {
       const current = grouped.get(row.journalEntryId);
+      const cleanMemo = row.memo?.trim();
       if (current) {
         current.debit += cents(row.debit);
         current.credit += cents(row.credit);
-      } else grouped.set(row.journalEntryId, {
-        date: row.date, journalEntryId: row.journalEntryId, debit: cents(row.debit), credit: cents(row.credit),
-      });
+        if (cleanMemo && cleanMemo !== current.description.trim()) current.memos.add(cleanMemo);
+      } else {
+        const memos = new Set<string>();
+        if (cleanMemo && cleanMemo !== row.description.trim()) memos.add(cleanMemo);
+        grouped.set(row.journalEntryId, {
+          date: row.date,
+          createdAt: row.createdAt,
+          journalEntryId: row.journalEntryId,
+          description: row.description,
+          memos,
+          sourceType: row.sourceType,
+          sourceId: row.sourceId,
+          status: row.status as "posted" | "void",
+          debit: cents(row.debit),
+          credit: cents(row.credit),
+        });
+      }
+    }
+    const entryIds = [...grouped.keys()];
+    const [bankRows, cashRows] = entryIds.length > 0
+      ? await Promise.all([
+          db.select({
+            id: bankTransactionsTable.id,
+            journalEntryId: bankTransactionsTable.journalEntryId,
+            transactionAt: bankTransactionsTable.transactionAt,
+          }).from(bankTransactionsTable).where(inArray(bankTransactionsTable.journalEntryId, entryIds)),
+          db.select({
+            id: cashTransactionsTable.id,
+            journalEntryId: cashTransactionsTable.journalEntryId,
+            bankTransactionId: cashTransactionsTable.bankTransactionId,
+          }).from(cashTransactionsTable).where(inArray(cashTransactionsTable.journalEntryId, entryIds)),
+        ])
+      : [[], []];
+    const bankByJournal = new Map<number, { id: number; transactionAt: Date }>();
+    for (const b of bankRows) {
+      if (b.journalEntryId !== null && !bankByJournal.has(b.journalEntryId)) {
+        bankByJournal.set(b.journalEntryId, { id: b.id, transactionAt: b.transactionAt });
+      }
+    }
+    const cashByJournal = new Map<number, { id: number; bankTransactionId: number | null }>();
+    for (const c of cashRows) {
+      if (c.journalEntryId !== null && !cashByJournal.has(c.journalEntryId)) {
+        cashByJournal.set(c.journalEntryId, { id: c.id, bankTransactionId: c.bankTransactionId });
+      }
     }
     let running = 0n;
     const entries = [...grouped.values()].map((row) => {
       running += account.normalBalance === "credit" ? row.credit - row.debit : row.debit - row.credit;
-      return { date: row.date, journalEntryId: row.journalEntryId, debit: amount(row.debit), credit: amount(row.credit), balance: amount(running) };
+      const bank = bankByJournal.get(row.journalEntryId);
+      const cash = cashByJournal.get(row.journalEntryId);
+      const bankTransactionId = bank?.id
+        ?? cash?.bankTransactionId
+        ?? ((row.sourceType === "bank_transaction" || row.sourceType === "bank" || row.sourceType === "fixed_asset_group") ? row.sourceId : null);
+      const cashTransactionId = cash?.id ?? (row.sourceType === "cash" ? row.sourceId : null);
+      const timestamp = bank?.transactionAt ?? row.createdAt;
+      return {
+        date: row.date,
+        createdAt: timestamp instanceof Date ? timestamp.toISOString() : String(timestamp),
+        journalEntryId: row.journalEntryId,
+        description: row.description,
+        memo: row.memos.size > 0 ? [...row.memos].join(" · ") : null,
+        sourceType: row.sourceType,
+        status: row.status,
+        bankTransactionId,
+        cashTransactionId,
+        debit: amount(row.debit),
+        credit: amount(row.credit),
+        balance: amount(running),
+      };
     });
     return res.json(GetJournalAccountLedgerResponse.parse({
       accountId: id, code: account.code, name: account.name, normalBalance: account.normalBalance, entries,
@@ -733,23 +815,24 @@ router.get("/journal/trial-balance", async (_req, res, next) => {
   try {
     const rows = await db.select({
       accountId: chartOfAccountsTable.id, code: chartOfAccountsTable.code, name: chartOfAccountsTable.name,
+      type: chartOfAccountsTable.type,
       normalBalance: chartOfAccountsTable.normalBalance, debit: journalLinesTable.debit, credit: journalLinesTable.credit,
     }).from(journalLinesTable)
       .innerJoin(journalEntriesTable, eq(journalEntriesTable.id, journalLinesTable.journalEntryId))
       .innerJoin(chartOfAccountsTable, eq(chartOfAccountsTable.id, journalLinesTable.accountId))
       .where(inArray(journalEntriesTable.status, ["posted", "void"]));
-    const totals = new Map<number, { accountId: number; code: string; name: string; normalBalance: string; debit: bigint; credit: bigint }>();
+    const totals = new Map<number, { accountId: number; code: string; name: string; type: string; normalBalance: string; debit: bigint; credit: bigint }>();
     for (const row of rows) {
       const current = totals.get(row.accountId) ?? {
-        accountId: row.accountId, code: row.code, name: row.name, normalBalance: row.normalBalance, debit: 0n, credit: 0n,
+        accountId: row.accountId, code: row.code, name: row.name, type: row.type, normalBalance: row.normalBalance, debit: 0n, credit: 0n,
       };
       current.debit += cents(row.debit); current.credit += cents(row.credit); totals.set(row.accountId, current);
     }
-    const accountTotals = [...totals.values()].sort((a, b) => a.accountId - b.accountId);
+    const accountTotals = [...totals.values()].sort((a, b) => a.code.localeCompare(b.code) || a.accountId - b.accountId);
     const totalDebit = accountTotals.reduce((sum, row) => sum + row.debit, 0n);
     const totalCredit = accountTotals.reduce((sum, row) => sum + row.credit, 0n);
     const accounts = accountTotals.map((row) => ({
-      accountId: row.accountId, code: row.code, name: row.name, normalBalance: row.normalBalance,
+      accountId: row.accountId, code: row.code, name: row.name, type: row.type, normalBalance: row.normalBalance,
       debit: amount(row.debit), credit: amount(row.credit),
       balance: amount(row.normalBalance === "credit" ? row.credit - row.debit : row.debit - row.credit),
     }));

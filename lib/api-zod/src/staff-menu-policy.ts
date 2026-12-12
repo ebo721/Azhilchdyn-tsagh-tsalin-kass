@@ -15,6 +15,7 @@ export const STAFF_MENUS = [
   { path: "/meal-counts", label: "Хоолны тоо" },
   { path: "/fixed-assets", label: "Эд хөрөнгө" },
   { path: "/journal", label: "Ерөнхий журнал" },
+  { path: "/balance", label: "Баланс" },
   { path: "/ar-ap", label: "Авлага, Өглөг" },
   { path: "/deletion-requests", label: "Устгах хүсэлт" },
   { path: "/users", label: "Хэрэглэгчийн тохиргоо" },
@@ -62,9 +63,9 @@ export function canOpenMenuPage(role: MenuStaffRole, selected: readonly string[]
 export const ROLE_MENU_PATHS = {
   admin: STAFF_MENUS.map(menu => menu.path),
   hr: ["/employees", "/attendance", "/attendance/devices", "/hour-balance", "/meal-counts"],
-  accountant: ["/employees", "/hour-balance", "/payroll", "/cash", "/bank-transactions", "/operating-expenses", "/journal", "/ar-ap", "/meal-counts"],
+  accountant: ["/employees", "/hour-balance", "/payroll", "/cash", "/bank-transactions", "/operating-expenses", "/journal", "/balance", "/ar-ap", "/meal-counts"],
   warehouse: ["/inventory", "/fixed-assets", "/operating-expenses", "/meals", "/meal-schedule", "/meal-counts"],
-  viewer: ["/employees", "/attendance", "/hour-balance", "/payroll", "/cash", "/bank-transactions", "/operating-expenses", "/inventory", "/fixed-assets", "/journal", "/ar-ap", "/meals", "/meal-schedule", "/meal-counts"],
+  viewer: ["/employees", "/attendance", "/hour-balance", "/payroll", "/cash", "/bank-transactions", "/operating-expenses", "/inventory", "/fixed-assets", "/journal", "/balance", "/ar-ap", "/meals", "/meal-schedule", "/meal-counts"],
   technologist: ["/meals", "/meal-schedule", "/meal-counts"],
 } satisfies Record<string, readonly StaffMenuPath[]>;
 export type MenuStaffRole = keyof typeof ROLE_MENU_PATHS;
@@ -103,6 +104,7 @@ export function menuForPage(path: string): StaffMenuPath | undefined {
 export const NON_EDITABLE_MENU_PATHS: readonly StaffMenuPath[] = [
   "/",
   "/hour-balance",
+  "/balance",
   "/deletion-requests",
   "/users",
   "/public-holidays",

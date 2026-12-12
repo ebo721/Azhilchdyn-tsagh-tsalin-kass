@@ -4062,7 +4062,14 @@ components:
       required: [date, journalEntryId, debit, credit, balance]
       properties:
         date: { $ref: "#/components/schemas/JournalDate" }
+        createdAt: { type: string, format: date-time }
         journalEntryId: { type: integer }
+        description: { type: string }
+        memo: { type: ["string", "null"] }
+        sourceType: { type: string }
+        status: { type: string, enum: [posted, void] }
+        bankTransactionId: { type: ["integer", "null"] }
+        cashTransactionId: { type: ["integer", "null"] }
         debit: { type: number }
         credit: { type: number }
         balance: { type: number }
@@ -4083,6 +4090,7 @@ components:
         accountId: { type: integer }
         code: { type: string }
         name: { type: string }
+        type: { type: string, enum: [asset, liability, equity, revenue, expense] }
         normalBalance: { type: string, enum: [debit, credit] }
         debit: { type: number }
         credit: { type: number }

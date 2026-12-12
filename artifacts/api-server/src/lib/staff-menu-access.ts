@@ -46,6 +46,9 @@ function requiredMenus(path: string, method: string): StaffMenuPath[] {
     ? ["/journal", "/ar-ap", "/payroll", "/bank-transactions"] : ["/journal", "/ar-ap"];
   if (p === "/journal/suppliers" && read) return ["/journal", "/bank-transactions", "/ar-ap"];
   if (method === "POST" && p === "/journal/suppliers") return ["/journal", "/bank-transactions"];
+  if (read && (p === "/journal/trial-balance" || /^\/journal\/accounts\/\d+\/ledger$/.test(p) || /^\/journal\/\d+$/.test(p))) {
+    return ["/journal", "/balance"];
+  }
   if (starts("/journal")) return ["/journal"];
   if (starts("/meal-schedule")) return ["/meal-schedule"];
   if (starts("/meal-counts")) return ["/meal-counts"];
@@ -54,7 +57,7 @@ function requiredMenus(path: string, method: string): StaffMenuPath[] {
   if (starts("/deletion-requests")) return ["/deletion-requests"];
   if (starts("/unclear-transactions")) return ["/users"];
   if (starts("/chart-of-accounts")) return read
-    ? ["/users", "/cash", "/bank-transactions", "/operating-expenses", "/inventory", "/fixed-assets", "/journal", "/ar-ap", "/payroll"]
+    ? ["/users", "/cash", "/bank-transactions", "/operating-expenses", "/inventory", "/fixed-assets", "/journal", "/balance", "/ar-ap", "/payroll"]
     : ["/users"];
   return []; // Explicit assignments fail closed for unclassified endpoints.
 }
