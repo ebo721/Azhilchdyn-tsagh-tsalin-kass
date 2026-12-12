@@ -3105,6 +3105,9 @@ export const ListCashPayableSettlementsQueryParams = zod.object({
 
 export const listCashPayableSettlementsResponseBankTransactionInternalTransferDefault = false;
 export const listCashPayableSettlementsResponseBankTransactionTransferPeerIdDefault = null;
+export const listCashPayableSettlementsResponseBankTransactionJournalEntryIdDefault = null;
+export const listCashPayableSettlementsResponseBankTransactionLinkedDefault = false;
+export const listCashPayableSettlementsResponseBankTransactionLinkSummaryDefault = null;
 
 export const ListCashPayableSettlementsResponseItem = zod.object({
   "bankTransaction": zod.object({
@@ -3127,7 +3130,16 @@ export const ListCashPayableSettlementsResponseItem = zod.object({
   "bankAccountNumber": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "internalTransfer": zod.boolean().default(listCashPayableSettlementsResponseBankTransactionInternalTransferDefault),
-  "transferPeerId": zod.number().int().nullish().default(listCashPayableSettlementsResponseBankTransactionTransferPeerIdDefault)
+  "transferPeerId": zod.number().int().nullish().default(listCashPayableSettlementsResponseBankTransactionTransferPeerIdDefault),
+  "journalEntryId": zod.number().int().nullish().default(listCashPayableSettlementsResponseBankTransactionJournalEntryIdDefault),
+  "linked": zod.boolean().default(listCashPayableSettlementsResponseBankTransactionLinkedDefault),
+  "linkSummary": zod.union([zod.object({
+  "kind": zod.enum(['cash', 'payroll', 'inventory_purchase', 'fixed_asset', 'payable_settlement', 'receivable_settlement', 'payable_created', 'receivable_created', 'journal']),
+  "label": zod.string(),
+  "detail": zod.string(),
+  "journalEntryId": zod.number().int().nullish(),
+  "cashTransactionId": zod.number().int().nullish()
+}),zod.null()]).default(listCashPayableSettlementsResponseBankTransactionLinkSummaryDefault)
 }),
   "journalEntryId": zod.number().int(),
   "date": zod.string()
@@ -3216,6 +3228,9 @@ export const GetCashTransactionDetailParams = zod.object({
 export const getCashTransactionDetailResponseCashTransactionIncomeMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
 export const getCashTransactionDetailResponseBankTransactionOneInternalTransferDefault = false;
 export const getCashTransactionDetailResponseBankTransactionOneTransferPeerIdDefault = null;
+export const getCashTransactionDetailResponseBankTransactionOneJournalEntryIdDefault = null;
+export const getCashTransactionDetailResponseBankTransactionOneLinkedDefault = false;
+export const getCashTransactionDetailResponseBankTransactionOneLinkSummaryDefault = null;
 
 export const GetCashTransactionDetailResponse = zod.object({
   "cashTransaction": zod.object({
@@ -3257,7 +3272,16 @@ export const GetCashTransactionDetailResponse = zod.object({
   "bankAccountNumber": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "internalTransfer": zod.boolean().default(getCashTransactionDetailResponseBankTransactionOneInternalTransferDefault),
-  "transferPeerId": zod.number().int().nullish().default(getCashTransactionDetailResponseBankTransactionOneTransferPeerIdDefault)
+  "transferPeerId": zod.number().int().nullish().default(getCashTransactionDetailResponseBankTransactionOneTransferPeerIdDefault),
+  "journalEntryId": zod.number().int().nullish().default(getCashTransactionDetailResponseBankTransactionOneJournalEntryIdDefault),
+  "linked": zod.boolean().default(getCashTransactionDetailResponseBankTransactionOneLinkedDefault),
+  "linkSummary": zod.union([zod.object({
+  "kind": zod.enum(['cash', 'payroll', 'inventory_purchase', 'fixed_asset', 'payable_settlement', 'receivable_settlement', 'payable_created', 'receivable_created', 'journal']),
+  "label": zod.string(),
+  "detail": zod.string(),
+  "journalEntryId": zod.number().int().nullish(),
+  "cashTransactionId": zod.number().int().nullish()
+}),zod.null()]).default(getCashTransactionDetailResponseBankTransactionOneLinkSummaryDefault)
 }),zod.null()])
 })
 
@@ -3435,6 +3459,9 @@ export const CloseCashDayResponse = zod.object({
  */
 export const listBankTransactionsResponseInternalTransferDefault = false;
 export const listBankTransactionsResponseTransferPeerIdDefault = null;
+export const listBankTransactionsResponseJournalEntryIdDefault = null;
+export const listBankTransactionsResponseLinkedDefault = false;
+export const listBankTransactionsResponseLinkSummaryDefault = null;
 
 export const ListBankTransactionsResponseItem = zod.object({
   "id": zod.number().int(),
@@ -3456,7 +3483,16 @@ export const ListBankTransactionsResponseItem = zod.object({
   "bankAccountNumber": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "internalTransfer": zod.boolean().default(listBankTransactionsResponseInternalTransferDefault),
-  "transferPeerId": zod.number().int().nullish().default(listBankTransactionsResponseTransferPeerIdDefault)
+  "transferPeerId": zod.number().int().nullish().default(listBankTransactionsResponseTransferPeerIdDefault),
+  "journalEntryId": zod.number().int().nullish().default(listBankTransactionsResponseJournalEntryIdDefault),
+  "linked": zod.boolean().default(listBankTransactionsResponseLinkedDefault),
+  "linkSummary": zod.union([zod.object({
+  "kind": zod.enum(['cash', 'payroll', 'inventory_purchase', 'fixed_asset', 'payable_settlement', 'receivable_settlement', 'payable_created', 'receivable_created', 'journal']),
+  "label": zod.string(),
+  "detail": zod.string(),
+  "journalEntryId": zod.number().int().nullish(),
+  "cashTransactionId": zod.number().int().nullish()
+}),zod.null()]).default(listBankTransactionsResponseLinkSummaryDefault)
 })
 export const ListBankTransactionsResponse = zod.array(ListBankTransactionsResponseItem)
 
@@ -3891,6 +3927,9 @@ export const UpdateBankTransactionAccountBody = zod.object({
 
 export const updateBankTransactionAccountResponseInternalTransferDefault = false;
 export const updateBankTransactionAccountResponseTransferPeerIdDefault = null;
+export const updateBankTransactionAccountResponseJournalEntryIdDefault = null;
+export const updateBankTransactionAccountResponseLinkedDefault = false;
+export const updateBankTransactionAccountResponseLinkSummaryDefault = null;
 
 export const UpdateBankTransactionAccountResponse = zod.object({
   "id": zod.number().int(),
@@ -3912,7 +3951,16 @@ export const UpdateBankTransactionAccountResponse = zod.object({
   "bankAccountNumber": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "internalTransfer": zod.boolean().default(updateBankTransactionAccountResponseInternalTransferDefault),
-  "transferPeerId": zod.number().int().nullish().default(updateBankTransactionAccountResponseTransferPeerIdDefault)
+  "transferPeerId": zod.number().int().nullish().default(updateBankTransactionAccountResponseTransferPeerIdDefault),
+  "journalEntryId": zod.number().int().nullish().default(updateBankTransactionAccountResponseJournalEntryIdDefault),
+  "linked": zod.boolean().default(updateBankTransactionAccountResponseLinkedDefault),
+  "linkSummary": zod.union([zod.object({
+  "kind": zod.enum(['cash', 'payroll', 'inventory_purchase', 'fixed_asset', 'payable_settlement', 'receivable_settlement', 'payable_created', 'receivable_created', 'journal']),
+  "label": zod.string(),
+  "detail": zod.string(),
+  "journalEntryId": zod.number().int().nullish(),
+  "cashTransactionId": zod.number().int().nullish()
+}),zod.null()]).default(updateBankTransactionAccountResponseLinkSummaryDefault)
 })
 
 
@@ -4006,6 +4054,9 @@ export const TransferBankTransactionToCashBody = zod.object({
 
 export const transferBankTransactionToCashResponseInternalTransferDefault = false;
 export const transferBankTransactionToCashResponseTransferPeerIdDefault = null;
+export const transferBankTransactionToCashResponseJournalEntryIdDefault = null;
+export const transferBankTransactionToCashResponseLinkedDefault = false;
+export const transferBankTransactionToCashResponseLinkSummaryDefault = null;
 
 export const TransferBankTransactionToCashResponse = zod.object({
   "id": zod.number().int(),
@@ -4027,7 +4078,16 @@ export const TransferBankTransactionToCashResponse = zod.object({
   "bankAccountNumber": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "internalTransfer": zod.boolean().default(transferBankTransactionToCashResponseInternalTransferDefault),
-  "transferPeerId": zod.number().int().nullish().default(transferBankTransactionToCashResponseTransferPeerIdDefault)
+  "transferPeerId": zod.number().int().nullish().default(transferBankTransactionToCashResponseTransferPeerIdDefault),
+  "journalEntryId": zod.number().int().nullish().default(transferBankTransactionToCashResponseJournalEntryIdDefault),
+  "linked": zod.boolean().default(transferBankTransactionToCashResponseLinkedDefault),
+  "linkSummary": zod.union([zod.object({
+  "kind": zod.enum(['cash', 'payroll', 'inventory_purchase', 'fixed_asset', 'payable_settlement', 'receivable_settlement', 'payable_created', 'receivable_created', 'journal']),
+  "label": zod.string(),
+  "detail": zod.string(),
+  "journalEntryId": zod.number().int().nullish(),
+  "cashTransactionId": zod.number().int().nullish()
+}),zod.null()]).default(transferBankTransactionToCashResponseLinkSummaryDefault)
 })
 
 
@@ -4153,6 +4213,9 @@ export const LinkBankTransactionToCashBody = zod.object({
 
 export const linkBankTransactionToCashResponseInternalTransferDefault = false;
 export const linkBankTransactionToCashResponseTransferPeerIdDefault = null;
+export const linkBankTransactionToCashResponseJournalEntryIdDefault = null;
+export const linkBankTransactionToCashResponseLinkedDefault = false;
+export const linkBankTransactionToCashResponseLinkSummaryDefault = null;
 
 export const LinkBankTransactionToCashResponse = zod.object({
   "id": zod.number().int(),
@@ -4174,7 +4237,16 @@ export const LinkBankTransactionToCashResponse = zod.object({
   "bankAccountNumber": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "internalTransfer": zod.boolean().default(linkBankTransactionToCashResponseInternalTransferDefault),
-  "transferPeerId": zod.number().int().nullish().default(linkBankTransactionToCashResponseTransferPeerIdDefault)
+  "transferPeerId": zod.number().int().nullish().default(linkBankTransactionToCashResponseTransferPeerIdDefault),
+  "journalEntryId": zod.number().int().nullish().default(linkBankTransactionToCashResponseJournalEntryIdDefault),
+  "linked": zod.boolean().default(linkBankTransactionToCashResponseLinkedDefault),
+  "linkSummary": zod.union([zod.object({
+  "kind": zod.enum(['cash', 'payroll', 'inventory_purchase', 'fixed_asset', 'payable_settlement', 'receivable_settlement', 'payable_created', 'receivable_created', 'journal']),
+  "label": zod.string(),
+  "detail": zod.string(),
+  "journalEntryId": zod.number().int().nullish(),
+  "cashTransactionId": zod.number().int().nullish()
+}),zod.null()]).default(linkBankTransactionToCashResponseLinkSummaryDefault)
 })
 
 

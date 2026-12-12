@@ -1966,6 +1966,31 @@ export const BankTransactionType = {
   expense: 'expense',
 } as const;
 
+export type BankTransactionLinkSummaryKind = typeof BankTransactionLinkSummaryKind[keyof typeof BankTransactionLinkSummaryKind];
+
+
+export const BankTransactionLinkSummaryKind = {
+  cash: 'cash',
+  payroll: 'payroll',
+  inventory_purchase: 'inventory_purchase',
+  fixed_asset: 'fixed_asset',
+  payable_settlement: 'payable_settlement',
+  receivable_settlement: 'receivable_settlement',
+  payable_created: 'payable_created',
+  receivable_created: 'receivable_created',
+  journal: 'journal',
+} as const;
+
+export interface BankTransactionLinkSummary {
+  kind: BankTransactionLinkSummaryKind;
+  label: string;
+  detail: string;
+  /** @nullable */
+  journalEntryId?: number | null;
+  /** @nullable */
+  cashTransactionId?: number | null;
+}
+
 export interface BankTransaction {
   id: number;
   transactionAt: string;
@@ -1998,6 +2023,10 @@ export interface BankTransaction {
   internalTransfer?: boolean;
   /** @nullable */
   transferPeerId?: number | null;
+  /** @nullable */
+  journalEntryId?: number | null;
+  linked?: boolean;
+  linkSummary?: BankTransactionLinkSummary | null;
 }
 
 export interface CashPayableSettlement {

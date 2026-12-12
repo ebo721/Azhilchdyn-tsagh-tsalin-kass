@@ -66,6 +66,8 @@ export * from './bankTransactionJournalPostInput';
 export * from './bankTransactionJournalPostResult';
 export * from './bankTransactionJournalReviewItem';
 export * from './bankTransactionJournalReviewItemType';
+export * from './bankTransactionLinkSummary';
+export * from './bankTransactionLinkSummaryKind';
 export * from './bankTransactionPurchaseMatch';
 export * from './bankTransactionPurchaseMatchType';
 export * from './bankTransactionType';
