@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BankTransactionLinkSummary } from './bankTransactionLinkSummary';
 import type { BankTransactionType } from './bankTransactionType';
 
 export interface BankTransaction {
@@ -39,4 +40,8 @@ export interface BankTransaction {
   internalTransfer?: boolean;
   /** @nullable */
   transferPeerId?: number | null;
+  /** @nullable */
+  journalEntryId?: number | null;
+  linked?: boolean;
+  linkSummary?: BankTransactionLinkSummary | null;
 }

@@ -7,6 +7,7 @@ import { payrollOverpaymentAmount, payrollOverpaymentSource } from "../lib/bank-
 import { PayrollSnapshotMissingError } from "../lib/payroll-attendance-snapshot.js";
 import { PayrollBalancesNotReadyError } from "../lib/payroll-balance-store.js";
 import { bankTransactionResponse as response } from "../lib/bank-transaction-response.js";
+import { loadBankTransactionLinkSummaries } from "../lib/bank-transaction-links.js";
 import { BankPayableCashConflictError, createBankPayableCash, lockBankPayableCashDate } from "../lib/bank-payable-cash.js";
 import {
   assertNotInternalTransfer, notInternalTransfer, transferFor, transferSuggestions, countTransferSuggestions, pairTransfer, unpairTransfer,
@@ -384,20 +385,24 @@ router.get("/bank-transactions", async (_req, res, next) => {
       accountName: chartOfAccountsTable.name,
     }).from(bankTransactionsTable)
       .leftJoin(chartOfAccountsTable, eq(bankTransactionsTable.accountId, chartOfAccountsTable.id))
-      .where(and(
-        isNull(bankTransactionsTable.cashTransactionId),
-        isNull(bankTransactionsTable.transferredAt),
-        isNull(bankTransactionsTable.unclearAt),
-        isNull(bankTransactionsTable.journalEntryId),
-      ))
+      .where(isNull(bankTransactionsTable.unclearAt))
       .orderBy(desc(bankTransactionsTable.transactionAt), desc(bankTransactionsTable.id));
-    const pairs = await db.select().from(bankInternalTransfersTable);
+    const [pairs, linkSummaries] = await Promise.all([
+      db.select().from(bankInternalTransfersTable),
+      loadBankTransactionLinkSummaries(rows.map((row) => row.transaction)),
+    ]);
     const peers = new Map(pairs.flatMap(pair => [
       [pair.outBankTransactionId, pair.inBankTransactionId] as const,
       [pair.inBankTransactionId, pair.outBankTransactionId] as const,
     ]));
     res.json(ListBankTransactionsResponse.parse(rows.map((row) =>
-      response(row.transaction, row.accountCode, row.accountName, peers.get(row.transaction.id) ?? null))));
+      response(
+        row.transaction,
+        row.accountCode,
+        row.accountName,
+        peers.get(row.transaction.id) ?? null,
+        linkSummaries.get(row.transaction.id) ?? null,
+      ))));
   } catch (error) { next(error); }
 });
 

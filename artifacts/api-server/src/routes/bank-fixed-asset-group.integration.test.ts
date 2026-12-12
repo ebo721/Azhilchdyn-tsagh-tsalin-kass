@@ -149,6 +149,21 @@ describe("bank fixed asset earlier-date and multi-asset group linking", () => {
     journalIds.push(data.journalEntryId);
     assert.equal(data.fixedAssetIds.length, 2);
 
+    const listRes = await request("/bank-transactions");
+    assert.equal(listRes.status, 200);
+    const listRows = JSON.parse(await listRes.text()) as Array<{
+      id: number;
+      linked?: boolean;
+      linkSummary?: { kind: string; label: string; detail: string; journalEntryId: number | null } | null;
+    }>;
+    const linkedRow = listRows.find((r) => r.id === bankId);
+    assert.ok(linkedRow, "linked bank transaction should remain visible in GET /bank-transactions");
+    assert.equal(linkedRow.linked, true);
+    assert.equal(linkedRow.linkSummary?.kind, "fixed_asset");
+    assert.equal(linkedRow.linkSummary?.journalEntryId, data.journalEntryId);
+    assert.match(linkedRow.linkSummary?.detail ?? "", /Group asset A/);
+    assert.match(linkedRow.linkSummary?.detail ?? "", /Group asset B/);
+
     const lines = await db.select().from(journalLinesTable).where(eq(journalLinesTable.journalEntryId, data.journalEntryId));
     const debits = lines.filter((l) => l.accountId === fixedAssetAccountId).map((l) => Number(l.debit)).sort((x, y) => x - y);
     const credit = lines.find((l) => l.accountId === bankAccountId);

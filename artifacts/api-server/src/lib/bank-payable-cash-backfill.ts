@@ -19,7 +19,7 @@ export async function previewBankPayableCashBackfill(executor: Executor = db, mo
       inArray(cashTransactionsTable.id, candidates.flatMap(row => row.bank.cashTransactionId === null ? [] : [row.bank.cashTransactionId])),
       inArray(cashTransactionsTable.journalEntryId, journals),
       and(eq(cashTransactionsTable.sourceType, "bank_payable"), inArray(cashTransactionsTable.sourceKey, bankIds.map(id => `bank-payable:${id}`))),
-    )).orderBy(asc(cashTransactionsTable.id)) : [],
+    )).orderBy(asc(cashTransactionsTable.id)) : Promise.resolve([] as Array<typeof cashTransactionsTable.$inferSelect>),
     executor.select().from(cashClosuresTable).orderBy(asc(cashClosuresTable.date)),
   ]);
   const closedDates = new Set(closures.map(row => row.date));

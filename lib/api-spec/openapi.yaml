@@ -5136,6 +5136,24 @@ components:
         createdAt: { type: string, format: date-time }
         internalTransfer: { type: boolean, default: false }
         transferPeerId: { type: ["integer", "null"], default: null }
+        journalEntryId: { type: ["integer", "null"], default: null }
+        linked: { type: boolean, default: false }
+        linkSummary:
+          anyOf:
+            - { $ref: "#/components/schemas/BankTransactionLinkSummary" }
+            - { type: "null" }
+          default: null
+    BankTransactionLinkSummary:
+      type: object
+      required: [kind, label, detail]
+      properties:
+        kind:
+          type: string
+          enum: [cash, payroll, inventory_purchase, fixed_asset, payable_settlement, receivable_settlement, payable_created, receivable_created, journal]
+        label: { type: string }
+        detail: { type: string }
+        journalEntryId: { type: ["integer", "null"] }
+        cashTransactionId: { type: ["integer", "null"] }
     BankTransactionAccountInput:
       type: object
       required: [accountId]
