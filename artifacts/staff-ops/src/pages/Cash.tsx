@@ -693,7 +693,7 @@ export function BankTransactions() {
                   </p>
                 )}
                 {(summary?.journalEntryId ?? row.journalEntryId) != null && (
-                  <Link href="/journal" className="inline-block font-mono text-[11px] font-semibold text-primary hover:underline">
+                  <Link href={`/journal?entryId=${summary?.journalEntryId ?? row.journalEntryId}`} className="inline-block font-mono text-[11px] font-semibold text-primary hover:underline">
                     Журнал #{summary?.journalEntryId ?? row.journalEntryId}
                   </Link>
                 )}

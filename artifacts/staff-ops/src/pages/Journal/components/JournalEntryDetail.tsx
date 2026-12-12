@@ -20,6 +20,7 @@ export function JournalEntryDetail({ entryId, onClose, role, onEdit }: { entryId
   const { data: entry, isLoading, isError, refetch } = useGetJournalEntry(entryId);
   const { data: accounts } = useListChartOfAccounts();
   const deleteEntry = useDeleteJournalEntry();
+  const canEditJournal = useCanEditMenu('/journal');
 
   const refreshAccountingViews = () => {
     queryClient.invalidateQueries({ queryKey: getListJournalEntriesQueryKey() });
@@ -53,7 +54,6 @@ export function JournalEntryDetail({ entryId, onClose, role, onEdit }: { entryId
   const totalCredit = Math.round(entry.lines.reduce((sum, line) => sum + Number(line.credit || 0), 0) * 100) / 100;
   const isBalanced = totalDebit === totalCredit;
   const accountLabels = new Map(accounts?.map((account) => [account.id, `${account.code} — ${account.name}`]) ?? []);
-  const canEditJournal = useCanEditMenu('/journal');
   const canDelete = canEditJournal;
 
   return (
