@@ -5962,9 +5962,16 @@ components:
       properties:
         id: { type: integer }
         transactionAt: { type: string, format: date-time }
+        executedAt: { type: ["string", "null"], format: date-time }
+        transferredAt: { type: ["string", "null"], format: date-time }
         amount: { type: number }
+        balance: { type: ["number", "null"] }
+        bankName: { type: ["string", "null"] }
+        bankAccountNumber: { type: ["string", "null"] }
+        account: { type: string }
         counterparty: { type: string }
         description: { type: string }
+        cashTransactionId: { type: ["integer", "null"] }
         journalEntryId: { type: ["integer", "null"] }
     OperatingExpense:
       type: object

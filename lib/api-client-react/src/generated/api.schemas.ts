@@ -3350,9 +3350,22 @@ export interface InventoryIssueInput {
 export interface OperatingExpenseBankSummary {
   id: number;
   transactionAt: string;
+  /** @nullable */
+  executedAt?: string | null;
+  /** @nullable */
+  transferredAt?: string | null;
   amount: number;
+  /** @nullable */
+  balance?: number | null;
+  /** @nullable */
+  bankName?: string | null;
+  /** @nullable */
+  bankAccountNumber?: string | null;
+  account?: string;
   counterparty: string;
   description: string;
+  /** @nullable */
+  cashTransactionId?: number | null;
   /** @nullable */
   journalEntryId: number | null;
 }

@@ -9,9 +9,22 @@
 export interface OperatingExpenseBankSummary {
   id: number;
   transactionAt: Date;
+  /** @nullable */
+  executedAt?: Date | null;
+  /** @nullable */
+  transferredAt?: Date | null;
   amount: number;
+  /** @nullable */
+  balance?: number | null;
+  /** @nullable */
+  bankName?: string | null;
+  /** @nullable */
+  bankAccountNumber?: string | null;
+  account?: string;
   counterparty: string;
   description: string;
+  /** @nullable */
+  cashTransactionId?: number | null;
   /** @nullable */
   journalEntryId: number | null;
 }
