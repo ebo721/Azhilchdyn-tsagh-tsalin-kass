@@ -17,7 +17,7 @@ import {
 } from '@workspace/api-client-react';
 import { currentMonth, money, mongolianMonthLabel, shiftMonth, today } from '@/lib/app-shared';
 import { useQueueDeletion } from '@/hooks/useQueueDeletion';
-import { ExpenseAccountingBadge, ExpenseAccountingSummary, type AccountingFilter } from '@/components/ExpenseAccountingStatus';
+import { ExpenseAccountingBadge } from '@/components/ExpenseAccountingStatus';
 
 function OperatingExpenseModal({ expense, onClose }: { expense?: OperatingExpense; onClose: () => void }) {
   const isEdit = !!expense;
@@ -173,13 +173,11 @@ export function OperatingExpenses() {
   const [viewingBank, setViewingBank] = useState<OperatingExpense | null>(null);
   const [filterAccountId, setFilterAccountId] = useState('all');
   const [filterMonth, setFilterMonth] = useState(currentMonth());
-  const [filterAccounting, setFilterAccounting] = useState<AccountingFilter>('all');
   const accountById = useMemo(() => new Map((accounts.data ?? []).map((account) => [account.id, account])), [accounts.data]);
-  const accountExpenses = (query.data ?? [])
+  const filteredExpenses = (query.data ?? [])
     .filter(expense => expense.date.startsWith(`${filterMonth}-`)
       && (filterAccountId === 'all' || String(expense.accountId) === filterAccountId))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
-  const filteredExpenses = accountExpenses.filter(expense => filterAccounting === 'all' || expense.accountingStatus === filterAccounting);
   const totalAmount = filteredExpenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
 
   const remove = (expense: OperatingExpense) => {
@@ -209,7 +207,6 @@ export function OperatingExpenses() {
         </div>
         {!query.isLoading && !query.isError && query.data?.length ? <label className="w-full space-y-1 text-xs font-semibold sm:w-auto">Зардлын данс<select value={filterAccountId} onChange={(event) => setFilterAccountId(event.target.value)} className="block h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary sm:min-w-64" data-testid="select-operating-expense-category"><option value="all">Бүх данс</option>{(accounts.data ?? []).filter((account) => account.type === 'expense').map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></label> : null}
       </div>
-      {!query.isLoading && !query.isError && query.data?.length ? <ExpenseAccountingSummary expenses={accountExpenses} selected={filterAccounting} onChange={setFilterAccounting} /> : null}
       {query.isLoading ? <div className="space-y-4"><LoadingBlock className="h-16" /><LoadingBlock className="h-16" /></div> : query.isError ? <ErrorBlock onRetry={() => query.refetch()} /> : query.data?.length ? (
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full text-left text-sm" data-testid="table-expenses">
@@ -273,7 +270,7 @@ export function OperatingExpenses() {
                   </td>}
                 </tr>
               ))}
-              {!filteredExpenses.length && <tr><td colSpan={isViewer ? 7 : 8} className="px-5 py-10 text-center text-sm text-muted-foreground">Сонгосон сар, данс болон бичилтийн төлөвт тохирох зардал алга.</td></tr>}
+              {!filteredExpenses.length && <tr><td colSpan={isViewer ? 7 : 8} className="px-5 py-10 text-center text-sm text-muted-foreground">Сонгосон сар, дансанд тохирох зардал алга.</td></tr>}
             </tbody>
             {filteredExpenses.length > 0 && (
               <tfoot className="border-t-2 border-border bg-secondary/40 text-sm" data-testid="tfoot-expenses-total">
