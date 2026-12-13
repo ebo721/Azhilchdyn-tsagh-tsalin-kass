@@ -1442,6 +1442,14 @@ paths:
       operationId: listCashTransactions
       tags: [cash]
       summary: List cash transactions
+      parameters:
+        - name: month
+          in: query
+          required: false
+          description: Optional calendar month filter (YYYY-MM). Matches incomeMonth for income rows and date month for non-income rows.
+          schema:
+            type: string
+            pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
       responses:
         "200":
           description: Cash transactions
@@ -1451,6 +1459,8 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/CashTransaction"
+        "400":
+          description: Invalid month parameter
     post:
       operationId: createCashTransaction
       tags: [cash]

@@ -3150,6 +3150,13 @@ export const ListCashPayableSettlementsResponse = zod.array(ListCashPayableSettl
 /**
  * @summary List cash transactions
  */
+export const listCashTransactionsQueryMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
+export const ListCashTransactionsQueryParams = zod.object({
+  "month": zod.coerce.string().regex(listCashTransactionsQueryMonthRegExp).optional().describe('Optional calendar month filter (YYYY-MM). Matches incomeMonth for income rows and date month for non-income rows.')
+})
+
 export const listCashTransactionsResponseIncomeMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
 
 

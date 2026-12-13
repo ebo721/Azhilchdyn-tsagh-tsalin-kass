@@ -232,7 +232,11 @@ export function CashLegacy() {
 
 export function Cash() {
   const session = useGetAuthSession();
-  const list = useListCashTransactions();
+  const [filterMonth, setFilterMonth] = useState(currentMonth());
+  const listParams = { month: filterMonth };
+  const list = useListCashTransactions(listParams, {
+    query: { queryKey: getListCashTransactionsQueryKey(listParams) },
+  });
   const closures = useListCashClosures();
   const chartAccounts = useListChartOfAccounts();
   const create = useCreateCashTransaction();
@@ -250,7 +254,6 @@ export function Cash() {
   const [journalBankTransactionId, setJournalBankTransactionId] = useState('');
   const [open, setOpen] = useState(false);
   const [detailId, setDetailId] = useState<number | null>(null);
-  const [filterMonth, setFilterMonth] = useState(currentMonth());
   const payableSettlements = useListCashPayableSettlements({ month: filterMonth }, {
     query: { queryKey: getListCashPayableSettlementsQueryKey({ month: filterMonth }), refetchOnMount: 'always', staleTime: 0 },
   });
