@@ -89,6 +89,11 @@ import {
   ConfirmOperatingExpensePaymentResponse,
   CancelOperatingExpensePaymentParams,
   CancelOperatingExpensePaymentResponse,
+  PreviewOperatingExpenseEtaxImportBody,
+  PreviewOperatingExpenseEtaxImportResponse,
+  ConfirmOperatingExpenseEtaxImportBody,
+  ConfirmOperatingExpenseEtaxImportResponse,
+  DeleteOperatingExpenseEtaxReceiptParams,
   CreateDeletionRequestBody,
   CreateDeletionRequestResponse,
   ListDeletionRequestsResponse,
@@ -143,6 +148,7 @@ import {
   inventoryIssueConsumptionsTable,
   fixedAssetsTable,
   operatingExpensesTable,
+  operatingExpenseEtaxReceiptsTable,
   deletionRequestsTable,
   shiftTemplatesTable,
   chartOfAccountsTable,
@@ -162,7 +168,8 @@ import { postJournalEntry, voidJournalEntry } from "../lib/journal-posting.js";
 import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import * as shared from "../lib/route-shared.js";
 import { operatingExpenseAccountingStatuses } from "../lib/operating-expense-accounting.js";
-import { operatingExpenseBankSummaries } from "../lib/operating-expense-helpers.js";
+import { operatingExpenseBankSummaries, operatingExpenseEtaxReceipts } from "../lib/operating-expense-helpers.js";
+import { EtaxImportError, matchEtaxReceiptsToExpenses, parseEtaxWorkbook } from "../lib/etax-import.js";
 import type { SalaryHistoryRow, PayrollCalculationData, Tx } from "../lib/route-shared.js";
 
 const router: IRouter = Router();
@@ -202,15 +209,19 @@ router.get("/operating-expenses", async (_req, res, next) => {
     const rows = await db.select().from(operatingExpensesTable);
     const accounts = await db.select().from(chartOfAccountsTable);
     const names = new Map(accounts.map((account) => [account.id, account.name]));
-    const statuses = await operatingExpenseAccountingStatuses(rows.map(row => row.id));
-    const bankSummaries = await operatingExpenseBankSummaries(
-      rows.map((row) => row.bankTransactionId).filter((id): id is number => id !== null),
-    );
+    const rowIds = rows.map((row) => row.id);
+    const [statuses, bankSummaries, etaxReceiptsByExpense] = await Promise.all([
+      operatingExpenseAccountingStatuses(rowIds),
+      operatingExpenseBankSummaries(
+        rows.map((row) => row.bankTransactionId).filter((id): id is number => id !== null),
+      ),
+      operatingExpenseEtaxReceipts(rowIds),
+    ]);
     res.json(ListOperatingExpensesResponse.parse(await Promise.all(rows.map((row) => {
       const category = names.get(row.accountId);
       if (!category) throw new Error(`Operating expense account ${row.accountId} is missing`);
       const bankSummary = row.bankTransactionId !== null ? (bankSummaries.get(row.bankTransactionId) ?? null) : null;
-      return operatingExpenseResponse(row, category, statuses.get(row.id), bankSummary);
+      return operatingExpenseResponse(row, category, statuses.get(row.id), bankSummary, etaxReceiptsByExpense.get(row.id) ?? []);
     }))));
   } catch (error) { next(error); }
 });
@@ -437,6 +448,178 @@ router.delete("/operating-expenses/:id", async (req, res, next) => {
     if (deleted === "missing") { res.status(404).json({ error: "Зардал олдсонгүй" }); return; }
     if (deleted === "closed") { res.status(409).json({ error: "Өндөрлөсөн өдрийн зардлыг устгах боломжгүй" }); return; }
     if (deleted === "ownership_conflict") { res.status(409).json({ error: "Энэ төлбөр өөр эх баримтад харьяалагдаж байна. Холбоосын зөрүүг эх баримтаар тусад нь шийдвэрлэнэ үү" }); return; }
+    res.status(204).send();
+  } catch (error) { next(error); }
+});
+
+router.post("/operating-expenses/etax/preview", async (req, res, next) => {
+  try {
+    const parsed = PreviewOperatingExpenseEtaxImportBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "eTax файлын мэдээлэл буруу байна" });
+      return;
+    }
+    const { contentBase64, month } = parsed.data;
+    const buffer = Buffer.from(contentBase64, "base64");
+    const allReceipts = await parseEtaxWorkbook(buffer);
+    const monthsInFile = [...new Set(allReceipts.map((r) => r.receiptDate.slice(0, 7)))].sort().reverse();
+    const filteredReceipts = month
+      ? allReceipts.filter((r) => r.receiptDate.startsWith(`${month}-`))
+      : allReceipts;
+
+    const [expenses, existingReceipts] = await Promise.all([
+      db.select().from(operatingExpensesTable),
+      db.select({
+        ddtd: operatingExpenseEtaxReceiptsTable.ddtd,
+        operatingExpenseId: operatingExpenseEtaxReceiptsTable.operatingExpenseId,
+      }).from(operatingExpenseEtaxReceiptsTable),
+    ]);
+    const bankSummaries = await operatingExpenseBankSummaries(
+      expenses.map((row) => row.bankTransactionId).filter((id): id is number => id !== null),
+    );
+    const existingByDdtd = new Map(existingReceipts.map((r) => [r.ddtd, r.operatingExpenseId]));
+    const candidates = expenses.map((ex) => {
+      const bank = ex.bankTransactionId !== null ? bankSummaries.get(ex.bankTransactionId) : undefined;
+      return {
+        id: ex.id,
+        date: String(ex.date),
+        amount: Number(ex.amount),
+        description: ex.description,
+        bankCounterparty: bank?.counterparty ?? "",
+        bankDescription: bank?.description ?? "",
+      };
+    });
+    const matched = matchEtaxReceiptsToExpenses(filteredReceipts, candidates, existingByDdtd);
+    res.json(PreviewOperatingExpenseEtaxImportResponse.parse({
+      totalInFile: allReceipts.length,
+      filteredCount: matched.length,
+      monthsInFile,
+      receipts: matched,
+    }));
+  } catch (error) {
+    if (error instanceof EtaxImportError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    next(error);
+  }
+});
+
+router.post("/operating-expenses/etax/confirm", async (req, res, next) => {
+  try {
+    const parsed = ConfirmOperatingExpenseEtaxImportBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Баталгаажуулах мэдээлэл буруу байна" });
+      return;
+    }
+    const session = await getStaffSession(req);
+    const confirmedBy = session?.id ?? null;
+
+    const result = await db.transaction(async (tx) => {
+      let confirmedCount = 0;
+      let createdExpenseCount = 0;
+      let skippedCount = 0;
+
+      const ddtds = parsed.data.items.map((item) => item.ddtd.trim());
+      const already = ddtds.length > 0
+        ? await tx
+            .select({ ddtd: operatingExpenseEtaxReceiptsTable.ddtd })
+            .from(operatingExpenseEtaxReceiptsTable)
+            .where(inArray(operatingExpenseEtaxReceiptsTable.ddtd, ddtds))
+        : [];
+      const existingDdtdSet = new Set(already.map((r) => r.ddtd));
+
+      for (const item of parsed.data.items) {
+        const ddtd = item.ddtd.trim();
+        if (existingDdtdSet.has(ddtd)) {
+          skippedCount += 1;
+          continue;
+        }
+        if (!isValidCalendarDate(item.receiptDate)) {
+          throw new EtaxImportError(`Баримтын огноо буруу байна: ${item.receiptDate}`);
+        }
+
+        let targetExpenseId: number;
+        let matchType: "auto" | "manual" | "created";
+
+        if (item.action === "link") {
+          if (!item.operatingExpenseId) {
+            throw new EtaxImportError(`ДДТД ${ddtd}: холбох зардал сонгоогүй байна`);
+          }
+          const [expense] = await tx
+            .select({ id: operatingExpensesTable.id })
+            .from(operatingExpensesTable)
+            .where(eq(operatingExpensesTable.id, item.operatingExpenseId));
+          if (!expense) {
+            throw new EtaxImportError(`Зардал #${item.operatingExpenseId} олдсонгүй`);
+          }
+          targetExpenseId = expense.id;
+          matchType = item.matchType === "manual" ? "manual" : "auto";
+        } else {
+          if (!item.accountId) {
+            throw new EtaxImportError(`ДДТД ${ddtd}: шинэ зардлын данс сонгоогүй байна`);
+          }
+          const account = await lockedExpenseAccount(tx, item.accountId);
+          if (!account) {
+            throw new EtaxImportError(`ДДТД ${ddtd}: зардлын хүчинтэй данс сонгоно уу`);
+          }
+          const description = (item.description ?? "").trim() || item.vendorName.trim();
+          const [created] = await tx
+            .insert(operatingExpensesTable)
+            .values({
+              description,
+              accountId: account.id,
+              date: item.receiptDate,
+              amount: money(item.totalAmount),
+            })
+            .returning({ id: operatingExpensesTable.id });
+          targetExpenseId = created.id;
+          matchType = "created";
+          createdExpenseCount += 1;
+        }
+
+        await tx.insert(operatingExpenseEtaxReceiptsTable).values({
+          operatingExpenseId: targetExpenseId,
+          ddtd,
+          receiptDate: item.receiptDate,
+          vendorName: item.vendorName.trim(),
+          vendorTin: item.vendorTin.trim(),
+          vatAmount: money(item.vatAmount),
+          totalAmount: money(item.totalAmount),
+          taxType: item.taxType.trim(),
+          source: item.source.trim(),
+          status: item.status.trim(),
+          matchType,
+          confirmedBy,
+        });
+        existingDdtdSet.add(ddtd);
+        confirmedCount += 1;
+      }
+
+      return { confirmedCount, createdExpenseCount, skippedCount };
+    });
+
+    res.json(ConfirmOperatingExpenseEtaxImportResponse.parse(result));
+  } catch (error) {
+    if (error instanceof EtaxImportError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    next(error);
+  }
+});
+
+router.delete("/operating-expenses/etax/:id", async (req, res, next) => {
+  try {
+    const { id } = DeleteOperatingExpenseEtaxReceiptParams.parse(req.params);
+    const deleted = await db
+      .delete(operatingExpenseEtaxReceiptsTable)
+      .where(eq(operatingExpenseEtaxReceiptsTable.id, id))
+      .returning({ id: operatingExpenseEtaxReceiptsTable.id });
+    if (deleted.length === 0) {
+      res.status(404).json({ error: "eTax баримт олдсонгүй" });
+      return;
+    }
     res.status(204).send();
   } catch (error) { next(error); }
 });
