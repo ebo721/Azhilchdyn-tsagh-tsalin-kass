@@ -159,6 +159,7 @@ import type {
   JournalVoidResult,
   ListAttendanceClosuresParams,
   ListAttendanceParams,
+  ListBankTransactionsParams,
   ListCashPayableSettlementsParams,
   ListFixedAssetBankSuggestionsParams,
   ListInventoryPurchasesParams,
@@ -7174,20 +7175,27 @@ export const useCloseCashDay = <TError = ErrorType<unknown>,
       return useMutation(getCloseCashDayMutationOptions(options));
     }
 
-export const getListBankTransactionsUrl = () => {
+export const getListBankTransactionsUrl = (params?: ListBankTransactionsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/bank-transactions`
+  return stringifiedParams.length > 0 ? `/api/bank-transactions?${stringifiedParams}` : `/api/bank-transactions`
 }
 
 /**
  * @summary List imported bank transactions
  */
-export const listBankTransactions = async ( options?: Parameters<typeof customFetch>[1]): Promise<BankTransaction[]> => {
+export const listBankTransactions = async (params?: ListBankTransactionsParams, options?: Parameters<typeof customFetch>[1]): Promise<BankTransaction[]> => {
 
-  return customFetch<BankTransaction[]>(getListBankTransactionsUrl(),
+  return customFetch<BankTransaction[]>(getListBankTransactionsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -7200,23 +7208,23 @@ export const listBankTransactions = async ( options?: Parameters<typeof customFe
 
 
 
-export const getListBankTransactionsQueryKey = () => {
+export const getListBankTransactionsQueryKey = (params?: ListBankTransactionsParams,) => {
     return [
-    `/api/bank-transactions`
+    `/api/bank-transactions`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListBankTransactionsQueryOptions = <TData = Awaited<ReturnType<typeof listBankTransactions>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listBankTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListBankTransactionsQueryOptions = <TData = Awaited<ReturnType<typeof listBankTransactions>>, TError = ErrorType<ErrorResponse>>(params?: ListBankTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listBankTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListBankTransactionsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListBankTransactionsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBankTransactions>>> = ({ signal }) => listBankTransactions({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBankTransactions>>> = ({ signal }) => listBankTransactions(params, { signal, ...requestOptions });
 
 
 
@@ -7226,19 +7234,19 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListBankTransactionsQueryResult = NonNullable<Awaited<ReturnType<typeof listBankTransactions>>>
-export type ListBankTransactionsQueryError = ErrorType<unknown>
+export type ListBankTransactionsQueryError = ErrorType<ErrorResponse>
 
 
 /**
  * @summary List imported bank transactions
  */
 
-export function useListBankTransactions<TData = Awaited<ReturnType<typeof listBankTransactions>>, TError = ErrorType<unknown>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listBankTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export function useListBankTransactions<TData = Awaited<ReturnType<typeof listBankTransactions>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListBankTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listBankTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getListBankTransactionsQueryOptions(options)
+  const queryOptions = getListBankTransactionsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

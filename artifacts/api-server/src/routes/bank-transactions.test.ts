@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { db, usersTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { bankTransactionsTable, db, usersTable } from "@workspace/db";
+import { eq, inArray } from "drizzle-orm";
 import app from "../app";
 import { createStaffSession, hrCookie } from "../lib/hr-session";
 import { findKapitronHeaderRow, isExcludedBankFee } from "./bank-transactions";
@@ -112,6 +112,54 @@ describe("bank transaction route", () => {
         fetch(`${baseUrl}/api/unclear-transactions`, { headers: { cookie } }),
       ]);
       assert.deepEqual(responses.map(({ status }) => status), [200, 200, 403]);
+    }
+  });
+
+  it("filters GET /api/bank-transactions by optional month matching transactionAt.slice(0, 7) across month and year boundaries", async () => {
+    const insertedIds: number[] = [];
+    try {
+      const fixtures = [
+        { at: "2099-11-30T16:30:00.000Z", label: "nov-utc1630-ub-next-day", expectedMonth: "2099-11" },
+        { at: "2099-11-30T23:59:59.000Z", label: "nov-end-235959", expectedMonth: "2099-11" },
+        { at: "2099-12-01T00:00:00.000Z", label: "dec-start-000000", expectedMonth: "2099-12" },
+        { at: "2099-12-31T23:59:59.000Z", label: "dec-year-end", expectedMonth: "2099-12" },
+        { at: "2100-01-01T00:00:00.000Z", label: "jan-next-year-start", expectedMonth: "2100-01" },
+      ];
+      for (const fixture of fixtures) {
+        const [row] = await db.insert(bankTransactionsTable).values({
+          transactionAt: new Date(fixture.at),
+          type: "expense",
+          amount: 1000,
+          description: fixture.label,
+          fingerprint: `month-boundary-${process.pid}-${fixture.label}-${randomUUID()}`,
+        }).returning({ id: bankTransactionsTable.id });
+        insertedIds.push(row.id);
+      }
+
+      const fullRes = await fetch(`${baseUrl}/api/bank-transactions`, { headers: { cookie: accountantSessionCookie } });
+      assert.equal(fullRes.status, 200);
+      const fullRows = await fullRes.json() as Array<{ id: number; transactionAt: string }>;
+      const fullFixtureIds = new Set(fullRows.filter((r) => insertedIds.includes(r.id)).map((r) => r.id));
+      assert.equal(fullFixtureIds.size, insertedIds.length);
+
+      for (const month of ["2099-11", "2099-12", "2100-01"]) {
+        const res = await fetch(`${baseUrl}/api/bank-transactions?month=${month}`, { headers: { cookie: accountantSessionCookie } });
+        assert.equal(res.status, 200);
+        const rows = await res.json() as Array<{ id: number; transactionAt: string }>;
+        const expected = fullRows.filter((r) => r.transactionAt.slice(0, 7) === month);
+        assert.deepEqual(rows, expected);
+        const expectedLabels = fixtures.filter((f) => f.expectedMonth === month);
+        assert.equal(rows.filter((r) => insertedIds.includes(r.id)).length, expectedLabels.length);
+      }
+
+      for (const invalid of ["2026-13", "2026-00", "2026-1", "2026-12-01", "invalid"]) {
+        const res = await fetch(`${baseUrl}/api/bank-transactions?month=${invalid}`, { headers: { cookie: accountantSessionCookie } });
+        assert.equal(res.status, 400);
+      }
+    } finally {
+      if (insertedIds.length) {
+        await db.delete(bankTransactionsTable).where(inArray(bankTransactionsTable.id, insertedIds));
+      }
     }
   });
 });

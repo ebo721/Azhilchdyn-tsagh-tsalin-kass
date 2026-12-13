@@ -3457,6 +3457,13 @@ export const CloseCashDayResponse = zod.object({
 /**
  * @summary List imported bank transactions
  */
+export const listBankTransactionsQueryMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
+export const ListBankTransactionsQueryParams = zod.object({
+  "month": zod.coerce.string().regex(listBankTransactionsQueryMonthRegExp).optional().describe('Optional YYYY-MM month filter matching transactionAt.slice(0, 7)')
+})
+
 export const listBankTransactionsResponseInternalTransferDefault = false;
 export const listBankTransactionsResponseTransferPeerIdDefault = null;
 export const listBankTransactionsResponseJournalEntryIdDefault = null;

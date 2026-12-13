@@ -250,6 +250,7 @@ export * from './journalTrialBalanceAccountType';
 export * from './journalVoidResult';
 export * from './listAttendanceClosuresParams';
 export * from './listAttendanceParams';
+export * from './listBankTransactionsParams';
 export * from './listCashPayableSettlementsParams';
 export * from './listFixedAssetBankSuggestionsParams';
 export * from './listInventoryPurchasesParams';

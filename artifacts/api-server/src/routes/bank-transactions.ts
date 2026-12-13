@@ -38,6 +38,7 @@ import {
   LinkBankTransactionToCashResponse,
   ListBankTransactionCashSuggestionsParams,
   ListBankTransactionCashSuggestionsResponse,
+  ListBankTransactionsQueryParams,
   ListBankTransactionsResponse,
   ListBankAccountsResponse,
   ListUnclearTransactionsResponse,
@@ -70,7 +71,7 @@ import {
   UpdateBankTransactionAccountParams,
   UpdateBankTransactionAccountResponse,
 } from "@workspace/api-zod";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { bankInternalTransfersTable, bankAccountsTable, bankTransactionsTable, cashClosuresTable, cashTransactionsTable, chartOfAccountsTable, db, deletionRequestsTable, employeesTable, inventorySuppliersTable, journalEntriesTable, journalLinesTable, operatingExpensesTable, payablesTable, receivablesTable } from "@workspace/db";
 import { getStaffSession } from "../lib/hr-session.js";
 import { syncOperatingExpenseForBankCash } from "../lib/operating-expense-sync.js";
@@ -377,18 +378,44 @@ router.delete("/bank-transactions/:id/pair-transfer", async (req, res, next) => 
     res.status(204).send();
   } catch (error) { next(error); }
 });
-router.get("/bank-transactions", async (_req, res, next) => {
+router.get("/bank-transactions", async (req, res, next) => {
   try {
+    const parsedQuery = ListBankTransactionsQueryParams.safeParse(req.query);
+    if (!parsedQuery.success) {
+      res.status(400).json({ error: "Сарын формат YYYY-MM байна" });
+      return;
+    }
+    const { month } = parsedQuery.data;
+    const whereClause = month
+      ? (() => {
+          const [year, monthNum] = month.split("-").map(Number);
+          const start = new Date(Date.UTC(year, monthNum - 1, 1, 0, 0, 0, 0));
+          const nextStart = new Date(Date.UTC(year, monthNum, 1, 0, 0, 0, 0));
+          return and(
+            isNull(bankTransactionsTable.unclearAt),
+            gte(bankTransactionsTable.transactionAt, start),
+            lt(bankTransactionsTable.transactionAt, nextStart),
+          );
+        })()
+      : isNull(bankTransactionsTable.unclearAt);
     const rows = await db.select({
       transaction: bankTransactionsTable,
       accountCode: chartOfAccountsTable.code,
       accountName: chartOfAccountsTable.name,
     }).from(bankTransactionsTable)
       .leftJoin(chartOfAccountsTable, eq(bankTransactionsTable.accountId, chartOfAccountsTable.id))
-      .where(isNull(bankTransactionsTable.unclearAt))
+      .where(whereClause)
       .orderBy(desc(bankTransactionsTable.transactionAt), desc(bankTransactionsTable.id));
+    const rowIds = rows.map((row) => row.transaction.id);
     const [pairs, linkSummaries] = await Promise.all([
-      db.select().from(bankInternalTransfersTable),
+      month
+        ? (rowIds.length > 0
+            ? db.select().from(bankInternalTransfersTable).where(or(
+                inArray(bankInternalTransfersTable.outBankTransactionId, rowIds),
+                inArray(bankInternalTransfersTable.inBankTransactionId, rowIds),
+              ))
+            : Promise.resolve([]))
+        : db.select().from(bankInternalTransfersTable),
       loadBankTransactionLinkSummaries(rows.map((row) => row.transaction)),
     ]);
     const peers = new Map(pairs.flatMap(pair => [

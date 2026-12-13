@@ -454,7 +454,14 @@ export function bankDateTimeLabel(value: string) {
 }
 
 export function BankTransactions() {
-  const list = useListBankTransactions();
+  const searchParams = new URLSearchParams(useSearch());
+  const peerParam = Number(searchParams.get('transferPeerId')) || null;
+  const transactionParam = Number(searchParams.get('transactionId')) || null;
+  const [filterMonth, setFilterMonth] = useState(currentMonth());
+  const listParams = transactionParam || peerParam ? undefined : { month: filterMonth };
+  const list = useListBankTransactions(listParams, {
+    query: { queryKey: getListBankTransactionsQueryKey(listParams) },
+  });
   const bankAccounts = useListBankAccounts();
   const chartAccounts = useListChartOfAccounts();
   const createBankAccount = useCreateBankAccount();
@@ -478,15 +485,11 @@ export function BankTransactions() {
   const [importResult, setImportResult] = useState<BankTransactionImportResult | null>(null);
   const [selectedBank, setSelectedBank] = useState<BankTransaction | null>(null);
   const [debtBank, setDebtBank] = useState<BankTransaction | null>(null);
-  const searchParams = new URLSearchParams(useSearch());
-  const peerParam = Number(searchParams.get('transferPeerId')) || null;
-  const transactionParam = Number(searchParams.get('transactionId')) || null;
   const [view, setView] = useState<'all' | 'unlinked' | 'linked' | 'paired'>(searchParams.get('view') === 'paired' || peerParam ? 'paired' : 'all');
   const [transferBank, setTransferBank] = useState<BankTransaction | null>(null);
   useEffect(() => { if (peerParam || searchParams.get('view') === 'paired') setView('paired'); }, [peerParam, searchParams.get('view')]);
   const [debtMode, setDebtMode] = useState<'create' | 'settle'>('create');
   const [incomeMonth, setIncomeMonth] = useState(currentMonth());
-  const [filterMonth, setFilterMonth] = useState(currentMonth());
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const [bankTypeFilter, setBankTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
