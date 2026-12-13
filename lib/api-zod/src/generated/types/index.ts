@@ -252,6 +252,7 @@ export * from './listAttendanceClosuresParams';
 export * from './listAttendanceParams';
 export * from './listBankTransactionsParams';
 export * from './listCashPayableSettlementsParams';
+export * from './listCashTransactionsParams';
 export * from './listFixedAssetBankSuggestionsParams';
 export * from './listInventoryPurchasesParams';
 export * from './listJournalEntriesParams';

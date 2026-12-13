@@ -115,4 +115,55 @@ describe("read-only cash detail and directly linked bank facts", () => {
     assert.equal((await call(linkedId)).status, 404);
     await db.update(bankTransactionsTable).set({ unclearAt: null }).where(eq(bankTransactionsTable.id, bankIds[0]));
   });
+
+  it("filters GET /cash/transactions by optional month using incomeMonth for income and date for non-income across boundaries", async () => {
+    const extraIds: number[] = [];
+    try {
+      const inserted = await db.insert(cashTransactionsTable).values([
+        // incomeMonth != date month (received in Dec 2099 for Nov 2099 income)
+        { type: "income", category: "Борлуулалт", description: `${prefix} dec-for-nov-income`, amount: 500, date: "2099-12-11", incomeMonth: "2099-11" },
+        // incomeMonth === null -> excluded from ?month= queries (matches Cash.tsx row.incomeMonth === filterMonth), kept in unfiltered list
+        { type: "income", category: "Борлуулалт", description: `${prefix} null-income-month`, amount: 200, date: "2099-12-05", incomeMonth: null },
+        // Month boundary expenses
+        { type: "expense", category: "Бусад", description: `${prefix} nov-end-expense`, amount: 100, date: "2099-11-30" },
+        { type: "expense", category: "Бусад", description: `${prefix} dec-start-expense`, amount: 150, date: "2099-12-01" },
+        // Year boundary expenses
+        { type: "expense", category: "Бусад", description: `${prefix} dec-year-end-expense`, amount: 300, date: "2099-12-31" },
+        { type: "expense", category: "Бусад", description: `${prefix} jan-next-year-expense`, amount: 400, date: "2100-01-01" },
+      ]).returning({ id: cashTransactionsTable.id });
+      const [decForNovId, nullIncomeId, novEndId, decStartId, decYearEndId, janStartId] = inserted.map((r) => r.id);
+      extraIds.push(...inserted.map((r) => r.id));
+
+      const fullRes = await fetch(`${root}/cash/transactions`, { headers: { cookie: cashCookie } });
+      assert.equal(fullRes.status, 200);
+      const fullRows = await fullRes.json() as Array<{ id: number; type: string; date: string; incomeMonth: string | null }>;
+      assert.equal(fullRows.filter((r) => extraIds.includes(r.id)).length, extraIds.length);
+
+      const expectedByMonth: Record<string, number[]> = {
+        "2099-11": [decForNovId, novEndId],
+        "2099-12": [decYearEndId, decStartId],
+        "2100-01": [janStartId],
+      };
+
+      for (const [month, expectedIds] of Object.entries(expectedByMonth)) {
+        const res = await fetch(`${root}/cash/transactions?month=${month}`, { headers: { cookie: cashCookie } });
+        assert.equal(res.status, 200);
+        const rows = await res.json() as Array<{ id: number; type: string; date: string; incomeMonth: string | null }>;
+        const expectedFromFull = fullRows.filter((r) => (r.type === "income" ? r.incomeMonth === month : r.date.startsWith(month)));
+        assert.deepEqual(rows, expectedFromFull);
+        assert.deepEqual(rows.filter((r) => extraIds.includes(r.id)).map((r) => r.id), expectedIds);
+        // incomeMonth === null must not appear in any month-filtered response
+        assert.equal(rows.some((r) => r.id === nullIncomeId), false);
+      }
+
+      for (const invalid of ["2026-13", "2026-00", "2026-1", "2026-12-01", "invalid"]) {
+        const res = await fetch(`${root}/cash/transactions?month=${invalid}`, { headers: { cookie: cashCookie } });
+        assert.equal(res.status, 400);
+      }
+    } finally {
+      if (extraIds.length) {
+        await db.delete(cashTransactionsTable).where(inArray(cashTransactionsTable.id, extraIds));
+      }
+    }
+  });
 });

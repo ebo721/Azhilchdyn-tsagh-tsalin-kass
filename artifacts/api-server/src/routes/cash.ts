@@ -28,6 +28,7 @@ import {
   ListShiftPlansResponse,
   ListShiftsResponse,
   RevertPayrollAdvanceApprovalQueryParams,
+  ListCashTransactionsQueryParams,
   ListCashTransactionsResponse,
   GetCashTransactionDetailParams,
   GetCashTransactionDetailResponse,
@@ -132,7 +133,7 @@ import {
   UpdateChartOfAccountResponse,
   DeleteChartOfAccountParams,
 } from "@workspace/api-zod";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import {
   attendanceTable,
   cashTransactionsTable,
@@ -286,16 +287,34 @@ router.get("/cash/summary", async (_req, res, next) => {
   }
 });
 
-async function loadCashTransactions(id?: number) {
+async function loadCashTransactions(id?: number, month?: string) {
+    const monthFilter = month
+      ? (() => {
+          const [year, monthNum] = month.split("-").map(Number);
+          const startDate = `${month}-01`;
+          const nextYear = monthNum === 12 ? year + 1 : year;
+          const nextMonth = monthNum === 12 ? 1 : monthNum + 1;
+          const nextStartDate = `${String(nextYear).padStart(4, "0")}-${String(nextMonth).padStart(2, "0")}-01`;
+          return or(
+            and(eq(cashTransactionsTable.type, "income"), eq(cashTransactionsTable.incomeMonth, month)),
+            and(ne(cashTransactionsTable.type, "income"), gte(cashTransactionsTable.date, startDate), lt(cashTransactionsTable.date, nextStartDate)),
+          );
+        })()
+      : undefined;
     const rows = await db.select({
       transaction: cashTransactionsTable,
       accountCode: chartOfAccountsTable.code,
       accountName: chartOfAccountsTable.name,
     }).from(cashTransactionsTable)
       .leftJoin(chartOfAccountsTable, eq(cashTransactionsTable.accountId, chartOfAccountsTable.id))
-      .where(and(isNull(cashTransactionsTable.unclearAt), id === undefined ? undefined : eq(cashTransactionsTable.id, id)))
+      .where(and(
+        isNull(cashTransactionsTable.unclearAt),
+        id === undefined ? undefined : eq(cashTransactionsTable.id, id),
+        monthFilter,
+      ))
       .orderBy(desc(cashTransactionsTable.date), desc(cashTransactionsTable.id));
     if (!rows.length) return [];
+    const rowIds = rows.map(({ transaction }) => transaction.id);
     const purchaseIds = rows.filter(({ transaction }) => transaction.sourceType === "inventory_purchase")
       .map(({ transaction }) => parseInventoryPurchaseIdFromSourceKey(transaction.sourceKey))
       .filter((value): value is number => value !== null);
@@ -303,7 +322,13 @@ async function loadCashTransactions(id?: number) {
       db.select({
         cashTransactionId: operatingExpensesTable.cashTransactionId,
         category: chartOfAccountsTable.name,
-      }).from(operatingExpensesTable).innerJoin(chartOfAccountsTable, eq(chartOfAccountsTable.id, operatingExpensesTable.accountId)).where(id === undefined ? isNotNull(operatingExpensesTable.cashTransactionId) : eq(operatingExpensesTable.cashTransactionId, id)),
+      }).from(operatingExpensesTable).innerJoin(chartOfAccountsTable, eq(chartOfAccountsTable.id, operatingExpensesTable.accountId)).where(
+        id !== undefined
+          ? eq(operatingExpensesTable.cashTransactionId, id)
+          : month !== undefined
+            ? inArray(operatingExpensesTable.cashTransactionId, rowIds)
+            : isNotNull(operatingExpensesTable.cashTransactionId),
+      ),
       purchaseIds.length
         ? db.select({ id: inventoryPurchasesTable.id, materialType: inventoryPurchasesTable.materialType }).from(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, purchaseIds))
         : Promise.resolve([]),
@@ -364,9 +389,14 @@ router.get("/cash/payable-settlements", async (req, res, next) => {
   }
 });
 
-router.get("/cash/transactions", async (_req, res, next) => {
+router.get("/cash/transactions", async (req, res, next) => {
   try {
-    res.json(await loadCashTransactions());
+    const parsedQuery = ListCashTransactionsQueryParams.safeParse(req.query);
+    if (!parsedQuery.success) {
+      res.status(400).json({ error: "Сарын формат YYYY-MM байна" });
+      return;
+    }
+    res.json(await loadCashTransactions(undefined, parsedQuery.data.month));
   } catch (error) {
     next(error);
   }

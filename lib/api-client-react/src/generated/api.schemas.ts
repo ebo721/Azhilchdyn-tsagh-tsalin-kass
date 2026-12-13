@@ -3932,6 +3932,14 @@ export type ListCashPayableSettlementsParams = {
 month: string;
 };
 
+export type ListCashTransactionsParams = {
+/**
+ * Optional calendar month filter (YYYY-MM). Matches incomeMonth for income rows and date month for non-income rows.
+ * @pattern ^\d{4}-(0[1-9]|1[0-2])$
+ */
+month?: string;
+};
+
 export type ListBankTransactionsParams = {
 /**
  * Optional YYYY-MM month filter matching transactionAt.slice(0, 7)
