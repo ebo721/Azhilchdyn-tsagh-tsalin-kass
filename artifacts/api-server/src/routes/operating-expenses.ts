@@ -152,7 +152,6 @@ import {
 import { getStaffRole, getStaffSession, type StaffRole } from "../lib/hr-session.js";
 import { planPayrollAdvancePayment } from "../lib/payroll-advance-payment.js";
 import { planShiftPlanCopy } from "../lib/shift-plan-copy.js";
-import { reconcileOperatingExpenses } from "../lib/operating-expense-sync.js";
 import { bankSuggestionScore } from "../lib/bank-suggestion-score.js";
 import {
   cashAccountForCategory,
@@ -198,12 +197,9 @@ const { dispatchApprovedDeletion, isCashDateClosed, operatingExpenseResponse, op
 
 
 
-router.get("/operating-expenses", async (req, res, next) => {
+router.get("/operating-expenses", async (_req, res, next) => {
   try {
-    const rows = await db.transaction((tx) => reconcileOperatingExpenses(tx, (stats) => {
-      if (stats.elapsedMs > 1000) req.log.warn(stats, "Slow operating expense reconciliation");
-      else req.log.debug(stats, "Operating expense reconciliation");
-    })) as Array<typeof operatingExpensesTable.$inferSelect>;
+    const rows = await db.select().from(operatingExpensesTable);
     const accounts = await db.select().from(chartOfAccountsTable);
     const names = new Map(accounts.map((account) => [account.id, account.name]));
     const statuses = await operatingExpenseAccountingStatuses(rows.map(row => row.id));
