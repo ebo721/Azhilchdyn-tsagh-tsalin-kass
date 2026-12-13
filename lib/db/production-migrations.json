@@ -156,6 +156,10 @@
     {
       "filename": "20261213_payroll_social_insurance_rates.sql",
       "releaseMode": "expand"
+    },
+    {
+      "filename": "20261214_operating_expense_etax_receipts.sql",
+      "releaseMode": "expand"
     }
   ],
   "schemaFingerprint": "89820a9d708f768cc94150d84396e296e841f542831744267999cbda29eeac54"
