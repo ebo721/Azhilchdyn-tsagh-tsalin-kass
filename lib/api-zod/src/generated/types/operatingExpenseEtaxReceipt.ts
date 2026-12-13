@@ -9,7 +9,8 @@ import type { OperatingExpenseEtaxReceiptMatchType } from './operatingExpenseEta
 
 export interface OperatingExpenseEtaxReceipt {
   id: number;
-  operatingExpenseId: number;
+  /** @nullable */
+  operatingExpenseId: number | null;
   ddtd: string;
   receiptDate: string;
   vendorName: string;

@@ -200,6 +200,8 @@ import type {
   OperatingExpenseEtaxConfirmResponse,
   OperatingExpenseEtaxPreviewInput,
   OperatingExpenseEtaxPreviewResponse,
+  OperatingExpenseEtaxReceipt,
+  OperatingExpenseEtaxResolveInput,
   OperatingExpenseInput,
   OperatingExpensePaymentInput,
   PartyLedger,
@@ -12179,6 +12181,155 @@ export const useConfirmOperatingExpenseEtaxImport = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getConfirmOperatingExpenseEtaxImportMutationOptions(options));
+    }
+
+export const getListUnlinkedOperatingExpenseEtaxReceiptsUrl = () => {
+
+
+
+
+  return `/api/operating-expenses/etax/unlinked`
+}
+
+/**
+ * @summary List unlinked eTax receipts saved for later reconciliation
+ */
+export const listUnlinkedOperatingExpenseEtaxReceipts = async ( options?: Parameters<typeof customFetch>[1]): Promise<OperatingExpenseEtaxReceipt[]> => {
+
+  return customFetch<OperatingExpenseEtaxReceipt[]>(getListUnlinkedOperatingExpenseEtaxReceiptsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListUnlinkedOperatingExpenseEtaxReceiptsQueryKey = () => {
+    return [
+    `/api/operating-expenses/etax/unlinked`
+    ] as const;
+    }
+
+
+export const getListUnlinkedOperatingExpenseEtaxReceiptsQueryOptions = <TData = Awaited<ReturnType<typeof listUnlinkedOperatingExpenseEtaxReceipts>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listUnlinkedOperatingExpenseEtaxReceipts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListUnlinkedOperatingExpenseEtaxReceiptsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listUnlinkedOperatingExpenseEtaxReceipts>>> = ({ signal }) => listUnlinkedOperatingExpenseEtaxReceipts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listUnlinkedOperatingExpenseEtaxReceipts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListUnlinkedOperatingExpenseEtaxReceiptsQueryResult = NonNullable<Awaited<ReturnType<typeof listUnlinkedOperatingExpenseEtaxReceipts>>>
+export type ListUnlinkedOperatingExpenseEtaxReceiptsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List unlinked eTax receipts saved for later reconciliation
+ */
+
+export function useListUnlinkedOperatingExpenseEtaxReceipts<TData = Awaited<ReturnType<typeof listUnlinkedOperatingExpenseEtaxReceipts>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listUnlinkedOperatingExpenseEtaxReceipts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListUnlinkedOperatingExpenseEtaxReceiptsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getResolveUnlinkedOperatingExpenseEtaxReceiptUrl = (id: number,) => {
+
+
+
+
+  return `/api/operating-expenses/etax/${id}/resolve`
+}
+
+/**
+ * @summary Link an unlinked eTax receipt to an existing expense or create a new expense
+ */
+export const resolveUnlinkedOperatingExpenseEtaxReceipt = async (id: number,
+    operatingExpenseEtaxResolveInput: OperatingExpenseEtaxResolveInput, options?: Parameters<typeof customFetch>[1]): Promise<OperatingExpenseEtaxReceipt> => {
+
+  return customFetch<OperatingExpenseEtaxReceipt>(getResolveUnlinkedOperatingExpenseEtaxReceiptUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(operatingExpenseEtaxResolveInput)
+  }
+);}
+
+
+
+
+
+export const getResolveUnlinkedOperatingExpenseEtaxReceiptMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolveUnlinkedOperatingExpenseEtaxReceipt>>, TError,{id: number;data: BodyType<OperatingExpenseEtaxResolveInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resolveUnlinkedOperatingExpenseEtaxReceipt>>, TError,{id: number;data: BodyType<OperatingExpenseEtaxResolveInput>}, TContext> => {
+
+const mutationKey = ['resolveUnlinkedOperatingExpenseEtaxReceipt'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resolveUnlinkedOperatingExpenseEtaxReceipt>>, {id: number;data: BodyType<OperatingExpenseEtaxResolveInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  resolveUnlinkedOperatingExpenseEtaxReceipt(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResolveUnlinkedOperatingExpenseEtaxReceiptMutationResult = NonNullable<Awaited<ReturnType<typeof resolveUnlinkedOperatingExpenseEtaxReceipt>>>
+    export type ResolveUnlinkedOperatingExpenseEtaxReceiptMutationBody = BodyType<OperatingExpenseEtaxResolveInput>
+    export type ResolveUnlinkedOperatingExpenseEtaxReceiptMutationError = ErrorType<void>
+
+    /**
+ * @summary Link an unlinked eTax receipt to an existing expense or create a new expense
+ */
+export const useResolveUnlinkedOperatingExpenseEtaxReceipt = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolveUnlinkedOperatingExpenseEtaxReceipt>>, TError,{id: number;data: BodyType<OperatingExpenseEtaxResolveInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resolveUnlinkedOperatingExpenseEtaxReceipt>>,
+        TError,
+        {id: number;data: BodyType<OperatingExpenseEtaxResolveInput>},
+        TContext
+      > => {
+      return useMutation(getResolveUnlinkedOperatingExpenseEtaxReceiptMutationOptions(options));
     }
 
 export const getDeleteOperatingExpenseEtaxReceiptUrl = (id: number,) => {

@@ -13,4 +13,5 @@ export const OperatingExpenseEtaxReceiptMatchType = {
   auto: 'auto',
   manual: 'manual',
   created: 'created',
+  unlinked: 'unlinked',
 } as const;

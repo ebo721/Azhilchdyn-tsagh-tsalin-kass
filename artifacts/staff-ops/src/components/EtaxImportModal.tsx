@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { money, mongolianMonthLabel } from '@/lib/app-shared';
 import {
   getListOperatingExpensesQueryKey,
+  getListUnlinkedOperatingExpenseEtaxReceiptsQueryKey,
   useConfirmOperatingExpenseEtaxImport,
   usePreviewOperatingExpenseEtaxImport,
   type ChartOfAccount,
@@ -59,6 +60,7 @@ export function EtaxImportModal({
   const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonth);
   const [preview, setPreview] = useState<OperatingExpenseEtaxPreviewResponse | null>(null);
   const [decisions, setDecisions] = useState<Record<string, RowDecision>>({});
+  const [saveUnmatched, setSaveUnmatched] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'all' | 'matched' | 'unmatched' | 'already_confirmed'>('all');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -142,6 +144,7 @@ export function EtaxImportModal({
     let unmatched = 0;
     let alreadyConfirmed = 0;
     let selectedToConfirm = 0;
+    let toSaveUnlinked = 0;
     for (const row of rows) {
       if (row.matchStatus === 'matched') matched += 1;
       else if (row.matchStatus === 'already_confirmed') alreadyConfirmed += 1;
@@ -149,10 +152,11 @@ export function EtaxImportModal({
       if (row.matchStatus !== 'already_confirmed') {
         const dec = decisions[row.ddtd];
         if (dec && dec.action !== 'skip') selectedToConfirm += 1;
+        else if (saveUnmatched && !row.isReturnOrCancelled) toSaveUnlinked += 1;
       }
     }
-    return { matched, unmatched, alreadyConfirmed, selectedToConfirm };
-  }, [preview, decisions]);
+    return { matched, unmatched, alreadyConfirmed, selectedToConfirm, toSaveUnlinked };
+  }, [preview, decisions, saveUnmatched]);
 
   const visibleReceipts = useMemo(() => {
     const rows = preview?.receipts ?? [];
@@ -166,7 +170,24 @@ export function EtaxImportModal({
     for (const row of preview.receipts) {
       if (row.matchStatus === 'already_confirmed') continue;
       const dec = decisions[row.ddtd];
-      if (!dec || dec.action === 'skip') continue;
+      if (!dec || dec.action === 'skip') {
+        if (saveUnmatched && !row.isReturnOrCancelled) {
+          items.push({
+            ddtd: row.ddtd,
+            receiptDate: row.receiptDate,
+            vendorName: row.vendorName,
+            vendorTin: row.vendorTin,
+            vatAmount: row.vatAmount,
+            totalAmount: row.totalAmount,
+            taxType: row.taxType,
+            source: row.source,
+            status: row.status,
+            action: 'save_unlinked' as const,
+            matchType: 'unlinked' as const,
+          });
+        }
+        continue;
+      }
       if (dec.action === 'link') {
         if (!dec.operatingExpenseId) {
           setErrorMessage(`"${row.vendorName}" (${row.receiptDate}) баримтын холбох зардлыг сонгоно уу.`);
@@ -223,9 +244,11 @@ export function EtaxImportModal({
       {
         onSuccess: (res) => {
           qc.invalidateQueries({ queryKey: getListOperatingExpensesQueryKey() });
+          qc.invalidateQueries({ queryKey: getListUnlinkedOperatingExpenseEtaxReceiptsQueryKey() });
           window.alert(
-            `eTax баталгаажуулалт амжилттай: ${res.confirmedCount} баримт хадгаллаа`
+            `eTax хадгалалт амжилттай: ${res.confirmedCount} баримт зардалтай холбогдлоо`
             + (res.createdExpenseCount > 0 ? ` (${res.createdExpenseCount} шинэ зардал үүссэн)` : '')
+            + (res.unlinkedCount > 0 ? `, ${res.unlinkedCount} холбогдоогүй баримт хадгалагдлаа` : '')
             + (res.skippedCount > 0 ? `, ${res.skippedCount} давхардсан алгассан` : '')
             + '.',
           );
@@ -503,22 +526,36 @@ export function EtaxImportModal({
           </>
         )}
 
-        <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-          <Button type="button" variant="outline" onClick={onClose}>
-            Хаах
-          </Button>
-          {preview && (
-            <Button
-              type="button"
-              onClick={onConfirm}
-              disabled={confirmMutation.isPending || counts.selectedToConfirm === 0}
-              data-testid="button-confirm-etax-import"
-            >
-              {confirmMutation.isPending
-                ? 'Хадгалж байна...'
-                : `Баталгаажуулах (${counts.selectedToConfirm})`}
+        <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+          {preview ? (
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={saveUnmatched}
+                onChange={(e) => setSaveUnmatched(e.target.checked)}
+                className="size-4 accent-primary"
+                data-testid="checkbox-etax-save-unmatched"
+              />
+              <span>Үлдсэн таараагүй баримтуудыг &quot;Холбогдоогүй eTax баримт&quot; таб-д хадгалах ({counts.toSaveUnlinked})</span>
+            </label>
+          ) : <div />}
+          <div className="flex items-center justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Хаах
             </Button>
-          )}
+            {preview && (
+              <Button
+                type="button"
+                onClick={onConfirm}
+                disabled={confirmMutation.isPending || (counts.selectedToConfirm === 0 && counts.toSaveUnlinked === 0)}
+                data-testid="button-confirm-etax-import"
+              >
+                {confirmMutation.isPending
+                  ? 'Хадгалж байна...'
+                  : `Хадгалах (${counts.selectedToConfirm + counts.toSaveUnlinked})`}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </Modal>

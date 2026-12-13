@@ -2838,6 +2838,40 @@ paths:
               schema: { $ref: "#/components/schemas/OperatingExpenseEtaxConfirmResponse" }
         "400":
           description: Invalid confirmation payload
+  /operating-expenses/etax/unlinked:
+    get:
+      operationId: listUnlinkedOperatingExpenseEtaxReceipts
+      tags: [operations]
+      summary: List unlinked eTax receipts saved for later reconciliation
+      responses:
+        "200":
+          description: Unlinked eTax receipts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/OperatingExpenseEtaxReceipt" }
+  /operating-expenses/etax/{id}/resolve:
+    patch:
+      operationId: resolveUnlinkedOperatingExpenseEtaxReceipt
+      tags: [operations]
+      summary: Link an unlinked eTax receipt to an existing expense or create a new expense
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OperatingExpenseEtaxResolveInput" }
+      responses:
+        "200":
+          description: Resolved eTax receipt
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OperatingExpenseEtaxReceipt" }
+        "400":
+          description: Invalid resolution payload
+        "404":
+          description: Receipt not found
   /operating-expenses/etax/{id}:
     delete:
       operationId: deleteOperatingExpenseEtaxReceipt
@@ -6080,7 +6114,7 @@ components:
       required: [id, operatingExpenseId, ddtd, receiptDate, vendorName, vendorTin, vatAmount, totalAmount, taxType, source, status, matchType, confirmedAt]
       properties:
         id: { type: integer }
-        operatingExpenseId: { type: integer }
+        operatingExpenseId: { type: ["integer", "null"] }
         ddtd: { type: string }
         receiptDate: { type: string }
         vendorName: { type: string }
@@ -6090,7 +6124,7 @@ components:
         taxType: { type: string }
         source: { type: string }
         status: { type: string }
-        matchType: { type: string, enum: [auto, manual, created] }
+        matchType: { type: string, enum: [auto, manual, created, unlinked] }
         confirmedAt: { type: string, format: date-time }
     OperatingExpenseEtaxPreviewInput:
       type: object
@@ -6147,8 +6181,16 @@ components:
         taxType: { type: string }
         source: { type: string }
         status: { type: string }
+        action: { type: string, enum: [link, create, save_unlinked] }
+        matchType: { type: string, enum: [auto, manual, created, unlinked] }
+        operatingExpenseId: { type: ["integer", "null"], minimum: 1 }
+        accountId: { type: ["integer", "null"], minimum: 1 }
+        description: { type: ["string", "null"] }
+    OperatingExpenseEtaxResolveInput:
+      type: object
+      required: [action]
+      properties:
         action: { type: string, enum: [link, create] }
-        matchType: { type: string, enum: [auto, manual, created] }
         operatingExpenseId: { type: ["integer", "null"], minimum: 1 }
         accountId: { type: ["integer", "null"], minimum: 1 }
         description: { type: ["string", "null"] }
@@ -6162,10 +6204,11 @@ components:
           items: { $ref: '#/components/schemas/OperatingExpenseEtaxConfirmItem' }
     OperatingExpenseEtaxConfirmResponse:
       type: object
-      required: [confirmedCount, createdExpenseCount, skippedCount]
+      required: [confirmedCount, createdExpenseCount, unlinkedCount, skippedCount]
       properties:
         confirmedCount: { type: integer }
         createdExpenseCount: { type: integer }
+        unlinkedCount: { type: integer }
         skippedCount: { type: integer }
     OperatingExpenseInput:
       type: object

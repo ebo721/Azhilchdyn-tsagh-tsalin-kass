@@ -13,4 +13,5 @@ export const OperatingExpenseEtaxConfirmItemMatchType = {
   auto: 'auto',
   manual: 'manual',
   created: 'created',
+  unlinked: 'unlinked',
 } as const;

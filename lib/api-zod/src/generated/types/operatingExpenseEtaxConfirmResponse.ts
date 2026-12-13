@@ -9,5 +9,6 @@
 export interface OperatingExpenseEtaxConfirmResponse {
   confirmedCount: number;
   createdExpenseCount: number;
+  unlinkedCount: number;
   skippedCount: number;
 }

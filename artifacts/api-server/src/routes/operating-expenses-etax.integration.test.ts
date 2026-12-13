@@ -153,7 +153,7 @@ describe("operating expenses eTax Excel preview, confirm, and unlink", () => {
     });
     assert.equal(confirmRes.status, 200);
     const confirmBody = await confirmRes.json();
-    assert.deepEqual(confirmBody, { confirmedCount: 3, createdExpenseCount: 1, skippedCount: 0 });
+    assert.deepEqual(confirmBody, { confirmedCount: 3, createdExpenseCount: 1, unlinkedCount: 0, skippedCount: 0 });
 
     // 3. Verify GET /api/operating-expenses exposes etaxReceipts
     const listRes = await fetch(`${baseUrl}/api/operating-expenses`, { headers: { cookie: adminCookie } });
@@ -195,7 +195,43 @@ describe("operating expenses eTax Excel preview, confirm, and unlink", () => {
       }),
     });
     assert.equal(dupConfirmRes.status, 200);
-    assert.deepEqual(await dupConfirmRes.json(), { confirmedCount: 0, createdExpenseCount: 0, skippedCount: 1 });
+    assert.deepEqual(await dupConfirmRes.json(), { confirmedCount: 0, createdExpenseCount: 0, unlinkedCount: 0, skippedCount: 1 });
+
+    // 4b. Save an unmatched receipt as unlinked, list it, then resolve it to an existing expense
+    const ddtdUnlinked = `${prefix}-unlinked-006`;
+    const saveUnlinkedRes = await fetch(`${baseUrl}/api/operating-expenses/etax/confirm`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        items: [{
+          ddtd: ddtdUnlinked, receiptDate: "2098-12-15", vendorName: "Холбогдоогүй ХХК", vendorTin: "9999999",
+          vatAmount: 1000, totalAmount: 11000, taxType: "Энгийн", source: "ПОС", status: "Илгээгдсэн баримт",
+          action: "save_unlinked", matchType: "unlinked",
+        }],
+      }),
+    });
+    assert.equal(saveUnlinkedRes.status, 200);
+    assert.deepEqual(await saveUnlinkedRes.json(), { confirmedCount: 0, createdExpenseCount: 0, unlinkedCount: 1, skippedCount: 0 });
+
+    const unlinkedListRes = await fetch(`${baseUrl}/api/operating-expenses/etax/unlinked`, { headers: { cookie: adminCookie } });
+    assert.equal(unlinkedListRes.status, 200);
+    const unlinkedList = await unlinkedListRes.json() as Array<{ id: number; ddtd: string; operatingExpenseId: number | null }>;
+    const savedUnlinked = unlinkedList.find((r) => r.ddtd === ddtdUnlinked);
+    assert.ok(savedUnlinked);
+    assert.equal(savedUnlinked.operatingExpenseId, null);
+
+    const resolveRes = await fetch(`${baseUrl}/api/operating-expenses/etax/${savedUnlinked.id}/resolve`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ action: "link", operatingExpenseId: exManual.id }),
+    });
+    assert.equal(resolveRes.status, 200);
+    const resolved = await resolveRes.json() as { operatingExpenseId: number | null; matchType: string };
+    assert.equal(resolved.operatingExpenseId, exManual.id);
+    assert.equal(resolved.matchType, "manual");
+
+    const unlinkedAfterResolve = await (await fetch(`${baseUrl}/api/operating-expenses/etax/unlinked`, { headers: { cookie: adminCookie } })).json() as typeof unlinkedList;
+    assert.equal(unlinkedAfterResolve.some((r) => r.ddtd === ddtdUnlinked), false);
 
     // 5. Unlink receipt keeps operating expense intact
     const receiptId = autoExpense.etaxReceipts![0].id;

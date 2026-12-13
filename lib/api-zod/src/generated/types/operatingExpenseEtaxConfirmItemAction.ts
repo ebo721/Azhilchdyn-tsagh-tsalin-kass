@@ -12,4 +12,5 @@ export type OperatingExpenseEtaxConfirmItemAction = typeof OperatingExpenseEtaxC
 export const OperatingExpenseEtaxConfirmItemAction = {
   link: 'link',
   create: 'create',
+  save_unlinked: 'save_unlinked',
 } as const;

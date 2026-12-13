@@ -3420,11 +3420,13 @@ export const OperatingExpenseEtaxReceiptMatchType = {
   auto: 'auto',
   manual: 'manual',
   created: 'created',
+  unlinked: 'unlinked',
 } as const;
 
 export interface OperatingExpenseEtaxReceipt {
   id: number;
-  operatingExpenseId: number;
+  /** @nullable */
+  operatingExpenseId: number | null;
   ddtd: string;
   receiptDate: string;
   vendorName: string;
@@ -3517,6 +3519,7 @@ export type OperatingExpenseEtaxConfirmItemAction = typeof OperatingExpenseEtaxC
 export const OperatingExpenseEtaxConfirmItemAction = {
   link: 'link',
   create: 'create',
+  save_unlinked: 'save_unlinked',
 } as const;
 
 export type OperatingExpenseEtaxConfirmItemMatchType = typeof OperatingExpenseEtaxConfirmItemMatchType[keyof typeof OperatingExpenseEtaxConfirmItemMatchType];
@@ -3526,6 +3529,7 @@ export const OperatingExpenseEtaxConfirmItemMatchType = {
   auto: 'auto',
   manual: 'manual',
   created: 'created',
+  unlinked: 'unlinked',
 } as const;
 
 export interface OperatingExpenseEtaxConfirmItem {
@@ -3559,6 +3563,30 @@ export interface OperatingExpenseEtaxConfirmItem {
   description?: string | null;
 }
 
+export type OperatingExpenseEtaxResolveInputAction = typeof OperatingExpenseEtaxResolveInputAction[keyof typeof OperatingExpenseEtaxResolveInputAction];
+
+
+export const OperatingExpenseEtaxResolveInputAction = {
+  link: 'link',
+  create: 'create',
+} as const;
+
+export interface OperatingExpenseEtaxResolveInput {
+  action: OperatingExpenseEtaxResolveInputAction;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  operatingExpenseId?: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  accountId?: number | null;
+  /** @nullable */
+  description?: string | null;
+}
+
 export interface OperatingExpenseEtaxConfirmInput {
   /** @minItems 1 */
   items: OperatingExpenseEtaxConfirmItem[];
@@ -3567,6 +3595,7 @@ export interface OperatingExpenseEtaxConfirmInput {
 export interface OperatingExpenseEtaxConfirmResponse {
   confirmedCount: number;
   createdExpenseCount: number;
+  unlinkedCount: number;
   skippedCount: number;
 }
 

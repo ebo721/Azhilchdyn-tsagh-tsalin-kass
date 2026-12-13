@@ -734,7 +734,7 @@ export const operatingExpensesTable = pgTable("operating_expenses", {
 
 export const operatingExpenseEtaxReceiptsTable = pgTable("operating_expense_etax_receipts", {
   id: serial("id").primaryKey(),
-  operatingExpenseId: integer("operating_expense_id").notNull().references(() => operatingExpensesTable.id, { onDelete: "cascade" }),
+  operatingExpenseId: integer("operating_expense_id").references(() => operatingExpensesTable.id, { onDelete: "cascade" }),
   ddtd: text("ddtd").notNull(),
   receiptDate: date("receipt_date", { mode: "string" }).notNull(),
   vendorName: text("vendor_name").notNull(),

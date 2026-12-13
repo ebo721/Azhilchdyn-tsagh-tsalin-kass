@@ -320,6 +320,8 @@ export * from './operatingExpenseEtaxPreviewRow';
 export * from './operatingExpenseEtaxPreviewRowMatchStatus';
 export * from './operatingExpenseEtaxReceipt';
 export * from './operatingExpenseEtaxReceiptMatchType';
+export * from './operatingExpenseEtaxResolveInput';
+export * from './operatingExpenseEtaxResolveInputAction';
 export * from './operatingExpenseInput';
 export * from './operatingExpensePaymentInput';
 export * from './partyLedger';

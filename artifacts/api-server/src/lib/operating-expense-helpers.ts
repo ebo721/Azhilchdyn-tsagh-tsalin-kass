@@ -1,10 +1,10 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray, isNull } from "drizzle-orm";
 import { bankTransactionsTable, cashClosuresTable, chartOfAccountsTable, db, operatingExpenseEtaxReceiptsTable, operatingExpensesTable } from "@workspace/db";
 import { operatingExpenseAccountingStatuses, type ExpenseAccountingStatus } from "./operating-expense-accounting.js";
 
 export type OperatingExpenseEtaxReceiptSummary = {
   id: number;
-  operatingExpenseId: number;
+  operatingExpenseId: number | null;
   ddtd: string;
   receiptDate: string;
   vendorName: string;
@@ -14,9 +14,41 @@ export type OperatingExpenseEtaxReceiptSummary = {
   taxType: string;
   source: string;
   status: string;
-  matchType: "auto" | "manual" | "created";
+  matchType: "auto" | "manual" | "created" | "unlinked";
   confirmedAt: string;
 };
+
+export function formatOperatingExpenseEtaxReceipt(
+  row: typeof operatingExpenseEtaxReceiptsTable.$inferSelect,
+): OperatingExpenseEtaxReceiptSummary {
+  const matchType = row.matchType === "manual" || row.matchType === "created" || row.matchType === "unlinked"
+    ? row.matchType
+    : "auto";
+  return {
+    id: row.id,
+    operatingExpenseId: row.operatingExpenseId ?? null,
+    ddtd: row.ddtd,
+    receiptDate: String(row.receiptDate),
+    vendorName: row.vendorName,
+    vendorTin: row.vendorTin,
+    vatAmount: Number(row.vatAmount),
+    totalAmount: Number(row.totalAmount),
+    taxType: row.taxType,
+    source: row.source,
+    status: row.status,
+    matchType,
+    confirmedAt: row.confirmedAt instanceof Date ? row.confirmedAt.toISOString() : String(row.confirmedAt),
+  };
+}
+
+export async function listUnlinkedOperatingExpenseEtaxReceipts(): Promise<OperatingExpenseEtaxReceiptSummary[]> {
+  const rows = await db
+    .select()
+    .from(operatingExpenseEtaxReceiptsTable)
+    .where(isNull(operatingExpenseEtaxReceiptsTable.operatingExpenseId))
+    .orderBy(desc(operatingExpenseEtaxReceiptsTable.receiptDate), desc(operatingExpenseEtaxReceiptsTable.id));
+  return rows.map(formatOperatingExpenseEtaxReceipt);
+}
 
 export async function operatingExpenseEtaxReceipts(expenseIds: number[]): Promise<Map<number, OperatingExpenseEtaxReceiptSummary[]>> {
   const uniqueIds = [...new Set(expenseIds.filter((id) => Number.isInteger(id) && id > 0))];
@@ -28,22 +60,8 @@ export async function operatingExpenseEtaxReceipts(expenseIds: number[]): Promis
     .orderBy(desc(operatingExpenseEtaxReceiptsTable.receiptDate), desc(operatingExpenseEtaxReceiptsTable.id));
   const map = new Map<number, OperatingExpenseEtaxReceiptSummary[]>();
   for (const row of rows) {
-    const matchType = row.matchType === "manual" || row.matchType === "created" ? row.matchType : "auto";
-    const entry: OperatingExpenseEtaxReceiptSummary = {
-      id: row.id,
-      operatingExpenseId: row.operatingExpenseId,
-      ddtd: row.ddtd,
-      receiptDate: String(row.receiptDate),
-      vendorName: row.vendorName,
-      vendorTin: row.vendorTin,
-      vatAmount: Number(row.vatAmount),
-      totalAmount: Number(row.totalAmount),
-      taxType: row.taxType,
-      source: row.source,
-      status: row.status,
-      matchType,
-      confirmedAt: row.confirmedAt instanceof Date ? row.confirmedAt.toISOString() : String(row.confirmedAt),
-    };
+    if (row.operatingExpenseId === null) continue;
+    const entry = formatOperatingExpenseEtaxReceipt(row);
     const list = map.get(row.operatingExpenseId);
     if (list) list.push(entry);
     else map.set(row.operatingExpenseId, [entry]);
