@@ -8,6 +8,7 @@ import app from "../app";
 import { createStaffSession, hrCookie } from "../lib/hr-session";
 import { fallbackExpenseAccount } from "../lib/chart-of-accounts.js";
 import { bankSuggestionScore } from "../lib/bank-suggestion-score.js";
+import { reconcileOperatingExpenses } from "../lib/operating-expense-sync.js";
 
 describe("operating expenses", () => {
   let server: Server;
@@ -306,6 +307,16 @@ describe("operating expenses", () => {
         createPair("fixed_asset_purchase", "14", "Эд хөрөнгө"),
       ]);
 
+      // GET /api/operating-expenses must be strictly read-only and must NOT insert/update/delete rows.
+      const beforeGetRows = await db.select().from(operatingExpensesTable);
+      const readOnlyGet = await fetch(`${baseUrl}/api/operating-expenses`, { headers: { cookie: adminCookie } });
+      assert.equal(readOnlyGet.status, 200);
+      const afterGetRows = await db.select().from(operatingExpensesTable);
+      assert.deepEqual(afterGetRows, beforeGetRows);
+      assert.equal(afterGetRows.some((row) => row.bankTransactionId === historical.bank.id), false);
+
+      // Explicit reconcileOperatingExpenses still reconciles historical pairs while excluding system sources.
+      await db.transaction((tx) => reconcileOperatingExpenses(tx));
       const firstList = await fetch(`${baseUrl}/api/operating-expenses`, { headers: { cookie: adminCookie } });
       assert.equal(firstList.status, 200);
       const firstRows = await firstList.json() as Array<{ bankTransactionId: number | null; cashTransactionId: number | null; category: string; paymentDate: string | null }>;
@@ -327,6 +338,7 @@ describe("operating expenses", () => {
         amount: 2800,
         date: "2099-05-09",
       }).where(eq(cashTransactionsTable.id, historical.cash.id));
+      await db.transaction((tx) => reconcileOperatingExpenses(tx));
       const refreshedList = await fetch(`${baseUrl}/api/operating-expenses`, { headers: { cookie: adminCookie } });
       assert.equal(refreshedList.status, 200);
       const refreshedRows = await refreshedList.json() as Array<{
@@ -387,6 +399,52 @@ describe("operating expenses", () => {
       const [linkedExpense] = await db.select().from(operatingExpensesTable).where(eq(operatingExpensesTable.bankTransactionId, linkBank.id));
       assert.ok(linkedExpense);
       assert.equal(linkedExpense.cashTransactionId, manualCash.id);
+
+      // Manual cash create -> update -> delete (voids journal) keeps operating_expenses in sync without GET.
+      const cashCreate = await fetch(`${baseUrl}/api/cash/transactions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          type: "expense",
+          category: "Үйл ажиллагааны зардал",
+          description: `manual-sync-${process.pid}`,
+          amount: 3300,
+          date: "2099-05-22",
+          incomeMonth: null,
+        }),
+      });
+      assert.equal(cashCreate.status, 201);
+      const createdManualCash = await cashCreate.json() as { id: number };
+      cashIds.push(createdManualCash.id);
+      const [mirroredAfterCreate] = await db.select().from(operatingExpensesTable).where(eq(operatingExpensesTable.cashTransactionId, createdManualCash.id));
+      assert.ok(mirroredAfterCreate);
+      assert.equal(Number(mirroredAfterCreate.amount), 3300);
+
+      const cashUpdate = await fetch(`${baseUrl}/api/cash/transactions/${createdManualCash.id}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          type: "expense",
+          category: "Үйл ажиллагааны зардал",
+          description: `manual-sync-updated-${process.pid}`,
+          amount: 3900,
+          date: "2099-05-22",
+          incomeMonth: null,
+        }),
+      });
+      assert.equal(cashUpdate.status, 200);
+      const [mirroredAfterUpdate] = await db.select().from(operatingExpensesTable).where(eq(operatingExpensesTable.cashTransactionId, createdManualCash.id));
+      assert.ok(mirroredAfterUpdate);
+      assert.equal(mirroredAfterUpdate.description, `manual-sync-updated-${process.pid}`);
+      assert.equal(Number(mirroredAfterUpdate.amount), 3900);
+
+      const cashDelete = await fetch(`${baseUrl}/api/cash/transactions/${createdManualCash.id}`, {
+        method: "DELETE",
+        headers: { cookie: adminCookie },
+      });
+      assert.equal(cashDelete.status, 204);
+      const mirroredAfterDelete = await db.select().from(operatingExpensesTable).where(eq(operatingExpensesTable.cashTransactionId, createdManualCash.id));
+      assert.equal(mirroredAfterDelete.length, 0);
     } finally {
       if (bankIds.length) await db.delete(operatingExpensesTable).where(inArray(operatingExpensesTable.bankTransactionId, bankIds));
       if (bankIds.length) await db.update(bankTransactionsTable).set({ cashTransactionId: null, transferredAt: null }).where(inArray(bankTransactionsTable.id, bankIds));
