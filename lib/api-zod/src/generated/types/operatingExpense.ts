@@ -7,7 +7,6 @@
  */
 import type { OperatingExpenseAccountingStatus } from './operatingExpenseAccountingStatus';
 import type { OperatingExpenseBankSummary } from './operatingExpenseBankSummary';
-import type { OperatingExpenseEtaxReceipt } from './operatingExpenseEtaxReceipt';
 
 export interface OperatingExpense {
   id: number;
@@ -29,6 +28,5 @@ export interface OperatingExpense {
   cashTransactionId: number | null;
   /** Actual cash and posted-journal completeness, independent of payment status. */
   accountingStatus: OperatingExpenseAccountingStatus;
-  etaxReceipts?: OperatingExpenseEtaxReceipt[];
   createdAt: Date;
 }

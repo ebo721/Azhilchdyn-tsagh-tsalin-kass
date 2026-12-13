@@ -3413,31 +3413,6 @@ export const OperatingExpenseAccountingStatus = {
   complete: 'complete',
 } as const;
 
-export type OperatingExpenseEtaxReceiptMatchType = typeof OperatingExpenseEtaxReceiptMatchType[keyof typeof OperatingExpenseEtaxReceiptMatchType];
-
-
-export const OperatingExpenseEtaxReceiptMatchType = {
-  auto: 'auto',
-  manual: 'manual',
-  created: 'created',
-} as const;
-
-export interface OperatingExpenseEtaxReceipt {
-  id: number;
-  operatingExpenseId: number;
-  ddtd: string;
-  receiptDate: string;
-  vendorName: string;
-  vendorTin: string;
-  vatAmount: number;
-  totalAmount: number;
-  taxType: string;
-  source: string;
-  status: string;
-  matchType: OperatingExpenseEtaxReceiptMatchType;
-  confirmedAt: string;
-}
-
 export interface OperatingExpense {
   id: number;
   description: string;
@@ -3458,116 +3433,7 @@ export interface OperatingExpense {
   cashTransactionId: number | null;
   /** Actual cash and posted-journal completeness, independent of payment status. */
   accountingStatus: OperatingExpenseAccountingStatus;
-  etaxReceipts?: OperatingExpenseEtaxReceipt[];
   createdAt: string;
-}
-
-export interface OperatingExpenseEtaxPreviewInput {
-  /** @minLength 1 */
-  fileName: string;
-  /** @minLength 1 */
-  contentBase64: string;
-  /**
-     * @nullable
-     * @pattern ^\d{4}-(0[1-9]|1[0-2])$
-     */
-  month?: string | null;
-}
-
-export type OperatingExpenseEtaxPreviewRowMatchStatus = typeof OperatingExpenseEtaxPreviewRowMatchStatus[keyof typeof OperatingExpenseEtaxPreviewRowMatchStatus];
-
-
-export const OperatingExpenseEtaxPreviewRowMatchStatus = {
-  matched: 'matched',
-  unmatched: 'unmatched',
-  already_confirmed: 'already_confirmed',
-} as const;
-
-export interface OperatingExpenseEtaxPreviewRow {
-  ddtd: string;
-  receiptDate: string;
-  vendorName: string;
-  vendorTin: string;
-  vatAmount: number;
-  totalAmount: number;
-  taxType: string;
-  source: string;
-  status: string;
-  isReturnOrCancelled: boolean;
-  matchStatus: OperatingExpenseEtaxPreviewRowMatchStatus;
-  /** @nullable */
-  matchedExpenseId: number | null;
-  /** @nullable */
-  matchScore: number | null;
-  /** @nullable */
-  matchReason: string | null;
-  suggestedExpenseIds: number[];
-}
-
-export interface OperatingExpenseEtaxPreviewResponse {
-  totalInFile: number;
-  filteredCount: number;
-  monthsInFile: string[];
-  receipts: OperatingExpenseEtaxPreviewRow[];
-}
-
-export type OperatingExpenseEtaxConfirmItemAction = typeof OperatingExpenseEtaxConfirmItemAction[keyof typeof OperatingExpenseEtaxConfirmItemAction];
-
-
-export const OperatingExpenseEtaxConfirmItemAction = {
-  link: 'link',
-  create: 'create',
-} as const;
-
-export type OperatingExpenseEtaxConfirmItemMatchType = typeof OperatingExpenseEtaxConfirmItemMatchType[keyof typeof OperatingExpenseEtaxConfirmItemMatchType];
-
-
-export const OperatingExpenseEtaxConfirmItemMatchType = {
-  auto: 'auto',
-  manual: 'manual',
-  created: 'created',
-} as const;
-
-export interface OperatingExpenseEtaxConfirmItem {
-  /** @minLength 1 */
-  ddtd: string;
-  /** @pattern ^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$ */
-  receiptDate: string;
-  /** @minLength 1 */
-  vendorName: string;
-  vendorTin: string;
-  /** @minimum 0 */
-  vatAmount: number;
-  /** @exclusiveMinimum 0 */
-  totalAmount: number;
-  taxType: string;
-  source: string;
-  status: string;
-  action: OperatingExpenseEtaxConfirmItemAction;
-  matchType?: OperatingExpenseEtaxConfirmItemMatchType;
-  /**
-     * @minimum 1
-     * @nullable
-     */
-  operatingExpenseId?: number | null;
-  /**
-     * @minimum 1
-     * @nullable
-     */
-  accountId?: number | null;
-  /** @nullable */
-  description?: string | null;
-}
-
-export interface OperatingExpenseEtaxConfirmInput {
-  /** @minItems 1 */
-  items: OperatingExpenseEtaxConfirmItem[];
-}
-
-export interface OperatingExpenseEtaxConfirmResponse {
-  confirmedCount: number;
-  createdExpenseCount: number;
-  skippedCount: number;
 }
 
 export interface OperatingExpensePaymentInput {
