@@ -1619,6 +1619,14 @@ paths:
       operationId: listBankTransactions
       tags: [bank-transactions]
       summary: List imported bank transactions
+      parameters:
+        - name: month
+          in: query
+          required: false
+          description: Optional YYYY-MM month filter matching transactionAt.slice(0, 7)
+          schema:
+            type: string
+            pattern: '^\d{4}-(0[1-9]|1[0-2])$'
       responses:
         "200":
           description: Bank transactions
@@ -1627,6 +1635,11 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/BankTransaction" }
+        "400":
+          description: Invalid month format
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
   /bank-transactions/journal-review:
     get:
       operationId: listBankTransactionJournalReview
