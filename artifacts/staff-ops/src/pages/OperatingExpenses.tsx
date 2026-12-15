@@ -7,18 +7,17 @@ import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
 import { cn } from '@/lib/utils';
 import { EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeading } from '@/components/ui-primitives';
-import { CalendarDays, CheckCircle2, ChevronRight, FileSpreadsheet, Landmark, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronRight, Landmark, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import {
   getGetCashSummaryQueryKey, getListBankTransactionsQueryKey, getListCashTransactionsQueryKey,
   getListChartOfAccountsQueryKey, getListOperatingExpensePaymentBankSuggestionsQueryKey, getListOperatingExpensesQueryKey,
-  useCancelOperatingExpensePayment, useConfirmOperatingExpensePayment, useCreateOperatingExpense, useDeleteOperatingExpenseEtaxReceipt, useGetAuthSession,
+  useCancelOperatingExpensePayment, useConfirmOperatingExpensePayment, useCreateOperatingExpense, useGetAuthSession,
   useListChartOfAccounts, useListOperatingExpensePaymentBankSuggestions, useListOperatingExpenses, useUpdateOperatingExpense,
   type OperatingExpense,
 } from '@workspace/api-client-react';
 import { currentMonth, money, mongolianMonthLabel, shiftMonth, today } from '@/lib/app-shared';
 import { useQueueDeletion } from '@/hooks/useQueueDeletion';
 import { ExpenseAccountingBadge } from '@/components/ExpenseAccountingStatus';
-import { EtaxImportModal } from '@/components/EtaxImportModal';
 
 function OperatingExpenseModal({ expense, onClose }: { expense?: OperatingExpense; onClose: () => void }) {
   const isEdit = !!expense;
@@ -169,46 +168,17 @@ export function OperatingExpenses() {
   const qc = useQueryClient();
   const deletion = useQueueDeletion();
   const cancelPayment = useCancelOperatingExpensePayment();
-  const deleteEtaxReceipt = useDeleteOperatingExpenseEtaxReceipt();
   const [editing, setEditing] = useState<OperatingExpense | 'new' | null>(null);
   const [paying, setPaying] = useState<OperatingExpense | null>(null);
   const [viewingBank, setViewingBank] = useState<OperatingExpense | null>(null);
-  const [etaxModalOpen, setEtaxModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'all' | 'tax'>('all');
   const [filterAccountId, setFilterAccountId] = useState('all');
   const [filterMonth, setFilterMonth] = useState(currentMonth());
   const accountById = useMemo(() => new Map((accounts.data ?? []).map((account) => [account.id, account])), [accounts.data]);
-  const activeExpenseAccounts = useMemo(
-    () => (accounts.data ?? []).filter((account) => account.type === 'expense' && account.isActive),
-    [accounts.data],
-  );
   const filteredExpenses = (query.data ?? [])
     .filter(expense => expense.date.startsWith(`${filterMonth}-`)
       && (filterAccountId === 'all' || String(expense.accountId) === filterAccountId))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   const totalAmount = filteredExpenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
-  const taxReportRows = useMemo(() => {
-    const rows: Array<{ expense: OperatingExpense; receipt: NonNullable<OperatingExpense['etaxReceipts']>[number] }> = [];
-    for (const expense of filteredExpenses) {
-      for (const receipt of expense.etaxReceipts ?? []) {
-        rows.push({ expense, receipt });
-      }
-    }
-    return rows.sort((a, b) => a.receipt.receiptDate.localeCompare(b.receipt.receiptDate) || a.receipt.id - b.receipt.id);
-  }, [filteredExpenses]);
-  const taxTotalAmount = taxReportRows.reduce((sum, item) => sum + Number(item.receipt.totalAmount), 0);
-  const taxTotalVat = taxReportRows.reduce((sum, item) => sum + Number(item.receipt.vatAmount), 0);
-
-  const onUnlinkEtax = (receiptId: number, ddtd: string) => {
-    if (!window.confirm(`ДДТД ${ddtd} eTax баталгаажуулалтыг салгах уу? Холбогдсон үйл ажиллагааны зардал устахгүй.`)) return;
-    deleteEtaxReceipt.mutate(
-      { id: receiptId },
-      {
-        onSuccess: () => qc.invalidateQueries({ queryKey: getListOperatingExpensesQueryKey() }),
-        onError: (e) => window.alert(e instanceof Error ? e.message : 'Салгахад алдаа гарлаа.'),
-      },
-    );
-  };
 
   const remove = (expense: OperatingExpense) => {
     if (window.confirm(`"${expense.description}" зардлыг устгах уу?`)) deletion.request(`/operating-expenses/${expense.id}`, `Зардал: ${expense.description}`);
@@ -225,47 +195,7 @@ export function OperatingExpenses() {
 
   return (
     <div className="page-enter space-y-6">
-      <PageHeading
-        title="Үйл ажиллагааны зардал"
-        detail="Байгууллагын тогтмол болон бусад үйл ажиллагааны зардлын бүртгэл."
-        action={!isViewer && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={() => setEtaxModalOpen(true)} data-testid="button-open-etax-import">
-              <FileSpreadsheet className="mr-2 size-4" />
-              eTax баримт уншуулах
-            </Button>
-            <Button onClick={() => setEditing('new')} disabled={!accounts.data?.some((account) => account.type === 'expense')} data-testid="button-add-expense">
-              <Plus className="mr-2 size-4" />
-              Зардал нэмэх
-            </Button>
-          </div>
-        )}
-      />
-      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab('all')}
-          className={cn(
-            'rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors',
-            activeTab === 'all' ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-secondary/60 text-muted-foreground hover:bg-secondary hover:text-foreground',
-          )}
-          data-testid="tab-operating-expenses-all"
-        >
-          Нийт зардал ({filteredExpenses.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('tax')}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors',
-            activeTab === 'tax' ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-secondary/60 text-muted-foreground hover:bg-secondary hover:text-foreground',
-          )}
-          data-testid="tab-operating-expenses-tax"
-        >
-          <CheckCircle2 className="size-3.5" />
-          Татварын тайланд тайлагнах зардал ({taxReportRows.length})
-        </button>
-      </div>
+      <PageHeading title="Үйл ажиллагааны зардал" detail="Байгууллагын тогтмол болон бусад үйл ажиллагааны зардлын бүртгэл." action={!isViewer && <Button onClick={() => setEditing('new')} disabled={!accounts.data?.some((account) => account.type === 'expense')} data-testid="button-add-expense"><Plus className="mr-2 size-4" />Зардал нэмэх</Button>} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <span className="block text-xs font-semibold">Сар</span>
@@ -277,83 +207,7 @@ export function OperatingExpenses() {
         </div>
         {!query.isLoading && !query.isError && query.data?.length ? <label className="w-full space-y-1 text-xs font-semibold sm:w-auto">Зардлын данс<select value={filterAccountId} onChange={(event) => setFilterAccountId(event.target.value)} className="block h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary sm:min-w-64" data-testid="select-operating-expense-category"><option value="all">Бүх данс</option>{(accounts.data ?? []).filter((account) => account.type === 'expense').map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></label> : null}
       </div>
-      {query.isLoading ? <div className="space-y-4"><LoadingBlock className="h-16" /><LoadingBlock className="h-16" /></div> : query.isError ? <ErrorBlock onRetry={() => query.refetch()} /> : activeTab === 'tax' ? (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-          <table className="w-full text-left text-sm" data-testid="table-tax-report-expenses">
-            <thead className="border-b border-border bg-secondary/50 text-xs text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3 font-semibold">Баримтын огноо</th>
-                <th className="px-5 py-3 font-semibold">Харилцагч / ТТД</th>
-                <th className="px-5 py-3 font-semibold">ДДТД</th>
-                <th className="px-5 py-3 font-semibold">Холбогдсон зардал</th>
-                <th className="px-5 py-3 text-right font-semibold">НӨАТ</th>
-                <th className="px-5 py-3 text-right font-semibold">Нийт дүн</th>
-                <th className="px-5 py-3 text-center font-semibold">Холболт</th>
-                {!isViewer && <th className="px-5 py-3 text-right font-semibold">Үйлдэл</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {taxReportRows.map(({ expense, receipt }) => (
-                <tr key={receipt.id} className="transition-colors hover:bg-secondary/20" data-testid={`row-tax-receipt-${receipt.id}`}>
-                  <td className="px-5 py-3 font-mono text-xs">{receipt.receiptDate}</td>
-                  <td className="px-5 py-3">
-                    <p className="font-medium">{receipt.vendorName}</p>
-                    {receipt.vendorTin && <p className="font-mono text-[11px] text-muted-foreground">ТТД: {receipt.vendorTin}</p>}
-                  </td>
-                  <td className="px-5 py-3 font-mono text-[11px] text-muted-foreground">{receipt.ddtd}</td>
-                  <td className="px-5 py-3 text-xs">
-                    <p className="font-medium text-foreground">{expense.description}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {accountById.get(expense.accountId) ? `${accountById.get(expense.accountId)!.code} — ${accountById.get(expense.accountId)!.name}` : expense.category}
-                      {' · '}{expense.date}
-                    </p>
-                  </td>
-                  <td className="px-5 py-3 text-right font-mono text-xs text-muted-foreground">{money(receipt.vatAmount)}</td>
-                  <td className="px-5 py-3 text-right font-mono font-bold text-destructive">{money(receipt.totalAmount)}</td>
-                  <td className="px-5 py-3 text-center">
-                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                      {receipt.matchType === 'created' ? 'Шинээр үүсгэсэн' : receipt.matchType === 'manual' ? 'Гараар холбосон' : 'Автомат'}
-                    </span>
-                  </td>
-                  {!isViewer && (
-                    <td className="px-5 py-3 text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onUnlinkEtax(receipt.id, receipt.ddtd)}
-                        disabled={deleteEtaxReceipt.isPending}
-                        className="text-destructive hover:text-destructive"
-                        data-testid={`button-unlink-etax-${receipt.id}`}
-                      >
-                        Салгах
-                      </Button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-              {!taxReportRows.length && (
-                <tr>
-                  <td colSpan={isViewer ? 7 : 8} className="px-5 py-10 text-center text-sm text-muted-foreground">
-                    Сонгосон сард eTax-аар баталгаажсан зардал алга. &quot;eTax баримт уншуулах&quot; товчоор Excel файлаа уншуулна уу.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-            {taxReportRows.length > 0 && (
-              <tfoot className="border-t-2 border-border bg-secondary/40 text-sm" data-testid="tfoot-tax-expenses-total">
-                <tr>
-                  <td colSpan={4} className="px-5 py-3 font-bold">
-                    Нийт ({taxReportRows.length} баримт · НӨАТ-гүй дүн: {money(taxTotalAmount - taxTotalVat)})
-                  </td>
-                  <td className="px-5 py-3 text-right font-mono font-bold text-muted-foreground" data-testid="text-tax-total-vat">{money(taxTotalVat)}</td>
-                  <td className="px-5 py-3 text-right font-mono font-bold text-destructive" data-testid="text-tax-total-amount">{money(taxTotalAmount)}</td>
-                  <td colSpan={isViewer ? 1 : 2} className="px-5 py-3" />
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      ) : query.data?.length ? (
+      {query.isLoading ? <div className="space-y-4"><LoadingBlock className="h-16" /><LoadingBlock className="h-16" /></div> : query.isError ? <ErrorBlock onRetry={() => query.refetch()} /> : query.data?.length ? (
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full text-left text-sm" data-testid="table-expenses">
             <thead className="border-b border-border bg-secondary/50 text-xs text-muted-foreground">
@@ -363,17 +217,7 @@ export function OperatingExpenses() {
               {filteredExpenses.map((ex) => (
                 <tr key={ex.id} className="transition-colors hover:bg-secondary/20" data-testid={`row-expense-${ex.id}`}>
                   <td className="px-5 py-3 font-mono text-xs">{ex.date}</td>
-                  <td className="px-5 py-3 font-medium">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span>{ex.description}</span>
-                      {(ex.etaxReceipts?.length ?? 0) > 0 && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800" data-testid={`badge-expense-etax-${ex.id}`}>
-                          <CheckCircle2 className="size-2.5" />
-                          eTax
-                        </span>
-                      )}
-                    </div>
-                  </td>
+                  <td className="px-5 py-3 font-medium">{ex.description}</td>
                   <td className="px-5 py-3 text-xs">{accountById.get(ex.accountId) ? `${accountById.get(ex.accountId)!.code} — ${accountById.get(ex.accountId)!.name}` : ex.category}</td>
                   <td className="px-5 py-3 text-right font-mono font-bold text-destructive">{money(ex.amount)}</td>
                   <td className="px-5 py-3 text-center">
@@ -443,14 +287,6 @@ export function OperatingExpenses() {
       {editing && <OperatingExpenseModal expense={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       {paying && <OperatingExpensePaymentModal expense={paying} onClose={() => setPaying(null)} />}
       {viewingBank && <OperatingExpenseBankModal expense={viewingBank} onClose={() => setViewingBank(null)} />}
-      {etaxModalOpen && (
-        <EtaxImportModal
-          defaultMonth={filterMonth}
-          expenses={query.data ?? []}
-          expenseAccounts={activeExpenseAccounts}
-          onClose={() => setEtaxModalOpen(false)}
-        />
-      )}
     </div>
   );
 }
