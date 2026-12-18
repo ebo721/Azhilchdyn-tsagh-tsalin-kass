@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { ChevronLeft, ChevronRight, Clock3, X } from 'lucide-react';
-import { getListPendingInventoryPurchasesQueryKey, useListPendingInventoryPurchases, type PendingInventoryPurchase } from '@workspace/api-client-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRightLeft, ChevronLeft, ChevronRight, Clock3, X } from 'lucide-react';
+import {
+  getListPendingInventoryPurchasesQueryKey,
+  useListPendingInventoryPurchases,
+  useUpdatePendingInventoryPurchaseMaterialType,
+  type PendingInventoryPurchase,
+} from '@workspace/api-client-react';
 import { ErrorBlock, LoadingBlock } from '@/components/ui-primitives';
 import { dateLabel, mongolianMonthLabel, shiftMonth } from '@/lib/app-shared';
 import { cn } from '@/lib/utils';
@@ -33,13 +39,33 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
   open: boolean; onOpenChange: (open: boolean) => void; canRegister: boolean; monthLabel?: string;
   onRegister: (row: PendingInventoryPurchase) => void;
 }) {
+  const qc = useQueryClient();
   const [activeMonth, setActiveMonth] = useState(month);
+  const [switchingId, setSwitchingId] = useState<number | null>(null);
+  const switchMaterialType = useUpdatePendingInventoryPurchaseMaterialType();
   useEffect(() => {
     if (open) setActiveMonth(month);
   }, [open, month]);
   const { query, rows, otherMonthsCount } = usePendingRows({ month: activeMonth, materialType });
   const total = rows.reduce((t, r) => t + r.amount, 0);
   const activeMonthLabel = `${mongolianMonthLabel(activeMonth)} · Бараа материал ба хангамж`;
+  const handleSwitchType = (row: PendingInventoryPurchase) => {
+    const nextType: 'food' | 'supply' = row.materialType === 'supply' ? 'food' : 'supply';
+    const nextLabel = nextType === 'food' ? 'Хүнсний материал (1500)' : 'Хангамжийн материал (1510)';
+    if (!window.confirm(`Энэ гүйлгээг "${nextLabel}" болгож солих уу? Банк, касс болон журналын данс хамт шинэчлэгдэнэ.`)) return;
+    setSwitchingId(row.id);
+    switchMaterialType.mutate({ id: row.id, data: { materialType: nextType } }, {
+      onSuccess: () => {
+        void qc.invalidateQueries();
+      },
+      onError: (error) => {
+        const message = (error as { data?: { error?: string }; message?: string } | null)?.data?.error
+          || (error instanceof Error ? error.message : 'Төрөл солих боломжгүй байна.');
+        window.alert(message);
+      },
+      onSettled: () => setSwitchingId(null),
+    });
+  };
   return <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/30 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
@@ -77,10 +103,25 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
                 <strong className="shrink-0 font-mono text-sm">{amount(row.amount)}</strong>
                 {canRegister && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
               </>;
-              return <li key={row.id} data-testid={`pending-purchase-${row.id}`}>
+              return <li key={row.id} data-testid={`pending-purchase-${row.id}`} className="flex items-stretch">
                 {canRegister
-                  ? <button type="button" onClick={() => onRegister(row)} className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-secondary/50 focus-visible:bg-secondary/50 focus-visible:outline-none sm:px-6" aria-label={`${row.description || 'Гүйлгээ'} бүртгэх`} data-testid={`register-pending-purchase-${row.id}`}>{body}</button>
-                  : <div className="flex items-start gap-3 px-5 py-3 sm:px-6">{body}</div>}
+                  ? <>
+                    <button type="button" onClick={() => onRegister(row)} className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-5 pr-2 text-left transition-colors hover:bg-secondary/50 focus-visible:bg-secondary/50 focus-visible:outline-none sm:pl-6" aria-label={`${row.description || 'Гүйлгээ'} бүртгэх`} data-testid={`register-pending-purchase-${row.id}`}>{body}</button>
+                    <div className="flex shrink-0 items-center pr-4 sm:pr-5">
+                      <button
+                        type="button"
+                        disabled={switchingId === row.id}
+                        onClick={() => handleSwitchType(row)}
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-50"
+                        title={row.materialType === 'supply' ? 'Хүнсний материал (1500) болгох' : 'Хангамжийн материал (1510) болгох'}
+                        data-testid={`switch-pending-purchase-type-${row.id}`}
+                      >
+                        <ArrowRightLeft className="size-3.5" />
+                        <span>{row.materialType === 'supply' ? 'Хүнс рүү' : 'Хангамж руу'}</span>
+                      </button>
+                    </div>
+                  </>
+                  : <div className="flex w-full items-start gap-3 px-5 py-3 sm:px-6">{body}</div>}
               </li>;
             })}</ul>}
         </div>

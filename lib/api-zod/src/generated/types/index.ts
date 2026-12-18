@@ -399,6 +399,8 @@ export * from './unclearTransaction';
 export * from './unclearTransactionList';
 export * from './unclearTransactionSource';
 export * from './unclearTransactionType';
+export * from './updatePendingInventoryPurchaseMaterialTypeInput';
+export * from './updatePendingInventoryPurchaseMaterialTypeInputMaterialType';
 export * from './user';
 export * from './userInput';
 export * from './userInputRole';

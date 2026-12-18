@@ -11,8 +11,14 @@ import {
   ListPendingInventoryPurchasesResponse, RegisterPendingInventoryPurchaseParams,
   RegisterPendingInventoryPurchaseBody, RegisterPendingInventoryPurchaseResponse,
   ListPendingPurchaseSuggestionsParams, ListPendingPurchaseSuggestionsResponse,
+  UpdatePendingInventoryPurchaseMaterialTypeParams,
+  UpdatePendingInventoryPurchaseMaterialTypeBody,
+  UpdatePendingInventoryPurchaseMaterialTypeResponse,
 } from "@workspace/api-zod";
-import { adoptPendingInventoryPayment, pendingInventoryPaymentCondition, listPendingInventoryPurchases, pendingPurchaseSuggestions } from "../lib/pending-inventory-purchases.js";
+import {
+  adoptPendingInventoryPayment, pendingInventoryPaymentCondition, listPendingInventoryPurchases,
+  pendingPurchaseSuggestions, reclassifyPendingInventoryPurchase, syncPaidInventoryPurchaseAccounting,
+} from "../lib/pending-inventory-purchases.js";
 import {
   inventoryPurchaseBankLinks,
   inventoryPurchaseCashCondition,
@@ -222,6 +228,24 @@ router.get("/inventory/pending-purchases/:id/suggestions", async (req, res, next
     if (!rows) return res.status(409).json({ error: "Бүртгэлгүй худалдан авалт өөрчлөгдсөн байна. Дахин ачаална уу." });
     return res.json(ListPendingPurchaseSuggestionsResponse.parse(rows));
   } catch (error) { return next(error); }
+});
+
+router.patch("/inventory/pending-purchases/:id/material-type", async (req, res, next) => {
+  try {
+    const session = await getStaffSession(req);
+    if (!hasEditAccess(session, "/inventory", ["admin", "warehouse"], "purchases")) {
+      return res.status(403).json({ error: "Худалдан авалтын төрөл өөрчлөх эрхгүй" });
+    }
+    const { id } = UpdatePendingInventoryPurchaseMaterialTypeParams.parse(req.params);
+    const { materialType } = UpdatePendingInventoryPurchaseMaterialTypeBody.parse(req.body);
+    const result = await reclassifyPendingInventoryPurchase(id, materialType, session?.id ?? null);
+    if (result === "missing") return res.status(404).json({ error: "Банкны гүйлгээ олдсонгүй" });
+    if (result === "closed") return res.status(409).json({ error: "Өндөрлөсөн өдрийн гүйлгээний төрөл өөрчлөх боломжгүй" });
+    if (result === "not_pending") return res.status(409).json({ error: "Бүртгэл хүлээгдэж буй гүйлгээ биш эсвэл аль хэдийн өөрчлөгдсөн байна" });
+    return res.json(UpdatePendingInventoryPurchaseMaterialTypeResponse.parse(result));
+  } catch (error) {
+    return next(error);
+  }
 });
 
 router.post("/inventory/pending-purchases/:id/register", async (req, res, next) => {
@@ -1023,11 +1047,16 @@ router.put("/inventory/purchases/:id", async (req, res, next) => {
       }
       const savedItems = await tx.insert(inventoryPurchaseItemsTable).values(purchaseLines).returning();
       if (existing.paymentDate) {
-        const cashCategory = inventoryMaterialLabel(input.materialType);
-        const cashAccount = await cashAccountForCategory(tx, cashCategory);
-        await tx.update(cashTransactionsTable)
-          .set({ category: cashCategory, accountId: cashAccount?.id ?? null, description: supplier.name })
-          .where(inventoryPurchaseCashCondition(id));
+        const session = await getStaffSession(req);
+        const syncStatus = await syncPaidInventoryPurchaseAccounting(tx, {
+          purchaseId: id,
+          materialType: input.materialType,
+          materialTypeChanged: lockedPurchase.materialType !== input.materialType,
+          account,
+          description: supplier.name,
+          userId: session?.id ?? null,
+        });
+        if (syncStatus === "closed") throw new Error("CLOSED_CASH_DATE");
       }
       return { kind: "updated" as const, purchase, savedItems, account };
     });
@@ -1080,6 +1109,10 @@ router.put("/inventory/purchases/:id", async (req, res, next) => {
       })),
     }));
   } catch (error) {
+    if (error instanceof Error && error.message === "CLOSED_CASH_DATE") {
+      res.status(409).json({ error: "Өндөрлөсөн өдрийн төлбөртэй худалдан авалтын төрөл өөрчлөх боломжгүй" });
+      return;
+    }
     next(error);
   }
 });

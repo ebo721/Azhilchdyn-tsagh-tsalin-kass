@@ -3871,6 +3871,18 @@ export interface OfficeAttendancePunchCancellation {
   reason: string;
 }
 
+export type UpdatePendingInventoryPurchaseMaterialTypeInputMaterialType = typeof UpdatePendingInventoryPurchaseMaterialTypeInputMaterialType[keyof typeof UpdatePendingInventoryPurchaseMaterialTypeInputMaterialType];
+
+
+export const UpdatePendingInventoryPurchaseMaterialTypeInputMaterialType = {
+  food: 'food',
+  supply: 'supply',
+} as const;
+
+export interface UpdatePendingInventoryPurchaseMaterialTypeInput {
+  materialType: UpdatePendingInventoryPurchaseMaterialTypeInputMaterialType;
+}
+
 /**
  * Invalid request
  */
