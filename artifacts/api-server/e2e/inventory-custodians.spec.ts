@@ -63,7 +63,6 @@ test("search/select multiple employee custodians in settings, choose independent
     await selectInventorySection(page, "purchases");
     await page.getByTestId("button-add-inventory-purchase").click();
     await expect(page.getByTestId("select-inventory-purchase-custodian")).toHaveValue("");
-    await page.getByTestId("select-inventory-purchase-custodian-search").fill(fullName);
     await page.getByTestId("select-inventory-purchase-custodian").selectOption(String(employeeIds[0]));
     await page.getByTestId("input-inventory-supplier-name").fill(supplierName);
     await page.getByTestId("input-inventory-name-0").fill(itemName);
@@ -79,7 +78,6 @@ test("search/select multiple employee custodians in settings, choose independent
     await selectInventorySection(page, "issues");
     await page.getByTestId("button-add-inventory-issue").click();
     await expect(page.getByTestId("select-inventory-issue-custodian")).toHaveValue("");
-    await page.getByTestId("select-inventory-issue-custodian-search").fill(secondName);
     await page.getByTestId("select-inventory-issue-custodian").selectOption(String(employeeIds[1]));
     await page.getByTestId("select-inventory-issue-item").selectOption(String(itemId));
     await page.getByTestId("input-inventory-issue-quantity").fill("1");

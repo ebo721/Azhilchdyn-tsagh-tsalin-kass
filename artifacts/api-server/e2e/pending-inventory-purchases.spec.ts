@@ -49,7 +49,6 @@ for (const phone of [false, true]) {
       await page.getByTestId(`register-pending-purchase-${bank.id}`).click();
       await expect(page.getByTestId("pending-purchase-facts")).toContainText(prefix);
       await page.getByTestId("input-inventory-supplier-name").fill(prefix);
-      await page.getByTestId("select-inventory-purchase-custodian-search").fill(prefix);
       await page.getByTestId("select-inventory-purchase-custodian").selectOption(String(employeeId));
       await page.getByTestId("input-inventory-name-0").fill(prefix);
       await page.getByTestId("input-inventory-category-0").fill("Туршилт");

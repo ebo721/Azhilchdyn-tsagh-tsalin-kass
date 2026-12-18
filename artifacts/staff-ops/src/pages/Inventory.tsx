@@ -789,7 +789,7 @@ export function Inventory() {
           </div>
           <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
             <InventoryCustodianSelect testId="select-inventory-purchase-custodian" isNew={!editing} value={form.watch('responsibleEmployeeId')} onChange={(v) => form.setValue('responsibleEmployeeId', v)} savedId={editing?.responsibleEmployeeId} savedName={editing?.responsibleName} />
-            <label className="inline-flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-background px-3.5 text-sm font-semibold hover:bg-secondary/40"><input type="checkbox" className="size-4 accent-primary" {...form.register('hasReceipt')} data-testid="checkbox-inventory-has-receipt" /><span>Баримттай</span></label>
+            <label className="inline-flex h-9 cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-background px-3.5 text-sm font-semibold hover:bg-secondary/40"><input type="checkbox" className="size-4 accent-primary" {...form.register('hasReceipt')} data-testid="checkbox-inventory-has-receipt" /><span>Баримттай</span></label>
           </div>
         </div>
         <datalist id="inventory-supplier-options">{suppliers.data?.map((supplier) => <option value={supplier.name} key={supplier.id} />)}</datalist>
