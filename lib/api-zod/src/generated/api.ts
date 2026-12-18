@@ -4933,6 +4933,38 @@ export const UpdatePendingInventoryPurchaseMaterialTypeResponse = zod.object({
 
 
 
+export const LinkPendingInventoryPurchasesParams = zod.object({
+  "id": zod.coerce.number().int().min(1)
+})
+
+
+export const linkPendingInventoryPurchasesBodyInventoryPurchaseIdsMin = 2;
+
+
+
+export const LinkPendingInventoryPurchasesBody = zod.object({
+  "inventoryPurchaseIds": zod.array(zod.number().int().min(1)).min(linkPendingInventoryPurchasesBodyInventoryPurchaseIdsMin)
+})
+
+
+
+export const linkPendingInventoryPurchasesResponseInventoryPurchaseIdsMin = 2;
+
+
+
+
+
+export const LinkPendingInventoryPurchasesResponse = zod.object({
+  "bankTransactionId": zod.number().int().min(1),
+  "inventoryPurchaseIds": zod.array(zod.number().int().min(1)).min(linkPendingInventoryPurchasesResponseInventoryPurchaseIdsMin),
+  "cashTransactionId": zod.number().int().min(1),
+  "journalEntryId": zod.number().int().min(1)
+})
+
+
+
+
+
 export const RegisterPendingInventoryPurchaseParams = zod.object({
   "id": zod.coerce.number().int().min(1)
 })
