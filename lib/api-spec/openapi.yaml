@@ -3242,6 +3242,13 @@ paths:
       operationId: listInventoryIssues
       tags: [inventory]
       summary: List inventory issues
+      parameters:
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
       responses:
         "200":
           description: Inventory issues
@@ -6121,10 +6128,11 @@ components:
         createdAt: { type: string }
     InventoryIssue:
       type: object
-      required: [id, inventoryItemId, itemName, unit, date, quantity, totalCost, purpose, createdAt]
+      required: [id, inventoryItemId, materialType, itemName, unit, date, quantity, totalCost, purpose, createdAt]
       properties:
         id: { type: integer }
         inventoryItemId: { type: integer }
+        materialType: { type: string, enum: [food, supply] }
         itemName: { type: string }
         unit: { type: string }
         date: { type: string }
