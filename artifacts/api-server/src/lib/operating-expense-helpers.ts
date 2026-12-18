@@ -1,6 +1,73 @@
-import { eq, inArray } from "drizzle-orm";
-import { bankTransactionsTable, cashClosuresTable, chartOfAccountsTable, db, operatingExpensesTable } from "@workspace/db";
+import { desc, eq, inArray, isNull } from "drizzle-orm";
+import { bankTransactionsTable, cashClosuresTable, chartOfAccountsTable, db, operatingExpenseEtaxReceiptsTable, operatingExpensesTable } from "@workspace/db";
 import { operatingExpenseAccountingStatuses, type ExpenseAccountingStatus } from "./operating-expense-accounting.js";
+
+export type OperatingExpenseEtaxReceiptSummary = {
+  id: number;
+  operatingExpenseId: number | null;
+  ddtd: string;
+  receiptDate: string;
+  vendorName: string;
+  vendorTin: string;
+  vatAmount: number;
+  totalAmount: number;
+  taxType: string;
+  source: string;
+  status: string;
+  matchType: "auto" | "manual" | "created" | "unlinked";
+  confirmedAt: string;
+};
+
+export function formatOperatingExpenseEtaxReceipt(
+  row: typeof operatingExpenseEtaxReceiptsTable.$inferSelect,
+): OperatingExpenseEtaxReceiptSummary {
+  const matchType = row.matchType === "manual" || row.matchType === "created" || row.matchType === "unlinked"
+    ? row.matchType
+    : "auto";
+  return {
+    id: row.id,
+    operatingExpenseId: row.operatingExpenseId ?? null,
+    ddtd: row.ddtd,
+    receiptDate: String(row.receiptDate),
+    vendorName: row.vendorName,
+    vendorTin: row.vendorTin,
+    vatAmount: Number(row.vatAmount),
+    totalAmount: Number(row.totalAmount),
+    taxType: row.taxType,
+    source: row.source,
+    status: row.status,
+    matchType,
+    confirmedAt: row.confirmedAt instanceof Date ? row.confirmedAt.toISOString() : String(row.confirmedAt),
+  };
+}
+
+export async function listUnlinkedOperatingExpenseEtaxReceipts(): Promise<OperatingExpenseEtaxReceiptSummary[]> {
+  const rows = await db
+    .select()
+    .from(operatingExpenseEtaxReceiptsTable)
+    .where(isNull(operatingExpenseEtaxReceiptsTable.operatingExpenseId))
+    .orderBy(desc(operatingExpenseEtaxReceiptsTable.receiptDate), desc(operatingExpenseEtaxReceiptsTable.id));
+  return rows.map(formatOperatingExpenseEtaxReceipt);
+}
+
+export async function operatingExpenseEtaxReceipts(expenseIds: number[]): Promise<Map<number, OperatingExpenseEtaxReceiptSummary[]>> {
+  const uniqueIds = [...new Set(expenseIds.filter((id) => Number.isInteger(id) && id > 0))];
+  if (uniqueIds.length === 0) return new Map();
+  const rows = await db
+    .select()
+    .from(operatingExpenseEtaxReceiptsTable)
+    .where(inArray(operatingExpenseEtaxReceiptsTable.operatingExpenseId, uniqueIds))
+    .orderBy(desc(operatingExpenseEtaxReceiptsTable.receiptDate), desc(operatingExpenseEtaxReceiptsTable.id));
+  const map = new Map<number, OperatingExpenseEtaxReceiptSummary[]>();
+  for (const row of rows) {
+    if (row.operatingExpenseId === null) continue;
+    const entry = formatOperatingExpenseEtaxReceipt(row);
+    const list = map.get(row.operatingExpenseId);
+    if (list) list.push(entry);
+    else map.set(row.operatingExpenseId, [entry]);
+  }
+  return map;
+}
 
 export type OperatingExpenseBankSummary = {
   id: number;
@@ -48,6 +115,7 @@ export async function operatingExpenseResponse(
   category: string,
   status?: ExpenseAccountingStatus,
   bankTransaction?: OperatingExpenseBankSummary | null,
+  etaxReceipts?: OperatingExpenseEtaxReceiptSummary[],
 ) {
   const accountingStatus = status ?? (await operatingExpenseAccountingStatuses([row.id])).get(row.id);
   if (!accountingStatus) throw new Error(`Operating expense ${row.id} accounting status is missing`);
@@ -60,6 +128,7 @@ export async function operatingExpenseResponse(
     ...row,
     category,
     accountingStatus,
+    etaxReceipts: etaxReceipts ?? [],
     date: String(row.date),
     amount: Number(row.amount),
     paymentDate: row.paymentDate ? String(row.paymentDate) : null,

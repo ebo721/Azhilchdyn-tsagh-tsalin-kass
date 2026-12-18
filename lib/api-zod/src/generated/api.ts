@@ -5635,6 +5635,21 @@ export const ReclassifyInventoryPurchaseAsExpenseResponse = zod.object({
 }),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
+  "etaxReceipts": zod.array(zod.object({
+  "id": zod.number().int(),
+  "operatingExpenseId": zod.number().int().nullable(),
+  "ddtd": zod.string(),
+  "receiptDate": zod.string(),
+  "vendorName": zod.string(),
+  "vendorTin": zod.string(),
+  "vatAmount": zod.number(),
+  "totalAmount": zod.number(),
+  "taxType": zod.string(),
+  "source": zod.string(),
+  "status": zod.string(),
+  "matchType": zod.enum(['auto', 'manual', 'created', 'unlinked']),
+  "confirmedAt": zod.coerce.date()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 
@@ -5671,6 +5686,21 @@ export const ListOperatingExpensesResponseItem = zod.object({
 }),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
+  "etaxReceipts": zod.array(zod.object({
+  "id": zod.number().int(),
+  "operatingExpenseId": zod.number().int().nullable(),
+  "ddtd": zod.string(),
+  "receiptDate": zod.string(),
+  "vendorName": zod.string(),
+  "vendorTin": zod.string(),
+  "vatAmount": zod.number(),
+  "totalAmount": zod.number(),
+  "taxType": zod.string(),
+  "source": zod.string(),
+  "status": zod.string(),
+  "matchType": zod.enum(['auto', 'manual', 'created', 'unlinked']),
+  "confirmedAt": zod.coerce.date()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 export const ListOperatingExpensesResponse = zod.array(ListOperatingExpensesResponseItem)
@@ -5722,6 +5752,21 @@ export const CreateOperatingExpenseResponse = zod.object({
 }),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
+  "etaxReceipts": zod.array(zod.object({
+  "id": zod.number().int(),
+  "operatingExpenseId": zod.number().int().nullable(),
+  "ddtd": zod.string(),
+  "receiptDate": zod.string(),
+  "vendorName": zod.string(),
+  "vendorTin": zod.string(),
+  "vatAmount": zod.number(),
+  "totalAmount": zod.number(),
+  "taxType": zod.string(),
+  "source": zod.string(),
+  "status": zod.string(),
+  "matchType": zod.enum(['auto', 'manual', 'created', 'unlinked']),
+  "confirmedAt": zod.coerce.date()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 
@@ -5776,6 +5821,21 @@ export const UpdateOperatingExpenseResponse = zod.object({
 }),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
+  "etaxReceipts": zod.array(zod.object({
+  "id": zod.number().int(),
+  "operatingExpenseId": zod.number().int().nullable(),
+  "ddtd": zod.string(),
+  "receiptDate": zod.string(),
+  "vendorName": zod.string(),
+  "vendorTin": zod.string(),
+  "vatAmount": zod.number(),
+  "totalAmount": zod.number(),
+  "taxType": zod.string(),
+  "source": zod.string(),
+  "status": zod.string(),
+  "matchType": zod.enum(['auto', 'manual', 'created', 'unlinked']),
+  "confirmedAt": zod.coerce.date()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 
@@ -5849,6 +5909,21 @@ export const ConfirmOperatingExpensePaymentResponse = zod.object({
 }),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
+  "etaxReceipts": zod.array(zod.object({
+  "id": zod.number().int(),
+  "operatingExpenseId": zod.number().int().nullable(),
+  "ddtd": zod.string(),
+  "receiptDate": zod.string(),
+  "vendorName": zod.string(),
+  "vendorTin": zod.string(),
+  "vatAmount": zod.number(),
+  "totalAmount": zod.number(),
+  "taxType": zod.string(),
+  "source": zod.string(),
+  "status": zod.string(),
+  "matchType": zod.enum(['auto', 'manual', 'created', 'unlinked']),
+  "confirmedAt": zod.coerce.date()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
 
@@ -5889,8 +5964,169 @@ export const CancelOperatingExpensePaymentResponse = zod.object({
 }),zod.null()]).optional(),
   "cashTransactionId": zod.number().int().nullable(),
   "accountingStatus": zod.enum(['missing_both', 'missing_journal', 'missing_cash', 'complete']).describe('Actual cash and posted-journal completeness, independent of payment status.'),
+  "etaxReceipts": zod.array(zod.object({
+  "id": zod.number().int(),
+  "operatingExpenseId": zod.number().int().nullable(),
+  "ddtd": zod.string(),
+  "receiptDate": zod.string(),
+  "vendorName": zod.string(),
+  "vendorTin": zod.string(),
+  "vatAmount": zod.number(),
+  "totalAmount": zod.number(),
+  "taxType": zod.string(),
+  "source": zod.string(),
+  "status": zod.string(),
+  "matchType": zod.enum(['auto', 'manual', 'created', 'unlinked']),
+  "confirmedAt": zod.coerce.date()
+})).optional(),
   "createdAt": zod.coerce.date()
 })
+
+
+/**
+ * @summary Parse an eTax Excel file and preview matches against operating expenses
+ */
+
+
+export const previewOperatingExpenseEtaxImportBodyMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
+export const PreviewOperatingExpenseEtaxImportBody = zod.object({
+  "fileName": zod.string().min(1),
+  "contentBase64": zod.string().min(1),
+  "month": zod.string().regex(previewOperatingExpenseEtaxImportBodyMonthRegExp).nullish()
+})
+
+export const PreviewOperatingExpenseEtaxImportResponse = zod.object({
+  "totalInFile": zod.number().int(),
+  "filteredCount": zod.number().int(),
+  "monthsInFile": zod.array(zod.string()),
+  "receipts": zod.array(zod.object({
+  "ddtd": zod.string(),
+  "receiptDate": zod.string(),
+  "vendorName": zod.string(),
+  "vendorTin": zod.string(),
+  "vatAmount": zod.number(),
+  "totalAmount": zod.number(),
+  "taxType": zod.string(),
+  "source": zod.string(),
+  "status": zod.string(),
+  "isReturnOrCancelled": zod.boolean(),
+  "matchStatus": zod.enum(['matched', 'unmatched', 'already_confirmed']),
+  "matchedExpenseId": zod.number().int().nullable(),
+  "matchScore": zod.number().nullable(),
+  "matchReason": zod.string().nullable(),
+  "suggestedExpenseIds": zod.array(zod.number().int())
+}))
+})
+
+
+/**
+ * @summary Confirm eTax receipts by linking to existing operating expenses or creating new expenses
+ */
+
+export const confirmOperatingExpenseEtaxImportBodyItemsItemReceiptDateRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+
+export const confirmOperatingExpenseEtaxImportBodyItemsItemVatAmountMin = 0;
+
+export const confirmOperatingExpenseEtaxImportBodyItemsItemTotalAmountExclusiveMin = 0;
+
+
+
+
+
+
+export const ConfirmOperatingExpenseEtaxImportBody = zod.object({
+  "items": zod.array(zod.object({
+  "ddtd": zod.string().min(1),
+  "receiptDate": zod.string().regex(confirmOperatingExpenseEtaxImportBodyItemsItemReceiptDateRegExp),
+  "vendorName": zod.string().min(1),
+  "vendorTin": zod.string(),
+  "vatAmount": zod.number().min(confirmOperatingExpenseEtaxImportBodyItemsItemVatAmountMin),
+  "totalAmount": zod.number().gt(confirmOperatingExpenseEtaxImportBodyItemsItemTotalAmountExclusiveMin),
+  "taxType": zod.string(),
+  "source": zod.string(),
+  "status": zod.string(),
+  "action": zod.enum(['link', 'create', 'save_unlinked']),
+  "matchType": zod.enum(['auto', 'manual', 'created', 'unlinked']).optional(),
+  "operatingExpenseId": zod.number().int().min(1).nullish(),
+  "accountId": zod.number().int().min(1).nullish(),
+  "description": zod.string().nullish()
+})).min(1)
+})
+
+export const ConfirmOperatingExpenseEtaxImportResponse = zod.object({
+  "confirmedCount": zod.number().int(),
+  "createdExpenseCount": zod.number().int(),
+  "unlinkedCount": zod.number().int(),
+  "skippedCount": zod.number().int()
+})
+
+
+/**
+ * @summary List unlinked eTax receipts saved for later reconciliation
+ */
+export const ListUnlinkedOperatingExpenseEtaxReceiptsResponseItem = zod.object({
+  "id": zod.number().int(),
+  "operatingExpenseId": zod.number().int().nullable(),
+  "ddtd": zod.string(),
+  "receiptDate": zod.string(),
+  "vendorName": zod.string(),
+  "vendorTin": zod.string(),
+  "vatAmount": zod.number(),
+  "totalAmount": zod.number(),
+  "taxType": zod.string(),
+  "source": zod.string(),
+  "status": zod.string(),
+  "matchType": zod.enum(['auto', 'manual', 'created', 'unlinked']),
+  "confirmedAt": zod.coerce.date()
+})
+export const ListUnlinkedOperatingExpenseEtaxReceiptsResponse = zod.array(ListUnlinkedOperatingExpenseEtaxReceiptsResponseItem)
+
+
+/**
+ * @summary Link an unlinked eTax receipt to an existing expense or create a new expense
+ */
+export const ResolveUnlinkedOperatingExpenseEtaxReceiptParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+
+
+
+
+export const ResolveUnlinkedOperatingExpenseEtaxReceiptBody = zod.object({
+  "action": zod.enum(['link', 'create']),
+  "operatingExpenseId": zod.number().int().min(1).nullish(),
+  "accountId": zod.number().int().min(1).nullish(),
+  "description": zod.string().nullish()
+})
+
+export const ResolveUnlinkedOperatingExpenseEtaxReceiptResponse = zod.object({
+  "id": zod.number().int(),
+  "operatingExpenseId": zod.number().int().nullable(),
+  "ddtd": zod.string(),
+  "receiptDate": zod.string(),
+  "vendorName": zod.string(),
+  "vendorTin": zod.string(),
+  "vatAmount": zod.number(),
+  "totalAmount": zod.number(),
+  "taxType": zod.string(),
+  "source": zod.string(),
+  "status": zod.string(),
+  "matchType": zod.enum(['auto', 'manual', 'created', 'unlinked']),
+  "confirmedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Unlink and remove a confirmed eTax receipt
+ */
+export const DeleteOperatingExpenseEtaxReceiptParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteOperatingExpenseEtaxReceiptResponse = zod.void()
 
 
 /**

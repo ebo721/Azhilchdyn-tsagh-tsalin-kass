@@ -732,6 +732,26 @@ export const operatingExpensesTable = pgTable("operating_expenses", {
   uniqueIndex("operating_expenses_cash_transaction_idx").on(table.cashTransactionId),
 ]);
 
+export const operatingExpenseEtaxReceiptsTable = pgTable("operating_expense_etax_receipts", {
+  id: serial("id").primaryKey(),
+  operatingExpenseId: integer("operating_expense_id").references(() => operatingExpensesTable.id, { onDelete: "cascade" }),
+  ddtd: text("ddtd").notNull(),
+  receiptDate: date("receipt_date", { mode: "string" }).notNull(),
+  vendorName: text("vendor_name").notNull(),
+  vendorTin: text("vendor_tin").notNull().default(""),
+  vatAmount: numeric("vat_amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  totalAmount: numeric("total_amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  taxType: text("tax_type").notNull().default(""),
+  source: text("source").notNull().default(""),
+  status: text("status").notNull().default(""),
+  matchType: text("match_type").notNull().default("auto"),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }).notNull().defaultNow(),
+  confirmedBy: integer("confirmed_by").references(() => usersTable.id, { onDelete: "set null" }),
+}, (table) => [
+  uniqueIndex("operating_expense_etax_receipts_ddtd_idx").on(table.ddtd),
+  index("operating_expense_etax_receipts_expense_idx").on(table.operatingExpenseId),
+]);
+
 export const payrollSocialInsuranceRatesTable = pgTable("payroll_social_insurance_rates", {
   id: serial("id").primaryKey(),
   effectiveDate: date("effective_date", { mode: "string" }).notNull().unique(),
