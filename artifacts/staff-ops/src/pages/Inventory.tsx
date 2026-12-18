@@ -9,8 +9,8 @@ import { InventoryPurchaseList } from '@/components/InventoryPurchaseList';
 import { InventoryPurchasePayment, invalidateInventoryPayments } from '@/components/InventoryPurchasePayment';
 import { InventorySectionSelect } from '@/components/InventorySectionSelect';
 import { inventorySectionHref, inventorySections, parseInventorySection, type InventorySection } from '@/lib/inventory-sections';
-import { hasMenuSection, type MenuStaffRole } from '@workspace/api-zod/staff-menu-policy';
-import { useCanEditMenu } from '@/hooks/useCanEditMenu';
+import { INVENTORY_PURCHASE_PAYMENT_PERMISSION, hasMenuSection, type MenuStaffRole } from '@workspace/api-zod/staff-menu-policy';
+import { useCanEditMenu, useCanUseMenuAction } from '@/hooks/useCanEditMenu';
 import { PendingPurchaseSuggestions } from '@/components/PendingPurchaseSuggestions';
 import { PurchaseBankConnection } from '@/components/PurchaseBankConnection';
 import { useRegisterPendingInventoryPurchase, getListPendingInventoryPurchasesQueryKey, type PendingInventoryPurchase } from '@workspace/api-client-react';
@@ -228,6 +228,8 @@ export function Inventory() {
   const session = useGetAuthSession();
   const canReadSection = (key: string) => hasMenuSection((session.data?.role ?? 'viewer') as MenuStaffRole, session.data?.menuPaths, '/inventory', key);
   const canManageMaterialRequests = useCanEditMenu('/inventory', 'requests');
+  const canEditPurchases = useCanEditMenu('/inventory', 'purchases');
+  const canPayPurchases = useCanUseMenuAction(INVENTORY_PURCHASE_PAYMENT_PERMISSION);
   const search = useSearch();
   const [, navigate] = useLocation();
   const inventoryTab = parseInventorySection(search);
@@ -592,8 +594,8 @@ export function Inventory() {
         page={safePurchasePage} pageCount={purchasePageCount} pageSize={inventoryPurchasesPerPage} onPage={setPurchasePage}
         hasFilters={Boolean(purchaseSearch) || purchaseFilters.bank !== 'all' || purchaseFilters.payment !== 'all' || purchaseFilters.receipt !== 'all'}
         onOpen={setSelectedPurchase} onEdit={editPurchase} onReclassify={openReclassify} onDelete={deletePurchase} onPayment={togglePurchasePayment}
-        paymentBusy={cancelPurchasePayment.isPending || cancelPurchaseGroup.isPending} deleteBusy={remove.isPending} readOnly={!canManageMaterialRequests} />
-      <PendingInventoryPurchasesDrawer open={pendingDrawerOpen} onOpenChange={setPendingDrawerOpen} month={purchaseMonth} materialType={materialTypeTab} monthLabel={`${mongolianMonthLabel(purchaseMonth)} · ${inventoryMaterialTypes.find((t) => t.value === materialTypeTab)?.label}`} canRegister={canManageMaterialRequests} onRegister={openPendingPurchase} />
+        paymentBusy={cancelPurchasePayment.isPending || cancelPurchaseGroup.isPending} deleteBusy={remove.isPending} readOnly={!canEditPurchases} canPay={canPayPurchases} />
+      <PendingInventoryPurchasesDrawer open={pendingDrawerOpen} onOpenChange={setPendingDrawerOpen} month={purchaseMonth} materialType={materialTypeTab} monthLabel={`${mongolianMonthLabel(purchaseMonth)} · ${inventoryMaterialTypes.find((t) => t.value === materialTypeTab)?.label}`} canRegister={canEditPurchases} onRegister={openPendingPurchase} />
     </>}
     {inventoryTab === 'suppliers' && <section className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="flex items-center justify-between border-b border-border px-5 py-4"><h2 className="text-base font-bold">Харилцагчид</h2><span className="rounded-full bg-secondary px-3 py-1 font-mono text-[10px] font-bold">{suppliers.data?.length ?? 0} харилцагч</span></div>

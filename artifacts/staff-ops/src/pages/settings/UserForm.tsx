@@ -15,6 +15,7 @@ import {
 import {
   NON_EDITABLE_MENU_PATHS,
   STAFF_MENUS,
+  STAFF_MENU_ACTIONS,
   STAFF_MENU_SECTIONS,
   defaultEditableMenuPaths,
   defaultMenuPaths,
@@ -22,6 +23,7 @@ import {
   validEditableMenuSelection,
   validMenuSelection,
   type MenuStaffRole,
+  type StaffMenuActionPath,
   type StaffMenuPath,
 } from '@workspace/api-zod/staff-menu-policy';
 
@@ -93,10 +95,15 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
         : current;
       const next = expanded.includes(path) ? expanded.filter(p => p !== path) : [...expanded, path];
       if (!next.includes(path)) {
-        setEditable(cur => cur.filter(p => p !== path && p !== parent));
+        const childActionPaths = STAFF_MENU_ACTIONS.filter(a => a.parent === parent && a.section === key).map(a => a.path as string);
+        setEditable(cur => cur.filter(p => p !== path && p !== parent && !childActionPaths.includes(p)));
       }
       return next;
     });
+  };
+  const toggleActionPermission = (actionPath: StaffMenuActionPath) => {
+    setUsingDefaultEdits(false);
+    setEditable(cur => cur.includes(actionPath) ? cur.filter(p => p !== actionPath) : [...cur, actionPath]);
   };
   const toggleParentEdit = (parent: StaffMenuPath) => {
     setUsingDefaultEdits(false);
@@ -219,7 +226,8 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
                   ? cur.filter(p => p !== m.path && !children.some(s => p === sectionMenuPath(m.path, s.key)))
                   : [...cur.filter(p => !children.some(s => p === sectionMenuPath(m.path, s.key))), m.path];
                 if (!next.includes(m.path)) {
-                  setEditable(e => e.filter(p => p !== m.path && !children.some(s => p === sectionMenuPath(m.path, s.key))));
+                  const parentActionPaths = STAFF_MENU_ACTIONS.filter(a => a.parent === m.path).map(a => a.path as string);
+                  setEditable(e => e.filter(p => p !== m.path && !children.some(s => p === sectionMenuPath(m.path, s.key)) && !parentActionPaths.includes(p)));
                 }
                 return next;
               });
@@ -233,12 +241,22 @@ export function UserFormModal({ user, onClose, onSaved }: { user?: User; onClose
             const childPath = sectionMenuPath(m.path, child.key);
             const childOpened = parentOpened || effective.includes(childPath);
             const childEditable = effectiveEditable.includes(m.path) || effectiveEditable.includes(childPath);
-            return <div key={child.key} className="ml-5 flex items-center gap-2 rounded-md px-2 py-1 text-muted-foreground hover:bg-secondary/40"><label className="flex flex-1 cursor-pointer items-center gap-2 font-normal">
+            const childActions = STAFF_MENU_ACTIONS.filter(a => a.parent === m.path && a.section === child.key);
+            return <div key={child.key}><div className="ml-5 flex items-center gap-2 rounded-md px-2 py-1 text-muted-foreground hover:bg-secondary/40"><label className="flex flex-1 cursor-pointer items-center gap-2 font-normal">
               <input type="checkbox" checked={childOpened}
                 onChange={() => toggleSection(m.path, child.key)} data-testid={`checkbox-user-section-${m.path.slice(1)}-${child.key}`} />{child.label}
             </label>
             {supportsEdit && childOpened && <button type="button" onClick={() => toggleSectionEdit(m.path, child.key)} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${childEditable ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground hover:text-foreground'}`} data-testid={`toggle-user-edit-section-${m.path.slice(1)}-${child.key}`}>{childEditable ? 'Засварлах' : 'Харах'}</button>}
-            </div>;
+            </div>{supportsEdit && childOpened && childActions.map(action => {
+              const actionGranted = effectiveEditable.includes(action.path);
+              return <div key={action.path} className="ml-10 flex items-center gap-2 rounded-md px-2 py-1 text-muted-foreground hover:bg-secondary/40">
+                <label className="flex flex-1 cursor-pointer items-center gap-2 text-[11px] font-normal">
+                  <input type="checkbox" checked={actionGranted} onChange={() => toggleActionPermission(action.path)} data-testid={`checkbox-user-action-${m.path.slice(1)}-${child.key}-payment`} />
+                  <span>{action.label}</span>
+                </label>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${actionGranted ? 'bg-emerald-600 text-white' : 'bg-secondary text-muted-foreground'}`}>{actionGranted ? 'Зөвшөөрсөн' : 'Үгүй'}</span>
+              </div>;
+            })}</div>;
           })}</div>;
         })}</div>
         {effective.length === 0 && <p className="rounded-lg bg-accent/25 px-3 py-2 font-semibold" data-testid="text-user-menus-empty">Цэс сонгоогүй тул энэ хэрэглэгчид нээгдэх цэс байхгүй.</p>}

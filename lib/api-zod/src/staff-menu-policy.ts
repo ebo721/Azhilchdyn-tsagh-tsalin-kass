@@ -35,9 +35,24 @@ export const STAFF_MENU_SECTIONS = [
   { parent: "/inventory", key: "suppliers", label: "Харилцагч" },
 ] as const satisfies readonly { parent: StaffMenuPath; key: string; label: string }[];
 export const sectionMenuPath = (parent: string, section: string) => `${parent}?section=${section}`;
+/** Fine-grained action permissions stored inside `editableMenuPaths`. */
+export const INVENTORY_PURCHASE_PAYMENT_PERMISSION = "/inventory?section=purchases&action=payment" as const;
+export const STAFF_MENU_ACTIONS = [
+  {
+    path: INVENTORY_PURCHASE_PAYMENT_PERMISSION,
+    parent: "/inventory" as StaffMenuPath,
+    section: "purchases",
+    label: "Төлбөр төлөх / цуцлах",
+  },
+] as const satisfies readonly { path: string; parent: StaffMenuPath; section: string; label: string }[];
+export type StaffMenuActionPath = typeof STAFF_MENU_ACTIONS[number]["path"];
 export const ALL_MENU_PATHS: readonly string[] = [
   ...STAFF_MENUS.map(menu => menu.path),
   ...STAFF_MENU_SECTIONS.map(section => sectionMenuPath(section.parent, section.key)),
+];
+export const ALL_EDITABLE_MENU_PATHS: readonly string[] = [
+  ...ALL_MENU_PATHS,
+  ...STAFF_MENU_ACTIONS.map(action => action.path),
 ];
 export function hasMenuSection(role: MenuStaffRole, selected: readonly string[] | null | undefined, parent: StaffMenuPath, section: string) {
   return selected == null ? defaultMenuPaths(role).includes(parent)
@@ -121,28 +136,52 @@ export const ROLE_EDITABLE_MENU_PATHS = {
 } satisfies Record<MenuStaffRole, readonly StaffMenuPath[]>;
 
 export function isEditableMenuPath(path: string): boolean {
-  if (!ALL_MENU_PATHS.includes(path)) return false;
+  if (!ALL_EDITABLE_MENU_PATHS.includes(path)) return false;
   const parent = (path.split("?")[0] || "/") as StaffMenuPath;
   return !NON_EDITABLE_MENU_PATHS.includes(parent);
 }
 
 export function defaultEditableMenuPaths(role: MenuStaffRole, selectedMenus?: readonly string[] | null): string[] {
   const base = ROLE_EDITABLE_MENU_PATHS[role].filter(path => role === "admin" || !NON_EDITABLE_MENU_PATHS.includes(path));
-  if (selectedMenus == null) return [...base];
   const result: string[] = [];
-  for (const parent of base) {
-    if (selectedMenus.includes(parent)) {
-      result.push(parent);
-    } else {
-      for (const section of STAFF_MENU_SECTIONS) {
-        if (section.parent === parent) {
-          const child = sectionMenuPath(parent, section.key);
-          if (selectedMenus.includes(child)) result.push(child);
+  if (selectedMenus == null) {
+    result.push(...base);
+  } else {
+    for (const parent of base) {
+      if (selectedMenus.includes(parent)) {
+        result.push(parent);
+      } else {
+        for (const section of STAFF_MENU_SECTIONS) {
+          if (section.parent === parent) {
+            const child = sectionMenuPath(parent, section.key);
+            if (selectedMenus.includes(child)) result.push(child);
+          }
         }
       }
     }
   }
+  for (const action of STAFF_MENU_ACTIONS) {
+    if (base.includes(action.parent) && hasMenuSection(role, selectedMenus, action.parent, action.section)) {
+      result.push(action.path);
+    }
+  }
   return result;
+}
+
+export function canUseMenuAction(
+  role: MenuStaffRole,
+  menuPaths: readonly string[] | null | undefined,
+  editableMenuPaths: readonly string[] | null | undefined,
+  actionPath: StaffMenuActionPath,
+): boolean {
+  const action = STAFF_MENU_ACTIONS.find(item => item.path === actionPath);
+  if (!action) return false;
+  if (!hasMenuSection(role, menuPaths, action.parent, action.section)) return false;
+  if (role === "admin") return true;
+  if (editableMenuPaths == null) {
+    return (ROLE_EDITABLE_MENU_PATHS[role] as readonly StaffMenuPath[]).includes(action.parent);
+  }
+  return editableMenuPaths.includes(actionPath);
 }
 
 export function canEditMenu(
@@ -173,11 +212,15 @@ export function validEditableMenuSelection(
   editableMenuPaths: unknown,
 ): editableMenuPaths is string[] | null {
   if (editableMenuPaths === null) return true;
-  if (!Array.isArray(editableMenuPaths) || editableMenuPaths.length > ALL_MENU_PATHS.length
+  if (!Array.isArray(editableMenuPaths) || editableMenuPaths.length > ALL_EDITABLE_MENU_PATHS.length
     || new Set(editableMenuPaths).size !== editableMenuPaths.length) return false;
   return editableMenuPaths.every(path => {
-    if (typeof path !== "string" || !ALL_MENU_PATHS.includes(path)) return false;
+    if (typeof path !== "string" || !ALL_EDITABLE_MENU_PATHS.includes(path)) return false;
     if (role !== "admin" && !isEditableMenuPath(path)) return false;
+    const action = STAFF_MENU_ACTIONS.find(item => item.path === path);
+    if (action) {
+      return hasMenuSection(role, menuPaths, action.parent, action.section);
+    }
     const [parentRaw, query] = path.split("?");
     const parent = parentRaw as StaffMenuPath;
     if (query?.startsWith("section=")) {

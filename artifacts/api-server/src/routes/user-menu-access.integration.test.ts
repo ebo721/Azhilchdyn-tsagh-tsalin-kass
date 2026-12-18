@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { eq, inArray, like } from "drizzle-orm";
 import { db, pool, usersTable, inventoryCustodianEmployeesTable } from "@workspace/db";
-import { ROLE_MENU_PATHS, validMenuSelection } from "@workspace/api-zod";
+import { INVENTORY_PURCHASE_PAYMENT_PERMISSION, ROLE_MENU_PATHS, validMenuSelection } from "@workspace/api-zod";
 import authRouter from "./auth.js";
 import requireStaffAuth from "../middlewares/require-staff-auth.js";
 import { canUseMenuApi } from "../lib/staff-menu-access.js";
@@ -229,5 +229,52 @@ describe("staff account creation and role-bounded menus", () => {
     assert.equal(pruneRes.status, 200);
     const pruned = await pruneRes.json();
     assert.deepEqual(pruned.editableMenuPaths, []);
+  });
+
+  it("enforces separate inventory purchase payment permission for pay and cancel-payment actions", async () => {
+    // 1. User can edit purchases, but has NO payment permission.
+    const editorRes = await call("/users", "POST", {
+      ...input("purchase-editor", "warehouse", ["/inventory?section=purchases"]),
+      editableMenuPaths: ["/inventory?section=purchases"],
+    });
+    assert.equal(editorRes.status, 201, await editorRes.clone().text());
+    const [editor] = await db.select().from(usersTable).where(eq(usersTable.id, (await editorRes.json()).id));
+    const ec = cookie(editor);
+    assert.equal((await call("/inventory/purchases", "POST", {}, ec)).status, 200);
+    assert.equal((await call("/inventory/purchases/1/payment", "PUT", {}, ec)).status, 403);
+    assert.equal((await call("/inventory/purchases/1/payment", "DELETE", undefined, ec)).status, 403);
+    assert.equal((await call("/inventory/purchases/1/receivable-payment", "POST", {}, ec)).status, 403);
+
+    // 2. User has payment permission ONLY (read-only on purchases): can pay & cancel payment directly without deletion request.
+    const payerRes = await call("/users", "POST", {
+      ...input("purchase-payer", "accountant", ["/inventory?section=purchases"]),
+      editableMenuPaths: [INVENTORY_PURCHASE_PAYMENT_PERMISSION],
+    });
+    assert.equal(payerRes.status, 201, await payerRes.clone().text());
+    const payerUser = await payerRes.json();
+    assert.deepEqual(payerUser.editableMenuPaths, [INVENTORY_PURCHASE_PAYMENT_PERMISSION]);
+    const [payer] = await db.select().from(usersTable).where(eq(usersTable.id, payerUser.id));
+    const pc = cookie(payer);
+    assert.equal((await call("/inventory/purchases", "POST", {}, pc)).status, 403);
+    assert.equal((await call("/inventory/purchases/1/payment", "PUT", {}, pc)).status, 200);
+    assert.equal((await call("/inventory/purchases/1/payment", "DELETE", undefined, pc)).status, 200);
+    assert.equal((await call("/inventory/purchases/1/receivable-payment", "POST", {}, pc)).status, 200);
+    assert.equal((await call("/bank-transactions/1/purchase-group", "DELETE", undefined, pc)).status, 200);
+
+    // 3. Rejects payment permission when purchases section is not opened.
+    const invalidRes = await call("/users", "POST", {
+      ...input("bad-payer", "viewer", ["/inventory?section=stock"]),
+      editableMenuPaths: [INVENTORY_PURCHASE_PAYMENT_PERMISSION],
+    });
+    assert.equal(invalidRes.status, 400);
+
+    // 4. Closing purchases section prunes the payment permission automatically.
+    const prunePayerRes = await call(`/users/${payerUser.id}`, "PUT", {
+      username: payerUser.username,
+      role: "accountant",
+      menuPaths: ["/inventory?section=stock"],
+    });
+    assert.equal(prunePayerRes.status, 200);
+    assert.deepEqual((await prunePayerRes.json()).editableMenuPaths, []);
   });
 });

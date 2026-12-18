@@ -1,4 +1,12 @@
-import { accessibleMenuPaths, canEditMenu, hasMenuSection, type MenuStaffRole, type StaffMenuPath } from "@workspace/api-zod";
+import {
+  INVENTORY_PURCHASE_PAYMENT_PERMISSION,
+  accessibleMenuPaths,
+  canEditMenu,
+  canUseMenuAction,
+  hasMenuSection,
+  type MenuStaffRole,
+  type StaffMenuPath,
+} from "@workspace/api-zod";
 
 /** Bank settlement may read source lists, but not source details or mutations. */
 export function bankDocumentLookupMenu(path: string, method: string): StaffMenuPath | undefined {
@@ -34,6 +42,7 @@ function requiredMenus(path: string, method: string): StaffMenuPath[] {
   if (read && p === "/cash/closures") return ["/cash", "/payroll", "/operating-expenses", "/inventory", "/fixed-assets"];
   if (starts("/cash")) return ["/cash"];
   if (starts("/bank-accounts")) return read ? ["/bank-transactions", "/cash", "/journal", "/ar-ap"] : ["/bank-transactions"];
+  if (method === "DELETE" && /^\/bank-transactions\/[1-9]\d*\/purchase-group$/.test(p)) return ["/bank-transactions", "/inventory"];
   if (starts("/bank-transactions")) return ["/bank-transactions"];
   const documentMenu = bankDocumentLookupMenu(p, method);
   if (documentMenu) return [documentMenu, "/bank-transactions"];
@@ -121,6 +130,16 @@ function inventorySectionForPath(normalized: string): string | null {
   return null;
 }
 
+function isInventoryPurchasePaymentMutation(normalized: string, method: string): boolean {
+  if ((method === "PUT" || method === "DELETE") && /^\/inventory\/purchases\/[1-9]\d*\/payment$/.test(normalized)) {
+    return true;
+  }
+  if (method === "POST" && /^\/inventory\/purchases\/[1-9]\d*\/receivable-payment$/.test(normalized)) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Evaluates explicit per-user edit permissions (`editableMenuPaths`) for write requests.
  * Returns `null` when `editableMenuPaths` is unset so callers fall back to legacy role rules.
@@ -139,6 +158,13 @@ export function canEditMenuApi(
   const allowsTarget = (targetPath: string, targetMethod: string): boolean => {
     const normalized = targetPath.toLowerCase().replace(/\/+$/, "") || "/";
     if (isAdminOnlyMutation(normalized, targetMethod)) return false;
+    if (isInventoryPurchasePaymentMutation(normalized, targetMethod)) {
+      return canUseMenuAction(session.role, session.menuPaths, session.editableMenuPaths, INVENTORY_PURCHASE_PAYMENT_PERMISSION);
+    }
+    if (targetMethod === "DELETE" && /^\/bank-transactions\/[1-9]\d*\/purchase-group$/.test(normalized)) {
+      return canEditMenu(session.role, session.menuPaths, session.editableMenuPaths, "/bank-transactions")
+        || canUseMenuAction(session.role, session.menuPaths, session.editableMenuPaths, INVENTORY_PURCHASE_PAYMENT_PERMISSION);
+    }
     const invSection = inventorySectionForPath(normalized);
     if (invSection) {
       if (canEditMenu(session.role, session.menuPaths, session.editableMenuPaths, "/inventory", invSection)) return true;
