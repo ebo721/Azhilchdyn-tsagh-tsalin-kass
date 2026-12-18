@@ -14,6 +14,9 @@ import {
   UpdatePendingInventoryPurchaseMaterialTypeParams,
   UpdatePendingInventoryPurchaseMaterialTypeBody,
   UpdatePendingInventoryPurchaseMaterialTypeResponse,
+  MergeInventorySupplierParams,
+  MergeInventorySupplierBody,
+  MergeInventorySupplierResponse,
 } from "@workspace/api-zod";
 import {
   adoptPendingInventoryPayment, pendingInventoryPaymentCondition, listPendingInventoryPurchases,
@@ -34,7 +37,7 @@ import {
 } from "../lib/inventory-receivable-settlement.js";
 import { activeInventoryPurchasePayable, activeInventoryPurchasePayableMap } from "../lib/inventory-purchase-payables.js";
 import { lockCashDate } from "../lib/cash-date-lock.js";
-import { receivablesTable, journalEntriesTable } from "@workspace/db";
+import { receivablesTable, payablesTable, journalEntriesTable } from "@workspace/db";
 import {
   ListInventoryPurchaseReceivableOptionsParams, ListInventoryPurchaseReceivableOptionsResponse,
   SettleInventoryPurchaseReceivableParams, SettleInventoryPurchaseReceivableBody,
@@ -421,6 +424,105 @@ router.get("/inventory/suppliers", async (_req, res, next) => {
   }
 });
 
+async function buildInventorySupplierSummary(supplier: { id: number; name: string; normalizedName: string }) {
+  const allPurchases = await db.select().from(inventoryPurchasesTable);
+  const matchingPurchases = allPurchases.filter((purchase) =>
+    purchase.documentName.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("mn-MN") === supplier.normalizedName,
+  );
+  const purchaseIds = matchingPurchases.map((purchase) => purchase.id);
+  const purchaseItems = purchaseIds.length > 0
+    ? await db.select().from(inventoryPurchaseItemsTable).where(inArray(inventoryPurchaseItemsTable.purchaseId, purchaseIds))
+    : [];
+  const groupedItems = new Map<string, { name: string; unit: string; quantity: number; totalAmount: number }>();
+  for (const item of purchaseItems) {
+    const key = `${item.name.trim().toLocaleLowerCase("mn-MN")}\u0000${item.unit}`;
+    const grouped = groupedItems.get(key);
+    if (grouped) {
+      grouped.quantity += Number(item.quantity);
+      grouped.totalAmount += Number(item.totalAmount);
+    } else {
+      groupedItems.set(key, { name: item.name, unit: item.unit, quantity: Number(item.quantity), totalAmount: Number(item.totalAmount) });
+    }
+  }
+  return {
+    id: supplier.id,
+    name: supplier.name,
+    purchaseCount: matchingPurchases.length,
+    totalAmount: money(matchingPurchases.reduce((total, purchase) => total + Number(purchase.totalAmount), 0)),
+    unpaidAmount: money(matchingPurchases.filter((purchase) => purchase.paymentDate === null).reduce((total, purchase) => total + Number(purchase.totalAmount), 0)),
+    items: [...groupedItems.values()].map((item) => ({ ...item, totalAmount: money(item.totalAmount) })),
+  };
+}
+
+router.post("/inventory/suppliers/:id/merge", async (req, res, next) => {
+  try {
+    const { id } = MergeInventorySupplierParams.parse(req.params);
+    const { targetSupplierId } = MergeInventorySupplierBody.parse(req.body);
+    if (id === targetSupplierId) {
+      res.status(400).json({ error: "Ижил харилцагчийг өөртэй нь нэгтгэх боломжгүй" });
+      return;
+    }
+    const outcome = await db.transaction(async (tx) => {
+      const pairIds = [id, targetSupplierId].sort((a, b) => a - b);
+      const locked = await tx.select().from(inventorySuppliersTable)
+        .where(inArray(inventorySuppliersTable.id, pairIds))
+        .orderBy(inventorySuppliersTable.id)
+        .for("update");
+      const source = locked.find((row) => row.id === id);
+      const target = locked.find((row) => row.id === targetSupplierId);
+      if (!source || !target) return { kind: "missing" as const };
+
+      const allPurchases = await tx.select().from(inventoryPurchasesTable);
+      const sourcePurchaseIds = allPurchases
+        .filter((purchase) =>
+          purchase.documentName.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("mn-MN") === source.normalizedName,
+        )
+        .map((purchase) => purchase.id)
+        .sort((a, b) => a - b);
+
+      if (sourcePurchaseIds.length > 0) {
+        const lockedPurchases = await tx.select({ id: inventoryPurchasesTable.id })
+          .from(inventoryPurchasesTable)
+          .where(inArray(inventoryPurchasesTable.id, sourcePurchaseIds))
+          .orderBy(inventoryPurchasesTable.id)
+          .for("update");
+        for (const purchase of lockedPurchases) {
+          if (await activePurchasePaymentGroup(tx, purchase.id)) {
+            return { kind: "grouped" as const };
+          }
+        }
+        await tx.update(inventoryPurchasesTable)
+          .set({ documentName: target.name })
+          .where(inArray(inventoryPurchasesTable.id, sourcePurchaseIds));
+        await tx.update(cashTransactionsTable)
+          .set({ description: target.name })
+          .where(inventoryPurchaseCashKeysCondition(sourcePurchaseIds));
+      }
+
+      await tx.update(receivablesTable)
+        .set({ supplierId: target.id })
+        .where(eq(receivablesTable.supplierId, source.id));
+      await tx.update(payablesTable)
+        .set({ partyId: target.id })
+        .where(and(eq(payablesTable.partyType, "supplier"), eq(payablesTable.partyId, source.id)));
+      await tx.delete(inventorySuppliersTable).where(eq(inventorySuppliersTable.id, source.id));
+      return { kind: "merged" as const, target };
+    });
+
+    if (outcome.kind === "missing") {
+      res.status(404).json({ error: "Харилцагч олдсонгүй" });
+      return;
+    }
+    if (outcome.kind === "grouped") {
+      res.status(409).json({ error: "Нийлүүлэгчийн худалдан авалтад бүлэг төлбөр байна. Эхлээд банкны бүлэг төлбөрийг цуцална уу" });
+      return;
+    }
+    res.json(MergeInventorySupplierResponse.parse(await buildInventorySupplierSummary(outcome.target)));
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.put("/inventory/suppliers/:id", async (req, res, next) => {
   try {
     const { id } = UpdateInventorySupplierParams.parse(req.params);
@@ -477,27 +579,7 @@ router.put("/inventory/suppliers/:id", async (req, res, next) => {
       res.status(409).json({ error: "Нийлүүлэгчийн худалдан авалтад бүлэг төлбөр байна. Эхлээд банкны бүлэг төлбөрийг цуцална уу" });
       return;
     }
-    const purchaseItems = purchaseIds.length > 0
-      ? await db.select().from(inventoryPurchaseItemsTable).where(inArray(inventoryPurchaseItemsTable.purchaseId, purchaseIds))
-      : [];
-    const groupedItems = new Map<string, { name: string; unit: string; quantity: number; totalAmount: number }>();
-    for (const item of purchaseItems) {
-      const key = `${item.name.trim().toLocaleLowerCase("mn-MN")}\u0000${item.unit}`;
-      const grouped = groupedItems.get(key);
-      if (grouped) {
-        grouped.quantity += Number(item.quantity);
-        grouped.totalAmount += Number(item.totalAmount);
-      } else {
-        groupedItems.set(key, { name: item.name, unit: item.unit, quantity: Number(item.quantity), totalAmount: Number(item.totalAmount) });
-      }
-    }
-    res.json(UpdateInventorySupplierResponse.parse({
-      id: updatedSupplier.id,
-      name: updatedSupplier.name,
-      purchaseCount: matchingPurchases.length,
-      totalAmount: money(matchingPurchases.reduce((total, purchase) => total + Number(purchase.totalAmount), 0)),
-      items: [...groupedItems.values()].map((item) => ({ ...item, totalAmount: money(item.totalAmount) })),
-    }));
+    res.json(UpdateInventorySupplierResponse.parse(await buildInventorySupplierSummary(updatedSupplier)));
   } catch (error) {
     next(error);
   }

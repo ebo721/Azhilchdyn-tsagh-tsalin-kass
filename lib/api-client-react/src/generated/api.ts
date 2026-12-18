@@ -144,6 +144,7 @@ import type {
   InventoryReceivableOption,
   InventoryReceivablePaymentInput,
   InventorySupplier,
+  InventorySupplierMergeInput,
   InventorySupplierUpdate,
   JournalEntry,
   JournalEntryInput,
@@ -12546,6 +12547,78 @@ export function useListInventorySuppliers<TData = Awaited<ReturnType<typeof list
 
 
 
+
+export const getMergeInventorySupplierUrl = (id: number,) => {
+
+
+
+
+  return `/api/inventory/suppliers/${id}/merge`
+}
+
+/**
+ * @summary Merge a duplicate inventory supplier into another supplier and delete the old supplier
+ */
+export const mergeInventorySupplier = async (id: number,
+    inventorySupplierMergeInput: InventorySupplierMergeInput, options?: Parameters<typeof customFetch>[1]): Promise<InventorySupplier> => {
+
+  return customFetch<InventorySupplier>(getMergeInventorySupplierUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(inventorySupplierMergeInput)
+  }
+);}
+
+
+
+
+
+export const getMergeInventorySupplierMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof mergeInventorySupplier>>, TError,{id: number;data: BodyType<InventorySupplierMergeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof mergeInventorySupplier>>, TError,{id: number;data: BodyType<InventorySupplierMergeInput>}, TContext> => {
+
+const mutationKey = ['mergeInventorySupplier'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof mergeInventorySupplier>>, {id: number;data: BodyType<InventorySupplierMergeInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  mergeInventorySupplier(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MergeInventorySupplierMutationResult = NonNullable<Awaited<ReturnType<typeof mergeInventorySupplier>>>
+    export type MergeInventorySupplierMutationBody = BodyType<InventorySupplierMergeInput>
+    export type MergeInventorySupplierMutationError = ErrorType<void>
+
+    /**
+ * @summary Merge a duplicate inventory supplier into another supplier and delete the old supplier
+ */
+export const useMergeInventorySupplier = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof mergeInventorySupplier>>, TError,{id: number;data: BodyType<InventorySupplierMergeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof mergeInventorySupplier>>,
+        TError,
+        {id: number;data: BodyType<InventorySupplierMergeInput>},
+        TContext
+      > => {
+      return useMutation(getMergeInventorySupplierMutationOptions(options));
+    }
 
 export const getUpdateInventorySupplierUrl = (id: number,) => {
 

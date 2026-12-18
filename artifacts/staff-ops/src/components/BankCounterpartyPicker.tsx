@@ -71,6 +71,22 @@ export function BankCounterpartyPicker({ options, value, onChange, disabled, onB
             onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void save(); } }}
             placeholder="Нэрийг бүтнээр оруулна уу" data-testid="input-bank-counterparty-name" />
         </label>
+        {name.trim().length > 0 && (() => {
+          const nq = name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('mn-MN');
+          const matches = options.filter(party => party.name.toLocaleLowerCase('mn-MN').includes(nq)).slice(0, 6);
+          if (!matches.length) return null;
+          return <div className="space-y-1 rounded-md border border-border bg-background p-2" data-testid="bank-counterparty-name-suggestions">
+            <p className="text-[11px] font-semibold text-muted-foreground">Санд байгаа ижил нэртэй харилцагчид (дарж сонгох):</p>
+            <div className="flex flex-wrap gap-1.5">
+              {matches.map(party => <button key={party.id} type="button" disabled={disabled} onClick={() => {
+                onChange(String(party.id));
+                setSearch('');
+                setAdding(false);
+                setName('');
+              }} className="rounded-md border border-border bg-secondary/40 px-2 py-1 text-xs font-medium hover:bg-secondary">{party.name}</button>)}
+            </div>
+          </div>;
+        })()}
         {validation && <p role="alert" className="text-xs text-destructive" data-testid="error-bank-counterparty-name">{validation}</p>}
         {create.isError && <p role="alert" className="text-xs text-destructive" data-testid="error-bank-counterparty-save">{error?.data?.error ?? error?.message ?? 'Харилцагч бүртгэж чадсангүй. Дахин оролдоно уу.'}</p>}
         <p className="text-xs text-muted-foreground">Нэр давхардвал өмнөх бүртгэлийг сонгоно. Харилцагч бүртгэх нь дангаараа авлага, өглөг үүсгэхгүй.</p>

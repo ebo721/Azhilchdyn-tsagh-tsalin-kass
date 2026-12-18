@@ -13,7 +13,8 @@ import { INVENTORY_PURCHASE_PAYMENT_PERMISSION, hasMenuSection, type MenuStaffRo
 import { useCanEditMenu, useCanUseMenuAction } from '@/hooks/useCanEditMenu';
 import { PendingPurchaseSuggestions } from '@/components/PendingPurchaseSuggestions';
 import { PurchaseBankConnection } from '@/components/PurchaseBankConnection';
-import { useRegisterPendingInventoryPurchase, getListPendingInventoryPurchasesQueryKey, type PendingInventoryPurchase } from '@workspace/api-client-react';
+import { SupplierCombobox } from '@/components/SupplierCombobox';
+import { useRegisterPendingInventoryPurchase, useMergeInventorySupplier, getListPendingInventoryPurchasesQueryKey, type PendingInventoryPurchase } from '@workspace/api-client-react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
@@ -287,6 +288,9 @@ export function Inventory() {
   const [selectedPurchase, setSelectedPurchase] = useState<InventoryPurchase | null>(null);
   const [paymentPurchase, setPaymentPurchase] = useState<InventoryPurchase | null>(null);
   const [editingSupplier, setEditingSupplier] = useState<InventorySupplier | null>(null);
+  const [mergeTargetName, setMergeTargetName] = useState('');
+  const [mergeTargetId, setMergeTargetId] = useState<number | null>(null);
+  const mergeSupplier = useMergeInventorySupplier();
   const [stockSearch, setStockSearch] = useState('');
   const [materialTypeTab, setMaterialTypeTab] = useState<InventoryMaterialType>('food');
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
@@ -546,6 +550,10 @@ export function Inventory() {
   const openSupplierEdit = (supplier: InventorySupplier) => {
     setEditingSupplier(supplier);
     supplierForm.reset({ name: supplier.name });
+    updateSupplier.reset();
+    mergeSupplier.reset();
+    setMergeTargetName('');
+    setMergeTargetId(null);
   };
   const submitSupplier = (values: { name: string }) => {
     if (!editingSupplier) return;
@@ -554,6 +562,18 @@ export function Inventory() {
         qc.invalidateQueries({ queryKey: getListInventorySuppliersQueryKey() });
         qc.invalidateQueries({ queryKey: getListInventoryPurchasesQueryKey() });
         qc.invalidateQueries({ queryKey: getListCashTransactionsQueryKey() });
+        setEditingSupplier(null);
+      },
+    });
+  };
+  const submitSupplierMerge = () => {
+    if (!editingSupplier || !mergeTargetId) return;
+    const target = suppliers.data?.find((s) => s.id === mergeTargetId);
+    if (!target) return;
+    if (!window.confirm(`"${editingSupplier.name}" харилцагчийн бүх худалдан авалтыг "${target.name}" руу нэгтгэж, хуучин нэрийг устгах уу?`)) return;
+    mergeSupplier.mutate({ id: editingSupplier.id, data: { targetSupplierId: target.id } }, {
+      onSuccess: () => {
+        void qc.invalidateQueries();
         setEditingSupplier(null);
       },
     });
@@ -657,7 +677,45 @@ export function Inventory() {
       </>}
     </section>}
     {editingSupplier && <Modal title="Харилцагчийн нэр засах" detail="Холбоотой худалдан авалт болон кассын тайлбар шинэ нэртэй хамт шинэчлэгдэнэ." onClose={() => setEditingSupplier(null)}>
-      <Form {...supplierForm}><form onSubmit={supplierForm.handleSubmit(submitSupplier)} className="space-y-5" data-testid="form-inventory-supplier-edit"><label className="block space-y-2 text-xs font-semibold">Харилцагчийн нэр<input className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...supplierForm.register('name', { required: true })} data-testid="input-inventory-supplier-edit-name" /></label>{updateSupplier.isError && <p className="text-xs font-semibold text-destructive">Нэрийг хадгалахад алдаа гарлаа. Ижил нэртэй харилцагч байгаа эсэхийг шалгана уу.</p>}<div className="flex justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={() => setEditingSupplier(null)}>Болих</Button><Button type="submit" disabled={updateSupplier.isPending}>{updateSupplier.isPending ? 'Хадгалж байна...' : 'Хадгалах'}</Button></div></form></Form>
+      <Form {...supplierForm}><form onSubmit={supplierForm.handleSubmit(submitSupplier)} className="space-y-5" data-testid="form-inventory-supplier-edit">
+        <label className="block space-y-2 text-xs font-semibold">Харилцагчийн нэр<input className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...supplierForm.register('name', { required: true })} data-testid="input-inventory-supplier-edit-name" /></label>
+        {updateSupplier.isError && <p className="text-xs font-semibold text-destructive">Нэрийг хадгалахад алдаа гарлаа. Ижил нэртэй харилцагч байгаа бол доорх нэгтгэх хэсгийг ашиглана уу.</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setEditingSupplier(null)}>Болих</Button>
+          <Button type="submit" disabled={updateSupplier.isPending || mergeSupplier.isPending}>{updateSupplier.isPending ? 'Хадгалж байна...' : 'Нэр хадгалах'}</Button>
+        </div>
+      </form></Form>
+      <div className="mt-5 space-y-3 border-t border-border pt-5" data-testid="section-inventory-supplier-merge">
+        <div>
+          <h3 className="text-sm font-bold">Ижил харилцагчтай нэгтгэх</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">"{editingSupplier.name}" харилцагчийн бүх худалдан авалт сонгосон харилцагч руу шилжиж, хуучин нэр устгагдана.</p>
+        </div>
+        <div className="space-y-1.5 text-xs font-semibold">
+          <span>Нэгтгэх харилцагч сонгох</span>
+          <SupplierCombobox
+            suppliers={suppliers.data ?? []}
+            excludeId={editingSupplier.id}
+            existingOnly
+            value={mergeTargetName}
+            onChange={(text, matched) => {
+              setMergeTargetName(text);
+              setMergeTargetId(matched?.id ?? null);
+              mergeSupplier.reset();
+            }}
+            placeholder="Үлдэх харилцагчийн нэрээр хайх..."
+            disabled={mergeSupplier.isPending}
+            testId="input-inventory-supplier-merge-target"
+            ariaLabel="Нэгтгэх харилцагч сонгох"
+            className="h-10"
+          />
+        </div>
+        {mergeSupplier.isError && <p role="alert" className="text-xs font-semibold text-destructive">{(mergeSupplier.error as { data?: { error?: string } })?.data?.error ?? 'Нэгтгэж чадсангүй. Дахин оролдоно уу.'}</p>}
+        <div className="flex justify-end">
+          <Button type="button" variant="destructive" disabled={!mergeTargetId || mergeSupplier.isPending || updateSupplier.isPending} onClick={submitSupplierMerge} data-testid="button-merge-inventory-supplier">
+            {mergeSupplier.isPending ? 'Нэгтгэж байна...' : 'Нэгтгээд хуучныг устгах'}
+          </Button>
+        </div>
+      </div>
     </Modal>}
     {selectedSupplier && <Modal title={selectedSupplier.name} detail={`${selectedSupplierPurchases.length} худалдан авалт · ${money(selectedSupplierPurchases.reduce((total, purchase) => total + purchase.totalAmount, 0))}`} onClose={() => setSelectedSupplier(null)} wide>
       {!selectedSupplierPurchases.length ? <EmptyState title="Худалдан авалтын түүх алга" detail="Энэ харилцагчтай холбоотой худалдан авалт олдсонгүй." icon={PackageOpen} /> : <div className="max-h-[62vh] overflow-y-auto"><div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-3 py-2">Огноо</th><th className="px-3 py-2">Баримт</th><th className="px-3 py-2 text-right">Барааны төрөл</th><th className="px-3 py-2 text-right">Нийт дүн</th><th className="px-3 py-2 text-right">Үйлдэл</th></tr></thead><tbody className="divide-y divide-border">{selectedSupplierPurchases.map((purchase) => <tr key={purchase.id}><td className="px-3 py-3 text-sm font-semibold">{dateLabel(purchase.date)}</td><td className="px-3 py-3 text-sm">{purchase.hasReceipt ? 'Баримттай' : 'Баримтгүй'}</td><td className="px-3 py-3 text-right font-mono text-sm">{purchase.items.length}</td><td className="px-3 py-3 text-right font-mono text-sm font-bold text-primary">{money(purchase.totalAmount)}</td><td className="px-3 py-3 text-right"><Button size="sm" variant="outline" onClick={() => { setSelectedSupplier(null); setSelectedPurchase(purchase); }}>Худалдан авалт үзэх</Button></td></tr>)}</tbody></table></div></div>}
@@ -784,7 +842,17 @@ export function Inventory() {
         <div className="rounded-xl border border-border bg-secondary/20 p-3.5 space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-xs font-semibold">Бараа материалын төрөл<select className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('materialType', { required: true })} data-testid="select-inventory-material-type">{inventoryMaterialTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
-            <label className="space-y-1 text-xs font-semibold">Харилцагч<input list="inventory-supplier-options" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('supplierName', { required: true })} placeholder="Жишээ: Номин" data-testid="input-inventory-supplier-name" /></label>
+            <div className="space-y-1 text-xs font-semibold">
+              <span>Харилцагч</span>
+              <SupplierCombobox
+                suppliers={suppliers.data ?? []}
+                value={form.watch('supplierName') ?? ''}
+                onChange={(val) => form.setValue('supplierName', val, { shouldDirty: true, shouldValidate: true })}
+                placeholder="Жишээ: Номин"
+                testId="input-inventory-supplier-name"
+                ariaLabel="Харилцагч"
+              />
+            </div>
             <label className="space-y-1 text-xs font-semibold">Худалдан авалтын огноо<input type="date" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('date', { required: true })} data-testid="input-inventory-purchase-date" /></label>
           </div>
           <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
@@ -792,7 +860,6 @@ export function Inventory() {
             <label className="inline-flex h-9 cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-background px-3.5 text-sm font-semibold hover:bg-secondary/40"><input type="checkbox" className="size-4 accent-primary" {...form.register('hasReceipt')} data-testid="checkbox-inventory-has-receipt" /><span>Баримттай</span></label>
           </div>
         </div>
-        <datalist id="inventory-supplier-options">{suppliers.data?.map((supplier) => <option value={supplier.name} key={supplier.id} />)}</datalist>
         <datalist id="inventory-catalog-options">{catalog.data?.filter((item) => item.materialType === form.watch('materialType')).map((item) => <option value={item.name} key={item.id}>{item.category} · {item.unit}</option>)}</datalist>
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           <div className="hidden items-center gap-2 border-b border-border bg-secondary/45 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground lg:grid lg:grid-cols-[minmax(0,2.1fr)_minmax(0,1.25fr)_94px_84px_112px_122px_32px]">
