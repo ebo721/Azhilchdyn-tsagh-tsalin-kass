@@ -3883,6 +3883,11 @@ export interface UpdatePendingInventoryPurchaseMaterialTypeInput {
   materialType: UpdatePendingInventoryPurchaseMaterialTypeInputMaterialType;
 }
 
+export interface InventorySupplierMergeInput {
+  /** @minimum 1 */
+  targetSupplierId: number;
+}
+
 /**
  * Invalid request
  */

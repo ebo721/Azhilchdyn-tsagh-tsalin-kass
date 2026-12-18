@@ -212,6 +212,7 @@ export * from './inventoryReceivablePaymentInput';
 export * from './inventoryReceivableSettlement';
 export * from './inventorySupplier';
 export * from './inventorySupplierItem';
+export * from './inventorySupplierMergeInput';
 export * from './inventorySupplierUpdate';
 export * from './journalAccountIdParameter';
 export * from './journalDate';

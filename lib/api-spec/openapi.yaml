@@ -2933,6 +2933,32 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/InventorySupplier"
+  /inventory/suppliers/{id}/merge:
+    post:
+      operationId: mergeInventorySupplier
+      tags: [inventory]
+      summary: Merge a duplicate inventory supplier into another supplier and delete the old supplier
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InventorySupplierMergeInput"
+      responses:
+        "200":
+          description: Merged target inventory supplier with combined purchase history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventorySupplier"
+        "400":
+          description: Invalid merge request
+        "404":
+          description: Supplier not found
+        "409":
+          description: Supplier has purchases blocked by active payment groups
   /inventory/suppliers/{id}:
     put:
       operationId: updateInventorySupplier
@@ -6459,4 +6485,9 @@ components:
       required: [materialType]
       properties:
         materialType: { type: string, enum: [food, supply] }
+    InventorySupplierMergeInput:
+      type: object
+      required: [targetSupplierId]
+      properties:
+        targetSupplierId: { type: integer, minimum: 1 }
 

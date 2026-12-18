@@ -6204,6 +6204,35 @@ export const ListInventorySuppliersResponse = zod.array(ListInventorySuppliersRe
 
 
 /**
+ * @summary Merge a duplicate inventory supplier into another supplier and delete the old supplier
+ */
+export const MergeInventorySupplierParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+
+
+
+export const MergeInventorySupplierBody = zod.object({
+  "targetSupplierId": zod.number().int().min(1)
+})
+
+export const MergeInventorySupplierResponse = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "purchaseCount": zod.number().int(),
+  "totalAmount": zod.number(),
+  "unpaidAmount": zod.number().describe('totalAmount minus what has actually been paid across this supplier\'s purchases'),
+  "items": zod.array(zod.object({
+  "name": zod.string(),
+  "unit": zod.string(),
+  "quantity": zod.number(),
+  "totalAmount": zod.number()
+}))
+})
+
+
+/**
  * @summary Rename an inventory supplier and its purchase history
  */
 export const UpdateInventorySupplierParams = zod.object({
