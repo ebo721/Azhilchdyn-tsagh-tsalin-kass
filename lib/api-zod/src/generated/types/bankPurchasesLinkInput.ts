@@ -12,4 +12,5 @@ export interface BankPurchasesLinkInput {
      * @items.minimum 1
      */
   inventoryPurchaseIds: number[];
+  allowDifference?: boolean;
 }

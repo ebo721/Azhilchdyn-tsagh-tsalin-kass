@@ -10,4 +10,5 @@ import type { InventoryPurchaseInput } from './inventoryPurchaseInput';
 export type PendingPurchaseRegistration = InventoryPurchaseInput | {
   /** @minimum 1 */
   inventoryPurchaseId: number;
+  allowDifference?: boolean;
 };

@@ -3720,7 +3720,8 @@ export const linkBankTransactionPurchasesBodyInventoryPurchaseIdsMin = 2;
 
 
 export const LinkBankTransactionPurchasesBody = zod.object({
-  "inventoryPurchaseIds": zod.array(zod.number().int().min(1)).min(linkBankTransactionPurchasesBodyInventoryPurchaseIdsMin)
+  "inventoryPurchaseIds": zod.array(zod.number().int().min(1)).min(linkBankTransactionPurchasesBodyInventoryPurchaseIdsMin),
+  "allowDifference": zod.boolean().optional()
 })
 
 
@@ -4943,7 +4944,8 @@ export const linkPendingInventoryPurchasesBodyInventoryPurchaseIdsMin = 2;
 
 
 export const LinkPendingInventoryPurchasesBody = zod.object({
-  "inventoryPurchaseIds": zod.array(zod.number().int().min(1)).min(linkPendingInventoryPurchasesBodyInventoryPurchaseIdsMin)
+  "inventoryPurchaseIds": zod.array(zod.number().int().min(1)).min(linkPendingInventoryPurchasesBodyInventoryPurchaseIdsMin),
+  "allowDifference": zod.boolean().optional()
 })
 
 
@@ -5002,7 +5004,8 @@ export const RegisterPendingInventoryPurchaseBody = zod.union([zod.object({
   "unitPrice": zod.number().min(registerPendingInventoryPurchaseBodyOneItemsItemUnitPriceMin)
 })).min(1)
 }),zod.object({
-  "inventoryPurchaseId": zod.number().int().min(1)
+  "inventoryPurchaseId": zod.number().int().min(1),
+  "allowDifference": zod.boolean().optional()
 })])
 
 

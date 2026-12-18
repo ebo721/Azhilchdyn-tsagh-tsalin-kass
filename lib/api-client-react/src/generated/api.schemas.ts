@@ -2422,6 +2422,7 @@ export interface BankPurchasesLinkInput {
      * @items.minimum 1
      */
   inventoryPurchaseIds: number[];
+  allowDifference?: boolean;
 }
 
 export interface BankPurchasesLinkResult {
@@ -2941,6 +2942,7 @@ export interface InventoryPurchase {
 export type PendingPurchaseRegistration = InventoryPurchaseInput | {
   /** @minimum 1 */
   inventoryPurchaseId: number;
+  allowDifference?: boolean;
 };
 
 export type PendingPurchaseSuggestionMaterialType = typeof PendingPurchaseSuggestionMaterialType[keyof typeof PendingPurchaseSuggestionMaterialType];

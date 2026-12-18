@@ -7,7 +7,7 @@ import { eq, inArray, like } from "drizzle-orm";
 import {
   db, pool, usersTable, bankTransactionsTable, cashTransactionsTable, cashClosuresTable,
   chartOfAccountsTable, inventoryItemsTable, inventoryPurchasesTable, inventorySuppliersTable,
-  journalEntriesTable, journalLinesTable, operatingExpensesTable,
+  journalEntriesTable, journalLinesTable, operatingExpensesTable, receivablesTable, payablesTable,
   inventoryPurchasePaymentGroupsTable, inventoryPurchasePaymentGroupMembersTable,
 } from "@workspace/db";
 import app from "../app";
@@ -74,6 +74,8 @@ describe("bank purchases awaiting item details", () => {
       if (cashIds.length) await db.delete(cashTransactionsTable).where(inArray(cashTransactionsTable.id, cashIds));
       if (purchases.length) await db.delete(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, purchases));
       if (uniqueJournalIds.length) {
+        await db.delete(receivablesTable).where(inArray(receivablesTable.originJournalEntryId, uniqueJournalIds));
+        await db.delete(payablesTable).where(inArray(payablesTable.journalEntryId, uniqueJournalIds));
         await db.delete(journalEntriesTable).where(inArray(journalEntriesTable.id, uniqueJournalIds));
       }
       await db.delete(inventoryItemsTable).where(like(inventoryItemsTable.name, `${prefix}%`));
@@ -350,5 +352,65 @@ describe("bank purchases awaiting item details", () => {
     assert.equal(cancelRes.status, 200, await cancelRes.clone().text());
     const unpaidRows = await db.select().from(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, [p1, p2]));
     assert.ok(unpaidRows.every((p) => p.paymentDate === null));
+  });
+
+  it("records supplier receivable (1200) on overpayment, payable (2000) on underpayment, and supports group difference cancellation", async () => {
+    const createUnpaid = async (totalAmount: number, supplierName: string) => {
+      const [purchase] = await db.insert(inventoryPurchasesTable).values({
+        materialType: "food", totalAmount, paymentDate: null, date: "2098-06-14",
+        documentName: supplierName, accountId: accounts["1500"],
+      }).returning();
+      purchases.push(purchase.id);
+      return purchase.id;
+    };
+
+    // 1. Single purchase overpayment (bank 83.45 > invoice 60.00 -> receivable 23.45)
+    const b1 = await bank("1500");
+    assert.equal((await call(`/bank-transactions/${b1.id}/post-journal`, "POST", { accountId: accounts["1500"] })).status, 200);
+    const overP = await createUnpaid(60, `${prefix}-over-sup`);
+    // Rejected without explicit allowDifference confirmation
+    assert.equal((await call(`/inventory/pending-purchases/${b1.id}/register`, "POST", { inventoryPurchaseId: overP }, "warehouse")).status, 409);
+    const overRes = await call(`/inventory/pending-purchases/${b1.id}/register`, "POST", { inventoryPurchaseId: overP, allowDifference: true }, "warehouse");
+    assert.equal(overRes.status, 200, await overRes.clone().text());
+    const overLinked = await overRes.json() as { journalEntryId: number };
+    journalIds.push(overLinked.journalEntryId);
+    const [rec] = await db.select().from(receivablesTable).where(eq(receivablesTable.originJournalEntryId, overLinked.journalEntryId));
+    assert.ok(rec);
+    assert.equal(Number(rec.openAmount), 23.45);
+    assert.ok(rec.supplierId !== null);
+
+    // 2. Single purchase underpayment (bank 83.45 < invoice 100.00 -> payable 16.55)
+    const b2 = await bank("1500");
+    assert.equal((await call(`/bank-transactions/${b2.id}/post-journal`, "POST", { accountId: accounts["1500"] })).status, 200);
+    const underP = await createUnpaid(100, `${prefix}-under-sup`);
+    const underRes = await call(`/inventory/pending-purchases/${b2.id}/register`, "POST", { inventoryPurchaseId: underP, allowDifference: true }, "warehouse");
+    assert.equal(underRes.status, 200, await underRes.clone().text());
+    const underLinked = await underRes.json() as { journalEntryId: number };
+    journalIds.push(underLinked.journalEntryId);
+    const [pay] = await db.select().from(payablesTable).where(eq(payablesTable.journalEntryId, underLinked.journalEntryId));
+    assert.ok(pay);
+    assert.equal(Number(pay.remainingBalance), 16.55);
+    assert.equal(pay.partyType, "supplier");
+    assert.ok(pay.partyId > 0);
+
+    // 3. Multi-purchase group with difference: mixed suppliers rejected; same supplier creates receivable and cancels cleanly
+    const b3 = await bank("1500");
+    assert.equal((await call(`/bank-transactions/${b3.id}/post-journal`, "POST", { accountId: accounts["1500"] })).status, 200);
+    const gp1 = await createUnpaid(30, `${prefix}-grp-sup`);
+    const gp2 = await createUnpaid(40, `${prefix}-grp-sup`);
+    const gpOther = await createUnpaid(40, `${prefix}-other-sup`);
+    assert.equal((await call(`/inventory/pending-purchases/${b3.id}/link-purchases`, "POST", { inventoryPurchaseIds: [gp1, gpOther], allowDifference: true }, "warehouse")).status, 409);
+    const grpRes = await call(`/inventory/pending-purchases/${b3.id}/link-purchases`, "POST", { inventoryPurchaseIds: [gp1, gp2], allowDifference: true }, "warehouse");
+    assert.equal(grpRes.status, 200, await grpRes.clone().text());
+    const grpLinked = await grpRes.json() as { journalEntryId: number };
+    journalIds.push(grpLinked.journalEntryId);
+    const [grpRec] = await db.select().from(receivablesTable).where(eq(receivablesTable.originJournalEntryId, grpLinked.journalEntryId));
+    assert.ok(grpRec);
+    assert.equal(Number(grpRec.openAmount), 13.45);
+    // Group cancellation voids journal and closes/removes the supplier receivable
+    const grpCancel = await call(`/bank-transactions/${b3.id}/purchase-group`, "DELETE");
+    assert.equal(grpCancel.status, 200, await grpCancel.clone().text());
+    const [grpRecAfter] = await db.select().from(receivablesTable).where(eq(receivablesTable.id, grpRec.id));
+    assert.ok(!grpRecAfter || Number(grpRecAfter.openAmount) === 0);
   });
 });

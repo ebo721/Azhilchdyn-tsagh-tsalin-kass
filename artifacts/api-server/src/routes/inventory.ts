@@ -259,8 +259,8 @@ router.post("/inventory/pending-purchases/:id/link-purchases", async (req, res, 
       return res.status(403).json({ error: "Худалдан авалт холбох эрхгүй" });
     }
     const { id } = LinkPendingInventoryPurchasesParams.parse(req.params);
-    const { inventoryPurchaseIds } = LinkPendingInventoryPurchasesBody.parse(req.body);
-    const result = await linkBankPurchases(id, inventoryPurchaseIds, true, session?.id ?? null);
+    const { inventoryPurchaseIds, allowDifference } = LinkPendingInventoryPurchasesBody.parse(req.body);
+    const result = await linkBankPurchases(id, inventoryPurchaseIds, true, session?.id ?? null, Boolean(allowDifference));
     if (typeof result === "string") {
       const status = result === "missing_bank" || result === "missing_purchase" ? 404 : result === "invalid_input" ? 400 : 409;
       return res.status(status).json({
@@ -270,6 +270,7 @@ router.post("/inventory/pending-purchases/:id/link-purchases", async (req, res, 
             : result === "invalid_input" ? "Хоёр буюу түүнээс дээш ялгаатай худалдан авалт сонгоно уу"
             : result === "closed" ? "Өндөрлөсөн өдөр худалдан авалт холбох боломжгүй"
             : result === "purchase_mixed_material_types" ? "Сонгосон худалдан авалтууд ижил төрөлтэй байх ёстой"
+            : result === "purchase_mixed_suppliers" ? "Дүн зөрүүтэй холбоход ижил харилцагчийн худалдан авалтууд сонгоно уу"
             : result === "purchase_conflict" ? "Сонгосон худалдан авалтуудын нийлбэр дүн, огноо эсвэл төрөл банкны гүйлгээтэй тохирохгүй байна"
             : "Бүртгэлгүй худалдан авалт өөрчлөгдсөн эсвэл аль хэдийн холбогдсон байна. Дахин ачаална уу.",
       });
@@ -289,12 +290,13 @@ router.post("/inventory/pending-purchases/:id/register", async (req, res, next) 
     const { id } = RegisterPendingInventoryPurchaseParams.parse(req.params);
     const input = RegisterPendingInventoryPurchaseBody.parse(req.body);
     if (!("inventoryPurchaseId" in input) && !isValidCalendarDate(input.date)) return res.status(400).json({ error: "Хуанлийн огноо буруу байна" });
-    const result = await linkBankPurchase(id, input, true);
+    const result = await linkBankPurchase(id, input, true, session?.id ?? null);
     if (typeof result === "string") {
       return res.status(result === "missing_bank" ? 404 : 409).json({ error:
         result === "bank_mismatch" ? "Барааны нийлбэр банкны дүнтэй яг тэнцэж, огноо таарах ёстой."
           : result === "closed" ? "Өндөрлөсөн өдөр худалдан авалт бүртгэх боломжгүй."
-          : result === "purchase_conflict" ? "Бараа материалын төрөл банкны данстай тохирохгүй байна."
+          : result === "purchase_mixed_suppliers" ? "Дүн зөрүүтэй холбоход ижил харилцагчийн худалдан авалтууд сонгоно уу."
+          : result === "purchase_conflict" ? "Бараа материалын төрөл эсвэл дүн банкны данстай тохирохгүй байна."
           : "Бүртгэлгүй худалдан авалт өөрчлөгдсөн эсвэл мэдээлэл зөрсөн байна. Дахин ачаална уу.",
       });
     }
