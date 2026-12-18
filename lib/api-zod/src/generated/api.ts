@@ -3187,6 +3187,7 @@ export const ListCashTransactionsResponse = zod.array(ListCashTransactionsRespon
  */
 
 
+
 export const createCashTransactionBodyAmountMin = 0;
 
 export const createCashTransactionBodyIncomeMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
@@ -3195,6 +3196,7 @@ export const createCashTransactionBodyIncomeMonthRegExp = new RegExp('^\\d{4}-(0
 export const CreateCashTransactionBody = zod.object({
   "type": zod.enum(['income', 'expense']),
   "category": zod.string().min(1),
+  "accountId": zod.number().int().min(1).nullish(),
   "description": zod.string().min(1),
   "amount": zod.number().min(createCashTransactionBodyAmountMin),
   "date": zod.string(),
@@ -3302,6 +3304,7 @@ export const UpdateCashTransactionParams = zod.object({
 
 
 
+
 export const updateCashTransactionBodyAmountMin = 0;
 
 export const updateCashTransactionBodyIncomeMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
@@ -3310,6 +3313,7 @@ export const updateCashTransactionBodyIncomeMonthRegExp = new RegExp('^\\d{4}-(0
 export const UpdateCashTransactionBody = zod.object({
   "type": zod.enum(['income', 'expense']),
   "category": zod.string().min(1),
+  "accountId": zod.number().int().min(1).nullish(),
   "description": zod.string().min(1),
   "amount": zod.number().min(updateCashTransactionBodyAmountMin),
   "date": zod.string(),
