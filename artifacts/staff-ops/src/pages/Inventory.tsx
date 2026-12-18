@@ -221,7 +221,13 @@ type InventoryForm = {
   date: string;
   discountAmount: string;
   responsibleEmployeeId: string;
-  items: Array<{ inventoryItemId?: number; name: string; category: string; unit: typeof inventoryUnits[number]; quantity: string; unitPrice: string }>;
+  items: Array<{ inventoryItemId?: number; name: string; category: string; unit: typeof inventoryUnits[number]; quantity: string; unitPrice: string; totalAmount: string }>;
+};
+type PurchaseAmountField = 'quantity' | 'unitPrice' | 'totalAmount';
+const formatCalcNumber = (value: number, maxDecimals: number) => {
+  if (!Number.isFinite(value) || value < 0) return '';
+  const rounded = Number(value.toFixed(maxDecimals));
+  return Object.is(rounded, -0) ? '0' : String(rounded);
 };
 
 export function Inventory() {
@@ -304,10 +310,53 @@ export function Inventory() {
   const [editingIssue, setEditingIssue] = useState<InventoryIssue | null>(null);
   const [purchasePage, setPurchasePage] = useState(1);
   const [reclassifyPurchase, setReclassifyPurchase] = useState<InventoryPurchase | null>(null);
+  const rowEditHistoryRef = useRef<Record<string, PurchaseAmountField[]>>({});
   const form = useForm<InventoryForm>({
-    defaultValues: { materialType: 'food', supplierName: '', hasReceipt: false, date: today(), discountAmount: '', responsibleEmployeeId: '', items: [{ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '' }] },
+    defaultValues: { materialType: 'food', supplierName: '', hasReceipt: false, date: today(), discountAmount: '', responsibleEmployeeId: '', items: [{ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '', totalAmount: '' }] },
   });
   const rows = useFieldArray({ control: form.control, name: 'items' });
+  const handleItemAmountChange = (index: number, rowId: string, field: PurchaseAmountField, rawValue: string) => {
+    form.setValue(`items.${index}.${field}`, rawValue, { shouldDirty: true });
+    const history = rowEditHistoryRef.current[rowId] ?? [];
+    const prev = history.find((entry) => entry !== field);
+    rowEditHistoryRef.current[rowId] = [field, ...history.filter((entry) => entry !== field)].slice(0, 2);
+    if (rawValue.trim() === '') return;
+    const val = Number(rawValue);
+    if (!Number.isFinite(val) || val < 0) return;
+    const current = form.getValues(`items.${index}`);
+    const q = field === 'quantity' ? val : Number(current?.quantity);
+    const p = field === 'unitPrice' ? val : Number(current?.unitPrice);
+    const t = field === 'totalAmount' ? val : Number(current?.totalAmount);
+    const hasQ = (field === 'quantity' ? rawValue.trim() !== '' : (current?.quantity ?? '').trim() !== '') && Number.isFinite(q) && q > 0;
+    const hasP = (field === 'unitPrice' ? rawValue.trim() !== '' : (current?.unitPrice ?? '').trim() !== '') && Number.isFinite(p) && p >= 0;
+    const hasT = (field === 'totalAmount' ? rawValue.trim() !== '' : (current?.totalAmount ?? '').trim() !== '') && Number.isFinite(t) && t >= 0;
+    if (field === 'quantity') {
+      if (!hasQ) return;
+      if (prev === 'totalAmount' && hasT) {
+        form.setValue(`items.${index}.unitPrice`, formatCalcNumber(t / q, 4), { shouldDirty: true });
+      } else if (hasP) {
+        form.setValue(`items.${index}.totalAmount`, formatCalcNumber(q * p, 2), { shouldDirty: true });
+      } else if (hasT) {
+        form.setValue(`items.${index}.unitPrice`, formatCalcNumber(t / q, 4), { shouldDirty: true });
+      }
+    } else if (field === 'unitPrice') {
+      if (prev === 'totalAmount' && hasT && p > 0) {
+        form.setValue(`items.${index}.quantity`, formatCalcNumber(t / p, 3), { shouldDirty: true });
+      } else if (hasQ) {
+        form.setValue(`items.${index}.totalAmount`, formatCalcNumber(q * p, 2), { shouldDirty: true });
+      } else if (hasT && p > 0) {
+        form.setValue(`items.${index}.quantity`, formatCalcNumber(t / p, 3), { shouldDirty: true });
+      }
+    } else if (field === 'totalAmount') {
+      if (prev === 'unitPrice' && hasP && p > 0) {
+        form.setValue(`items.${index}.quantity`, formatCalcNumber(t / p, 3), { shouldDirty: true });
+      } else if (hasQ) {
+        form.setValue(`items.${index}.unitPrice`, formatCalcNumber(t / q, 4), { shouldDirty: true });
+      } else if (hasP && p > 0) {
+        form.setValue(`items.${index}.quantity`, formatCalcNumber(t / p, 3), { shouldDirty: true });
+      }
+    }
+  };
   const issueForm = useForm<{ inventoryItemId: string; date: string; quantity: string; purpose: string; responsibleEmployeeId: string }>({
     defaultValues: { inventoryItemId: '', date: today(), quantity: '', purpose: '', responsibleEmployeeId: '' },
   });
@@ -353,7 +402,8 @@ export function Inventory() {
     setPendingPurchase(null);
     registerPending.reset();
     setEditing(null);
-    form.reset({ materialType: materialTypeTab, supplierName: '', hasReceipt: false, date: today(), discountAmount: '', responsibleEmployeeId: '', items: [{ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '' }] });
+    rowEditHistoryRef.current = {};
+    form.reset({ materialType: materialTypeTab, supplierName: '', hasReceipt: false, date: today(), discountAmount: '', responsibleEmployeeId: '', items: [{ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '', totalAmount: '' }] });
     setOpen(true);
   };
   const openPendingPurchase = (row: PendingInventoryPurchase) => {
@@ -368,6 +418,7 @@ export function Inventory() {
     setPendingPurchase(null);
     registerPending.reset();
     setEditing(purchase);
+    rowEditHistoryRef.current = {};
     form.reset({
       materialType: purchase.materialType,
       supplierName: purchase.supplierName,
@@ -382,6 +433,7 @@ export function Inventory() {
         unit: item.unit as typeof inventoryUnits[number],
         quantity: String(item.quantity),
         unitPrice: String(item.unitPrice),
+        totalAmount: formatCalcNumber(item.totalAmount, 2),
       })),
     });
     setOpen(true);
@@ -728,48 +780,94 @@ export function Inventory() {
       </div>}
       {pendingPurchase && <PendingPurchaseSuggestions key={pendingPurchase.id} pending={pendingPurchase} disabled={registerPending.isPending} onBusyChange={setLinkingPendingPurchase} onLinked={() => { setOpen(false); setPendingPurchase(null); }} />}
       {editing && <div className="mb-3 rounded-xl border border-border bg-secondary/35 px-4 py-3"><AccountLabel code={editing.accountCode} name={editing.accountName} /></div>}
-      <Form {...form}><form onSubmit={form.handleSubmit(submit)} className="space-y-3">
-        <label className="block space-y-2 text-xs font-semibold">Бараа материалын төрөл<select className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('materialType', { required: true })} data-testid="select-inventory-material-type">{inventoryMaterialTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
-        <div className="grid gap-4 sm:grid-cols-2"><label className="space-y-2 text-xs font-semibold">Харилцагч<input list="inventory-supplier-options" className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('supplierName', { required: true })} placeholder="Жишээ: Номин" data-testid="input-inventory-supplier-name" /></label><label className="space-y-2 text-xs font-semibold">Худалдан авалтын огноо<input type="date" className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('date', { required: true })} data-testid="input-inventory-purchase-date" /></label></div>
-        <InventoryCustodianSelect testId="select-inventory-purchase-custodian" isNew={!editing} value={form.watch('responsibleEmployeeId')} onChange={(v) => form.setValue('responsibleEmployeeId', v)} savedId={editing?.responsibleEmployeeId} savedName={editing?.responsibleName} />
-        <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary/35 px-4 py-3 text-sm font-semibold"><input type="checkbox" className="size-4 accent-primary" {...form.register('hasReceipt')} data-testid="checkbox-inventory-has-receipt" /><span>Баримттай</span></label>
+      <Form {...form}><form onSubmit={form.handleSubmit(submit)} className="space-y-4">
+        <div className="rounded-xl border border-border bg-secondary/20 p-3.5 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="space-y-1 text-xs font-semibold">Бараа материалын төрөл<select className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('materialType', { required: true })} data-testid="select-inventory-material-type">{inventoryMaterialTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
+            <label className="space-y-1 text-xs font-semibold">Харилцагч<input list="inventory-supplier-options" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('supplierName', { required: true })} placeholder="Жишээ: Номин" data-testid="input-inventory-supplier-name" /></label>
+            <label className="space-y-1 text-xs font-semibold">Худалдан авалтын огноо<input type="date" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('date', { required: true })} data-testid="input-inventory-purchase-date" /></label>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <InventoryCustodianSelect testId="select-inventory-purchase-custodian" isNew={!editing} value={form.watch('responsibleEmployeeId')} onChange={(v) => form.setValue('responsibleEmployeeId', v)} savedId={editing?.responsibleEmployeeId} savedName={editing?.responsibleName} />
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-background px-3.5 text-sm font-semibold hover:bg-secondary/40"><input type="checkbox" className="size-4 accent-primary" {...form.register('hasReceipt')} data-testid="checkbox-inventory-has-receipt" /><span>Баримттай</span></label>
+          </div>
+        </div>
         <datalist id="inventory-supplier-options">{suppliers.data?.map((supplier) => <option value={supplier.name} key={supplier.id} />)}</datalist>
         <datalist id="inventory-catalog-options">{catalog.data?.filter((item) => item.materialType === form.watch('materialType')).map((item) => <option value={item.name} key={item.id}>{item.category} · {item.unit}</option>)}</datalist>
-        <div className="space-y-3">{rows.fields.map((field, index) => {
-          const item = watchedItems[index];
-          const total = (Number(item?.quantity) || 0) * (Number(item?.unitPrice) || 0);
-          const selectCatalogItem = (name: string) => {
-            const match = catalog.data?.find((candidate) => candidate.name.toLocaleLowerCase('mn-MN') === name.trim().toLocaleLowerCase('mn-MN'));
-            form.setValue(`items.${index}.inventoryItemId`, match?.id);
-            if (match) {
-              form.setValue(`items.${index}.name`, match.name);
-              form.setValue(`items.${index}.category`, match.category);
-              form.setValue(`items.${index}.unit`, match.unit as typeof inventoryUnits[number]);
-            }
-          };
-          return <div className="rounded-xl border border-border bg-secondary/20 p-3" key={field.id}>
-            <div className="mb-3 flex items-center justify-between"><span className="text-xs font-bold">Бараа {index + 1}</span>{rows.fields.length > 1 && <Button type="button" size="icon" variant="ghost" onClick={() => rows.remove(index)} aria-label={`${index + 1}-р барааг устгах`}><Trash2 className="size-4" /></Button>}</div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1.35fr_1fr_.75fr_1fr]"><label className="space-y-1 text-xs font-semibold">Барааны нэр<input list="inventory-catalog-options" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register(`items.${index}.name`, { required: true, onChange: (event) => selectCatalogItem(event.target.value) })} placeholder="Сангаас хайх эсвэл шинээр бичих" data-testid={`input-inventory-name-${index}`} /></label><label className="space-y-1 text-xs font-semibold">Ангилал<input className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register(`items.${index}.category`, { required: true })} placeholder="Мах, Сүү, Ногоо..." data-testid={`input-inventory-category-${index}`} /></label><label className="space-y-1 text-xs font-semibold">Хэмжих нэгж<select className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register(`items.${index}.unit`, { required: true })} data-testid={`select-inventory-unit-${index}`}>{inventoryUnits.map((unit) => <option value={unit} key={unit}>{unit}</option>)}</select></label><label className="space-y-1 text-xs font-semibold">Тоо<input type="number" min="0.001" step="0.001" className="h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-primary" {...form.register(`items.${index}.quantity`, { required: true, min: 0.001 })} data-testid={`input-inventory-quantity-${index}`} /></label><label className="space-y-1 text-xs font-semibold sm:col-span-2 lg:col-span-1">Үнэ<input type="number" min="0" step="0.01" className="h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-primary" {...form.register(`items.${index}.unitPrice`, { required: true, min: 0 })} data-testid={`input-inventory-price-${index}`} /></label></div>
-            <div className="mt-3 flex justify-end text-sm"><span className="text-muted-foreground">Нийт:&nbsp;</span><strong className="font-mono">{money(total)}</strong></div>
-          </div>;
-        })}</div>
-        <Button type="button" variant="outline" className="w-full" onClick={() => rows.append({ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '' })} data-testid="button-add-inventory-row"><Plus className="size-4" />Бараа нэмэх</Button>
-        <div className="rounded-xl border border-border bg-secondary/20 p-3">
-          <label className="block space-y-1 text-xs font-semibold">
-            Хөнгөлөлт / хямдрал (₮)
-            <input type="number" min="0" step="0.01" placeholder="0" className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-primary" {...form.register('discountAmount')} data-testid="input-inventory-discount-amount" />
-          </label>
-          {discountInvalid && <p role="alert" className="mt-1.5 text-xs font-semibold text-destructive" data-testid="text-inventory-discount-error">Хөнгөлөлтийн дүн 0-ээс бага эсвэл барааны нийлбэртэй тэнцүү/их байж болохгүй.</p>}
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="hidden items-center gap-2 border-b border-border bg-secondary/45 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground lg:grid lg:grid-cols-[minmax(0,2.1fr)_minmax(0,1.25fr)_94px_84px_112px_122px_32px]">
+            <span>Барааны нэр</span>
+            <span>Ангилал</span>
+            <span>Хэмжих нэгж</span>
+            <span className="text-right">Тоо</span>
+            <span className="text-right">Нэгжийн үнэ</span>
+            <span className="text-right">Нийт үнэ</span>
+            <span />
+          </div>
+          <div className="divide-y divide-border">{rows.fields.map((field, index) => {
+            const selectCatalogItem = (name: string) => {
+              const match = catalog.data?.find((candidate) => candidate.name.toLocaleLowerCase('mn-MN') === name.trim().toLocaleLowerCase('mn-MN'));
+              form.setValue(`items.${index}.inventoryItemId`, match?.id);
+              if (match) {
+                form.setValue(`items.${index}.name`, match.name);
+                form.setValue(`items.${index}.category`, match.category);
+                form.setValue(`items.${index}.unit`, match.unit as typeof inventoryUnits[number]);
+              }
+            };
+            const qtyField = form.register(`items.${index}.quantity`, { required: true, min: 0.001 });
+            const priceField = form.register(`items.${index}.unitPrice`, { required: true, min: 0 });
+            const totalField = form.register(`items.${index}.totalAmount`);
+            return <div className="grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2.1fr)_minmax(0,1.25fr)_94px_84px_112px_122px_32px] lg:items-center lg:py-2" key={field.id}>
+              <label className="space-y-1 text-xs font-semibold lg:space-y-0">
+                <span className="lg:hidden">Барааны нэр</span>
+                <input list="inventory-catalog-options" className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-primary" {...form.register(`items.${index}.name`, { required: true, onChange: (event) => selectCatalogItem(event.target.value) })} placeholder="Барааны нэр..." data-testid={`input-inventory-name-${index}`} />
+              </label>
+              <label className="space-y-1 text-xs font-semibold lg:space-y-0">
+                <span className="lg:hidden">Ангилал</span>
+                <input className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-primary" {...form.register(`items.${index}.category`, { required: true })} placeholder="Ангилал..." data-testid={`input-inventory-category-${index}`} />
+              </label>
+              <label className="space-y-1 text-xs font-semibold lg:space-y-0">
+                <span className="lg:hidden">Хэмжих нэгж</span>
+                <select className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus:border-primary" {...form.register(`items.${index}.unit`, { required: true })} data-testid={`select-inventory-unit-${index}`}>{inventoryUnits.map((unit) => <option value={unit} key={unit}>{unit}</option>)}</select>
+              </label>
+              <label className="space-y-1 text-xs font-semibold lg:space-y-0">
+                <span className="lg:hidden">Тоо</span>
+                <input type="number" min="0.001" step="any" className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-right font-mono text-sm outline-none focus:border-primary" {...qtyField} onChange={(event) => { qtyField.onChange(event); handleItemAmountChange(index, field.id, 'quantity', event.target.value); }} placeholder="0" data-testid={`input-inventory-quantity-${index}`} />
+              </label>
+              <label className="space-y-1 text-xs font-semibold lg:space-y-0">
+                <span className="lg:hidden">Нэгжийн үнэ</span>
+                <input type="number" min="0" step="any" className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-right font-mono text-sm outline-none focus:border-primary" {...priceField} onChange={(event) => { priceField.onChange(event); handleItemAmountChange(index, field.id, 'unitPrice', event.target.value); }} placeholder="0" data-testid={`input-inventory-price-${index}`} />
+              </label>
+              <label className="space-y-1 text-xs font-semibold lg:space-y-0">
+                <span className="lg:hidden">Нийт үнэ</span>
+                <input type="number" min="0" step="any" className="h-9 w-full rounded-lg border border-input bg-secondary/25 px-2.5 text-right font-mono text-sm font-semibold outline-none focus:border-primary focus:bg-background" {...totalField} onChange={(event) => { totalField.onChange(event); handleItemAmountChange(index, field.id, 'totalAmount', event.target.value); }} placeholder="0" data-testid={`input-inventory-total-${index}`} />
+              </label>
+              <div className="flex justify-end sm:col-span-2 lg:col-span-1">
+                {rows.fields.length > 1
+                  ? <Button type="button" size="icon" variant="ghost" className="size-8 text-muted-foreground hover:text-destructive" onClick={() => { delete rowEditHistoryRef.current[field.id]; rows.remove(index); }} aria-label={`${index + 1}-р барааг устгах`}><Trash2 className="size-4" /></Button>
+                  : <span className="hidden size-8 lg:inline-block" />}
+              </div>
+            </div>;
+          })}</div>
+          <div className="border-t border-border bg-secondary/20 px-3 py-2">
+            <Button type="button" variant="ghost" size="sm" className="h-8 text-xs font-semibold text-primary hover:bg-primary/10" onClick={() => rows.append({ name: '', category: '', unit: 'ширхэг', quantity: '1', unitPrice: '', totalAmount: '' })} data-testid="button-add-inventory-row"><Plus className="size-3.5" />Бараа нэмэх</Button>
+          </div>
         </div>
-        <div className="space-y-1 rounded-xl bg-primary/10 px-4 py-3">
-          {discountValue > 0 && <>
-            <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Барааны дүн</span><span className="font-mono">{money(itemsSubtotal)}</span></div>
-            <div className="flex items-center justify-between text-xs font-semibold text-emerald-700"><span>Хөнгөлөлт / хямдрал</span><span className="font-mono">-{money(discountValue)}</span></div>
-          </>}
-          <div className="flex items-center justify-between"><span className="text-sm font-bold">Нийт дүн</span><strong className="font-mono text-lg text-primary" data-testid="value-inventory-grand-total">{money(grandTotal)}</strong></div>
+        <div className="flex flex-col gap-3 rounded-xl border border-border bg-primary/5 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-xs font-semibold">
+              <span className="whitespace-nowrap">Хөнгөлөлт / хямдрал (₮)</span>
+              <input type="number" min="0" step="0.01" placeholder="0" className="h-9 w-36 rounded-lg border border-input bg-background px-2.5 text-right font-mono text-sm outline-none focus:border-primary" {...form.register('discountAmount')} data-testid="input-inventory-discount-amount" />
+            </label>
+            {discountInvalid && <p role="alert" className="text-xs font-semibold text-destructive" data-testid="text-inventory-discount-error">Хөнгөлөлтийн дүн 0-ээс бага эсвэл барааны нийлбэртэй тэнцүү/их байж болохгүй.</p>}
+          </div>
+          <div className="space-y-0.5 text-right">
+            {discountValue > 0 && <div className="flex items-center justify-end gap-3 text-xs text-muted-foreground"><span>Барааны дүн: <span className="font-mono">{money(itemsSubtotal)}</span></span><span className="font-semibold text-emerald-700">Хөнгөлөлт: <span className="font-mono">-{money(discountValue)}</span></span></div>}
+            <div className="flex items-baseline justify-end gap-2"><span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Нийт дүн</span><strong className="font-mono text-lg text-primary" data-testid="value-inventory-grand-total">{money(grandTotal)}</strong></div>
+          </div>
         </div>
         {registerPending.isError && <p role="alert" className="text-xs text-destructive" data-testid="pending-purchase-error">{(registerPending.error as { data?: { error?: string } })?.data?.error ?? 'Бүртгэж чадсангүй. Оруулсан мэдээлэл хэвээр байна, дахин оролдоно уу.'}</p>}
-        <div className="flex justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="outline" disabled={registerPending.isPending || linkingPendingPurchase} onClick={() => setOpen(false)}>Болих</Button><Button type="submit" disabled={discountInvalid || linkingPendingPurchase || create.isPending || update.isPending || registerPending.isPending || (!editing && !form.watch('responsibleEmployeeId')) || Boolean(pendingPurchase && Math.round(grandTotal * 100) !== Math.round(pendingPurchase.amount * 100))} data-testid="button-save-inventory-purchase">{create.isPending || update.isPending || registerPending.isPending ? 'Хадгалж байна...' : editing ? 'Засварыг хадгалах' : 'Бүртгэх'}</Button></div>
+        <div className="flex justify-end gap-2 border-t border-border pt-4"><Button type="button" variant="outline" disabled={registerPending.isPending || linkingPendingPurchase} onClick={() => setOpen(false)}>Болих</Button><Button type="submit" disabled={discountInvalid || linkingPendingPurchase || create.isPending || update.isPending || registerPending.isPending || (!editing && !form.watch('responsibleEmployeeId')) || Boolean(pendingPurchase && Math.round(grandTotal * 100) !== Math.round(pendingPurchase.amount * 100))} data-testid="button-save-inventory-purchase">{create.isPending || update.isPending || registerPending.isPending ? 'Хадгалж байна...' : editing ? 'Засварыг хадгалах' : 'Бүртгэх'}</Button></div>
       </form></Form>
     </Modal>}
   </div>;
