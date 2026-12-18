@@ -510,16 +510,11 @@ router.post("/inventory/suppliers/:id/merge", async (req, res, next) => {
         .sort((a, b) => a - b);
 
       if (sourcePurchaseIds.length > 0) {
-        const lockedPurchases = await tx.select({ id: inventoryPurchasesTable.id })
+        await tx.select({ id: inventoryPurchasesTable.id })
           .from(inventoryPurchasesTable)
           .where(inArray(inventoryPurchasesTable.id, sourcePurchaseIds))
           .orderBy(inventoryPurchasesTable.id)
           .for("update");
-        for (const purchase of lockedPurchases) {
-          if (await activePurchasePaymentGroup(tx, purchase.id)) {
-            return { kind: "grouped" as const };
-          }
-        }
         await tx.update(inventoryPurchasesTable)
           .set({ documentName: target.name })
           .where(inArray(inventoryPurchasesTable.id, sourcePurchaseIds));
@@ -540,10 +535,6 @@ router.post("/inventory/suppliers/:id/merge", async (req, res, next) => {
 
     if (outcome.kind === "missing") {
       res.status(404).json({ error: "Харилцагч олдсонгүй" });
-      return;
-    }
-    if (outcome.kind === "grouped") {
-      res.status(409).json({ error: "Нийлүүлэгчийн худалдан авалтад бүлэг төлбөр байна. Эхлээд банкны бүлэг төлбөрийг цуцална уу" });
       return;
     }
     res.json(MergeInventorySupplierResponse.parse(await buildInventorySupplierSummary(outcome.target)));
@@ -581,14 +572,11 @@ router.put("/inventory/suppliers/:id", async (req, res, next) => {
     const purchaseIds = matchingPurchases.map((purchase) => purchase.id);
     const updatedSupplier = await db.transaction(async (tx) => {
       if (purchaseIds.length > 0) {
-        const lockedPurchases = await tx.select({ id: inventoryPurchasesTable.id })
+        await tx.select({ id: inventoryPurchasesTable.id })
           .from(inventoryPurchasesTable)
           .where(inArray(inventoryPurchasesTable.id, purchaseIds))
           .orderBy(inventoryPurchasesTable.id)
           .for("update");
-        for (const purchase of lockedPurchases) {
-          if (await activePurchasePaymentGroup(tx, purchase.id)) return null;
-        }
       }
       const [updated] = await tx.update(inventorySuppliersTable)
         .set({ name, normalizedName })
@@ -604,10 +592,6 @@ router.put("/inventory/suppliers/:id", async (req, res, next) => {
       }
       return updated;
     });
-    if (!updatedSupplier) {
-      res.status(409).json({ error: "Нийлүүлэгчийн худалдан авалтад бүлэг төлбөр байна. Эхлээд банкны бүлэг төлбөрийг цуцална уу" });
-      return;
-    }
     res.json(UpdateInventorySupplierResponse.parse(await buildInventorySupplierSummary(updatedSupplier)));
   } catch (error) {
     next(error);
