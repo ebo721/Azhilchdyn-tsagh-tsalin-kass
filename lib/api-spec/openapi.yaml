@@ -5407,6 +5407,7 @@ components:
           minItems: 2
           uniqueItems: true
           items: { type: integer, minimum: 1 }
+        allowDifference: { type: boolean }
     BankPurchasesLinkResult:
       type: object
       required: [bankTransactionId, inventoryPurchaseIds, cashTransactionId, journalEntryId]
@@ -5807,6 +5808,7 @@ components:
           required: [inventoryPurchaseId]
           properties:
             inventoryPurchaseId: { type: integer, minimum: 1 }
+            allowDifference: { type: boolean }
     PendingPurchaseSuggestion:
       type: object
       required: [id, documentName, date, materialType, totalAmount, sameAmount, sameType, linkable]

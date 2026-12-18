@@ -21,7 +21,7 @@ import { inventoryPurchaseCashCondition } from "./inventory-purchase-bank-links.
 import { resolvePurchaseDiscountAndTotal } from "./inventory-fifo-helpers.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-type PurchaseInput = { inventoryPurchaseId: number } | {
+type PurchaseInput = { inventoryPurchaseId: number; allowDifference?: boolean } | {
   materialType: "food" | "supply"; supplierName: string; hasReceipt: boolean; date: string;
   discountAmount?: number;
   responsibleUserId?: number | null; responsibleEmployeeId?: number | null;
@@ -35,6 +35,69 @@ export type LinkResult = { bankTransactionId: number; inventoryPurchaseId: numbe
   | { bankTransactionId: number; operatingExpenseId: number; cashTransactionId: number; journalEntryId: number }
   | { bankTransactionId: number; fixedAssetId: number; cashTransactionId: number; journalEntryId: number };
 const cents = (value: number) => Math.round(value * 100);
+const normalizeSupplierKey = (name: string) => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("mn-MN");
+
+async function buildSupplierDifferenceLine(
+  tx: Tx,
+  purchases: Array<{ documentName: string }>,
+  bankAmountCents: number,
+  purchaseTotalCents: number,
+) {
+  const diffCents = bankAmountCents - purchaseTotalCents;
+  if (diffCents === 0) return { ok: true as const, line: null };
+  const normalizedNames = new Set(purchases.map((p) => normalizeSupplierKey(p.documentName)));
+  if (normalizedNames.size !== 1) return { ok: false as const, error: "purchase_mixed_suppliers" as const };
+  const displayName = purchases[0].documentName.normalize("NFKC").trim().replace(/\s+/g, " ");
+  const normalized = [...normalizedNames][0];
+  let [supplier] = await tx.select().from(inventorySuppliersTable)
+    .where(eq(inventorySuppliersTable.normalizedName, normalized));
+  if (!supplier) {
+    [supplier] = await tx.insert(inventorySuppliersTable)
+      .values({ name: displayName, normalizedName: normalized })
+      .onConflictDoNothing()
+      .returning();
+  }
+  if (!supplier) {
+    [supplier] = await tx.select().from(inventorySuppliersTable)
+      .where(eq(inventorySuppliersTable.normalizedName, normalized));
+  }
+  if (!supplier) return { ok: false as const, error: "purchase_conflict" as const };
+
+  if (diffCents > 0) {
+    const [receivableAccount] = await tx.select().from(chartOfAccountsTable).where(and(
+      eq(chartOfAccountsTable.code, "1200"),
+      eq(chartOfAccountsTable.type, "asset"),
+      eq(chartOfAccountsTable.isActive, true),
+    ));
+    if (!receivableAccount) throw new Error("Receivable account 1200 is missing or inactive");
+    return {
+      ok: true as const,
+      line: {
+        accountId: receivableAccount.id,
+        debit: diffCents / 100,
+        credit: 0,
+        memo: `${supplier.name} — илүү төлөлт (авлага)`,
+        allocation: { kind: "create" as const, partyType: "supplier" as const, supplierId: supplier.id },
+      },
+    };
+  }
+  const [payableAccount] = await tx.select().from(chartOfAccountsTable).where(and(
+    eq(chartOfAccountsTable.code, "2000"),
+    eq(chartOfAccountsTable.type, "liability"),
+    eq(chartOfAccountsTable.isActive, true),
+  ));
+  if (!payableAccount) throw new Error("Payable account 2000 is missing or inactive");
+  return {
+    ok: true as const,
+    line: {
+      accountId: payableAccount.id,
+      debit: 0,
+      credit: -diffCents / 100,
+      memo: `${supplier.name} — дутуу төлөлт (өглөг)`,
+      allocation: { kind: "create" as const, partyType: "supplier" as const, supplierId: supplier.id },
+    },
+  };
+}
 
 export async function activePurchasePaymentGroup(tx: Tx, purchaseId: number) {
   const [row] = await tx.select({
@@ -57,6 +120,7 @@ export async function linkBankPurchases(
   purchaseIds: number[],
   completePending = false,
   userId: number | null = null,
+  allowDifference = false,
 ) {
   if (purchaseIds.length < 2 || new Set(purchaseIds).size !== purchaseIds.length) return "invalid_input";
   return db.transaction(async (tx) => {
@@ -124,8 +188,11 @@ export async function linkBankPurchases(
     // Mixed receivable/bank payments are completed from the purchase's remaining-balance flow.
     if ((await inventoryReceivableSettlements(tx, ids)).length) return "purchase_conflict";
     const totalCents = purchases.reduce((sum, purchase) => sum + cents(Number(purchase.totalAmount)), 0);
+    const bankCents = cents(Number(bank.amount));
     if (purchases.some((purchase) => purchase.paymentDate !== null || purchase.journalEntryId !== null || purchase.date > date)
-      || totalCents !== cents(Number(bank.amount))) return "purchase_conflict";
+      || (totalCents !== bankCents && !(completePending && allowDifference))) return "purchase_conflict";
+    const diffLineResult = await buildSupplierDifferenceLine(tx, purchases, bankCents, totalCents);
+    if (!diffLineResult.ok) return diffLineResult.error;
     const materialTypes = new Set(purchases.map((purchase) => purchase.materialType));
     if (materialTypes.size !== 1) return "purchase_mixed_material_types";
     for (const purchase of purchases) {
@@ -194,13 +261,20 @@ export async function linkBankPurchases(
       cashId = cash.id;
     }
 
-    const lines = purchases.map((purchase) => ({
+    const lines: Array<{
+      accountId: number;
+      debit: number;
+      credit: number;
+      memo: string;
+      allocation?: { kind: "create"; partyType: "supplier"; supplierId: number };
+    }> = purchases.map((purchase) => ({
       accountId: accountByPurchase.get(purchase.id)!,
       debit: cents(Number(purchase.totalAmount)) / 100,
       credit: 0,
       memo: purchase.documentName,
     }));
     lines.push({ accountId: settlement.id, debit: 0, credit: amount, memo: "Банкны гүйлгээ" });
+    if (diffLineResult.line) lines.push(diffLineResult.line);
     const posting = await postJournalEntry(tx, {
       date,
       description,
@@ -295,8 +369,7 @@ export async function cancelBankPurchaseGroup(id: number, cancelledBy: number | 
       || purchase.paymentDate !== date
       || purchase.paymentAmount === null
       || cents(Number(purchase.paymentAmount)) !== cents(Number(purchase.totalAmount)))
-      || purchaseTotalCents !== cents(Number(bank.amount))
-      || purchaseTotalCents !== cents(Number(cash.amount))) return "group_conflict";
+      || cents(Number(cash.amount)) !== cents(Number(bank.amount))) return "group_conflict";
 
     const expectedDebits: Array<{ accountId: number; amount: number }> = [];
     for (const purchase of purchases) {
@@ -319,17 +392,36 @@ export async function cancelBankPurchaseGroup(id: number, cancelledBy: number | 
         eq(chartOfAccountsTable.code, "1010"),
         eq(chartOfAccountsTable.type, "asset"),
       ));
-    if (!bankAccount || journalLines.length !== purchases.length + 1) return "group_conflict";
+    const trackedAccounts = await tx.select({ id: chartOfAccountsTable.id, code: chartOfAccountsTable.code })
+      .from(chartOfAccountsTable)
+      .where(inArray(chartOfAccountsTable.code, ["1200", "2000"]));
+    const receivableAccountId = trackedAccounts.find((a) => a.code === "1200")?.id;
+    const payableAccountId = trackedAccounts.find((a) => a.code === "2000")?.id;
+    const bankAmountCents = cents(Number(bank.amount));
+    const diffCents = bankAmountCents - purchaseTotalCents;
+    const expectedLineCount = purchases.length + (diffCents === 0 ? 1 : 2);
+    if (!bankAccount || journalLines.length !== expectedLineCount) return "group_conflict";
     const actualDebits = journalLines
       .filter((line) => cents(Number(line.debit)) > 0 && cents(Number(line.credit)) === 0)
       .map((line) => ({ accountId: line.accountId, amount: cents(Number(line.debit)) }))
       .sort((left, right) => left.accountId - right.accountId || left.amount - right.amount);
+    if (diffCents > 0) {
+      if (!receivableAccountId) return "group_conflict";
+      expectedDebits.push({ accountId: receivableAccountId, amount: diffCents });
+    }
     expectedDebits.sort((left, right) => left.accountId - right.accountId || left.amount - right.amount);
     if (JSON.stringify(actualDebits) !== JSON.stringify(expectedDebits)) return "group_conflict";
-    const credits = journalLines.filter((line) => cents(Number(line.credit)) > 0 && cents(Number(line.debit)) === 0);
-    if (credits.length !== 1
-      || credits[0].accountId !== bankAccount.id
-      || cents(Number(credits[0].credit)) !== purchaseTotalCents) return "group_conflict";
+    const actualCredits = journalLines
+      .filter((line) => cents(Number(line.credit)) > 0 && cents(Number(line.debit)) === 0)
+      .map((line) => ({ accountId: line.accountId, amount: cents(Number(line.credit)) }))
+      .sort((left, right) => left.accountId - right.accountId || left.amount - right.amount);
+    const expectedCredits = [{ accountId: bankAccount.id, amount: bankAmountCents }];
+    if (diffCents < 0) {
+      if (!payableAccountId) return "group_conflict";
+      expectedCredits.push({ accountId: payableAccountId, amount: -diffCents });
+    }
+    expectedCredits.sort((left, right) => left.accountId - right.accountId || left.amount - right.amount);
+    if (JSON.stringify(actualCredits) !== JSON.stringify(expectedCredits)) return "group_conflict";
     await voidJournalEntry(tx, { journalEntryId: group.journalEntryId, voidedBy: cancelledBy });
     await tx.update(bankTransactionsTable).set({
       cashTransactionId: null,
@@ -349,7 +441,12 @@ export async function cancelBankPurchaseGroup(id: number, cancelledBy: number | 
   });
 }
 
-export async function linkBankPurchase(id: number, input: PurchaseInput, completePending = false): Promise<LinkResult | string> {
+export async function linkBankPurchase(
+  id: number,
+  input: PurchaseInput,
+  completePending = false,
+  userId: number | null = null,
+): Promise<LinkResult | string> {
   return db.transaction(async (tx) => {
     let purchase: any = null;
     if ("inventoryPurchaseId" in input) {
@@ -391,7 +488,9 @@ export async function linkBankPurchase(id: number, input: PurchaseInput, complet
     const date = bank.transactionAt.toISOString().slice(0, 10);
     if ("inventoryPurchaseId" in input) {
       if ((await inventoryReceivableSettlements(tx, [purchase.id])).length) return "purchase_conflict";
-      if (purchase.paymentDate !== null || purchase.date > date || money(Number(purchase.totalAmount)) !== money(Number(bank.amount))) return "purchase_conflict";
+      const allowDifference = completePending && Boolean(input.allowDifference);
+      if (purchase.paymentDate !== null || purchase.date > date
+        || (money(Number(purchase.totalAmount)) !== money(Number(bank.amount)) && !allowDifference)) return "purchase_conflict";
       const [cashLink] = await tx.select({ id: cashTransactionsTable.id }).from(cashTransactionsTable)
         .where(inventoryPurchaseCashCondition(purchase.id));
       const [groupLink] = await tx.select({ purchaseId: inventoryPurchasePaymentGroupMembersTable.purchaseId })
@@ -438,8 +537,54 @@ export async function linkBankPurchase(id: number, input: PurchaseInput, complet
     }
     const amount = money(Number(bank.amount));
     if (completePending && pendingCash) {
-      if (!await adoptPendingInventoryPayment(tx, bank, purchase)) throw new Error("Pending inventory payment changed while linking");
-      return { bankTransactionId: id, inventoryPurchaseId: purchase.id, cashTransactionId: pendingCash.id, journalEntryId: pendingCash.journalEntryId! };
+      const bankCents = cents(Number(bank.amount));
+      const purchaseCents = cents(Number(purchase.totalAmount));
+      if (bankCents === purchaseCents) {
+        if (!await adoptPendingInventoryPayment(tx, bank, purchase)) throw new Error("Pending inventory payment changed while linking");
+        return { bankTransactionId: id, inventoryPurchaseId: purchase.id, cashTransactionId: pendingCash.id, journalEntryId: pendingCash.journalEntryId! };
+      }
+      const diffLineResult = await buildSupplierDifferenceLine(tx, [purchase], bankCents, purchaseCents);
+      if (!diffLineResult.ok || !diffLineResult.line) return diffLineResult.ok ? "purchase_conflict" : diffLineResult.error;
+      const [settlement] = await tx.select().from(chartOfAccountsTable).where(and(
+        eq(chartOfAccountsTable.code, "1010"),
+        eq(chartOfAccountsTable.type, "asset"),
+        eq(chartOfAccountsTable.isActive, true),
+      ));
+      const [inventory] = await tx.select().from(chartOfAccountsTable).where(and(
+        eq(chartOfAccountsTable.id, purchase.accountId),
+        eq(chartOfAccountsTable.isActive, true),
+      ));
+      if (!settlement || !inventory) throw new Error("Inventory or bank account is missing or inactive");
+      await voidJournalEntry(tx, { journalEntryId: bank.journalEntryId!, voidedBy: userId });
+      await tx.update(cashTransactionsTable).set({
+        sourceType: "inventory_purchase",
+        sourceKey: `purchase:${purchase.id}`,
+        description: purchase.documentName,
+      }).where(eq(cashTransactionsTable.id, pendingCash.id));
+      const posting = await postJournalEntry(tx, {
+        date,
+        description: purchase.documentName,
+        sourceType: "inventory_purchase",
+        sourceId: purchase.id,
+        createdBy: userId,
+        lines: [
+          { accountId: inventory.id, debit: purchaseCents / 100, credit: 0, memo: purchase.documentName },
+          { accountId: settlement.id, debit: 0, credit: bankCents / 100, memo: "Банкны гүйлгээ" },
+          diffLineResult.line,
+        ],
+      });
+      if (posting.status !== "posted") throw new Error("Inventory purchase journal entry must be balanced");
+      await tx.update(cashTransactionsTable).set({ journalEntryId: posting.journalEntryId })
+        .where(eq(cashTransactionsTable.id, pendingCash.id));
+      await tx.update(bankTransactionsTable).set({ journalEntryId: posting.journalEntryId })
+        .where(eq(bankTransactionsTable.id, id));
+      await linkSettlementJournal(tx, pendingCash.id, posting.journalEntryId);
+      await tx.update(inventoryPurchasesTable).set({
+        paymentDate: date,
+        paymentAmount: purchaseCents / 100,
+        journalEntryId: posting.journalEntryId,
+      }).where(eq(inventoryPurchasesTable.id, purchase.id));
+      return { bankTransactionId: id, inventoryPurchaseId: purchase.id, cashTransactionId: pendingCash.id, journalEntryId: posting.journalEntryId };
     }
     const canonicalPurchaseAccount = await inventoryPurchaseAccount(tx, purchase.materialType);
     if (purchase.accountId !== canonicalPurchaseAccount.id) return "purchase_conflict";
