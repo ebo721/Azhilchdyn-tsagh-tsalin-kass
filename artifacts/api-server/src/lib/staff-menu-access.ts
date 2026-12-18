@@ -92,7 +92,7 @@ export function canUseMenuApi(
     if (section) {
       const bankLookup = method === "GET" && allowed.includes("/bank-transactions") && !!bankDocumentLookupMenu(normalized, method);
       const mealLookup = section === "requests" && (allowed.includes("/meals") || allowed.includes("/meal-schedule"));
-      const sections = method === "GET" && section === "purchases" ? ["purchases", "stock"]
+      const sections = method === "GET" && section === "purchases" ? ["purchases", "stock", "suppliers"]
         : method === "GET" && section === "suppliers" ? ["suppliers", "purchases"] : [section];
       if (!bankLookup && !mealLookup && !sectionAllowed("/inventory", sections)) return false;
     }
