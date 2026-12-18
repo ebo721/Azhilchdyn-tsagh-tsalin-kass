@@ -1,10 +1,11 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { bankTransactionsTable, cashClosuresTable, cashTransactionsTable, chartOfAccountsTable, db, inventoryPurchasesTable, journalEntriesTable } from "@workspace/db";
 import { lockCashDate } from "./cash-date-lock.js";
 import { postBankCashJournal } from "./bank-cash-lifecycle.js";
 import { inventoryMaterialLabel, inventoryPurchaseAccount, money, type Tx } from "./route-shared.js";
-import { JournalValidationError, reassignJournalSource } from "./journal-posting.js";
+import { JournalValidationError, postJournalEntry, reassignJournalSource, voidJournalEntry } from "./journal-posting.js";
 import { linkSettlementJournal } from "./settlement-journal-link.js";
+import { inventoryPurchaseCashCondition } from "./inventory-purchase-bank-links.js";
 
 export const pendingPurchaseKey = (id: number) => `pending-purchase:${id}`;
 
@@ -128,4 +129,166 @@ export async function postPendingInventoryPurchase(
     cashTransactionId: cash.id, transferredAt: new Date(), accountId: account.id, journalEntryId,
   }).where(eq(bankTransactionsTable.id, bank.id));
   return { id: bank.id, journalEntryId };
+}
+
+export type ReclassifyPendingResult =
+  | {
+    id: number; date: string; amount: number; description: string;
+    bankAccount: string; accountCode: string; accountName: string;
+    materialType: "food" | "supply";
+  }
+  | "missing"
+  | "not_pending"
+  | "closed";
+
+/** Atomically switch a pending bank purchase between 1500 (food) and 1510 (supply), syncing bank, cash, and journal. */
+export async function reclassifyPendingInventoryPurchase(
+  id: number,
+  materialType: "food" | "supply",
+  userId: number | null,
+): Promise<ReclassifyPendingResult> {
+  return db.transaction(async (tx) => {
+    const [bank] = await tx.select().from(bankTransactionsTable)
+      .where(eq(bankTransactionsTable.id, id)).for("update");
+    if (!bank) return "missing";
+    if (!bank.cashTransactionId || !bank.journalEntryId || !bank.transferredAt || bank.unclearAt || bank.type !== "expense") {
+      return "not_pending";
+    }
+    const [cash] = await tx.select().from(cashTransactionsTable)
+      .where(eq(cashTransactionsTable.id, bank.cashTransactionId)).for("update");
+    const date = bank.transactionAt.toISOString().slice(0, 10);
+    if (!cash || cash.sourceType !== "bank_transaction" || cash.sourceKey !== pendingPurchaseKey(bank.id)
+      || cash.bankTransactionId !== bank.id || !cash.bankVerifiedAt || cash.type !== "expense"
+      || cash.accountId !== bank.accountId || cash.journalEntryId !== bank.journalEntryId
+      || money(Number(cash.amount)) !== money(Number(bank.amount)) || cash.date !== date) {
+      return "not_pending";
+    }
+    const [journal] = await tx.select().from(journalEntriesTable)
+      .where(eq(journalEntriesTable.id, bank.journalEntryId)).for("update");
+    if (!journal || journal.status !== "posted" || journal.sourceType !== "bank_transaction" || journal.sourceId !== bank.id) {
+      return "not_pending";
+    }
+    await lockCashDate(tx, date);
+    const [closed] = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
+      .where(eq(cashClosuresTable.date, date));
+    if (closed) return "closed";
+
+    const targetAccount = await inventoryPurchaseAccount(tx, materialType);
+    if (bank.accountId !== targetAccount.id) {
+      await voidJournalEntry(tx, { journalEntryId: journal.id, voidedBy: userId });
+      const category = inventoryMaterialLabel(materialType);
+      const [updatedCash] = await tx.update(cashTransactionsTable).set({
+        category,
+        accountId: targetAccount.id,
+      }).where(eq(cashTransactionsTable.id, cash.id)).returning();
+      const newJournalEntryId = await postBankCashJournal(
+        tx,
+        { ...bank, accountId: targetAccount.id },
+        updatedCash ?? { ...cash, category, accountId: targetAccount.id },
+        targetAccount,
+      );
+      await tx.update(cashTransactionsTable).set({ journalEntryId: newJournalEntryId })
+        .where(eq(cashTransactionsTable.id, cash.id));
+      await tx.update(bankTransactionsTable).set({
+        accountId: targetAccount.id,
+        journalEntryId: newJournalEntryId,
+      }).where(eq(bankTransactionsTable.id, bank.id));
+    }
+    return {
+      id: bank.id,
+      date,
+      amount: Number(bank.amount),
+      description: bank.description,
+      bankAccount: bank.account,
+      accountCode: targetAccount.code,
+      accountName: targetAccount.name,
+      materialType: targetAccount.code === "1510" ? "supply" : "food",
+    };
+  });
+}
+
+/** Sync cash, bank, and journal entries when an already-paid inventory purchase changes material type or description. */
+export async function syncPaidInventoryPurchaseAccounting(
+  tx: Tx,
+  params: {
+    purchaseId: number;
+    materialType: "food" | "supply";
+    materialTypeChanged: boolean;
+    account: typeof chartOfAccountsTable.$inferSelect;
+    description: string;
+    userId: number | null;
+  },
+): Promise<"ok" | "closed"> {
+  const cashRows = await tx.select().from(cashTransactionsTable)
+    .where(inventoryPurchaseCashCondition(params.purchaseId))
+    .for("update");
+  if (cashRows.length === 0) return "ok";
+  const cashCategory = inventoryMaterialLabel(params.materialType);
+  if (!params.materialTypeChanged) {
+    await tx.update(cashTransactionsTable)
+      .set({ category: cashCategory, accountId: params.account.id, description: params.description })
+      .where(inventoryPurchaseCashCondition(params.purchaseId));
+    return "ok";
+  }
+
+  const dates = [...new Set(cashRows.map((c) => c.date))].sort();
+  for (const date of dates) await lockCashDate(tx, date);
+  const closures = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
+    .where(inArray(cashClosuresTable.date, dates));
+  if (closures.length > 0) return "closed";
+
+  for (const cash of cashRows) {
+    await tx.update(cashTransactionsTable)
+      .set({ category: cashCategory, accountId: params.account.id, description: params.description })
+      .where(eq(cashTransactionsTable.id, cash.id));
+
+    if (cash.bankTransactionId) {
+      await tx.select({ id: bankTransactionsTable.id }).from(bankTransactionsTable)
+        .where(eq(bankTransactionsTable.id, cash.bankTransactionId)).for("update");
+      await tx.update(bankTransactionsTable)
+        .set({ accountId: params.account.id })
+        .where(eq(bankTransactionsTable.id, cash.bankTransactionId));
+    }
+
+    if (cash.journalEntryId) {
+      const [journal] = await tx.select().from(journalEntriesTable)
+        .where(eq(journalEntriesTable.id, cash.journalEntryId)).for("update");
+      if (journal && journal.status === "posted") {
+        await voidJournalEntry(tx, { journalEntryId: journal.id, voidedBy: params.userId });
+        const creditCode = cash.bankTransactionId ? "1010" : "1000";
+        const [creditAccount] = await tx.select().from(chartOfAccountsTable).where(and(
+          eq(chartOfAccountsTable.code, creditCode),
+          eq(chartOfAccountsTable.isActive, true),
+        ));
+        if (!creditAccount) {
+          throw new Error(`Settlement account ${creditCode} is missing or inactive`);
+        }
+        const amount = money(Number(cash.amount));
+        const posting = await postJournalEntry(tx, {
+          date: cash.date,
+          description: params.description,
+          sourceType: "inventory_purchase",
+          sourceId: params.purchaseId,
+          createdBy: params.userId,
+          lines: [
+            { accountId: params.account.id, debit: amount, credit: 0 },
+            { accountId: creditAccount.id, debit: 0, credit: amount },
+          ],
+        });
+        if (posting.status !== "posted") {
+          throw new Error("Inventory purchase journal entry must be balanced");
+        }
+        await tx.update(cashTransactionsTable)
+          .set({ journalEntryId: posting.journalEntryId })
+          .where(eq(cashTransactionsTable.id, cash.id));
+        if (cash.bankTransactionId) {
+          await tx.update(bankTransactionsTable)
+            .set({ journalEntryId: posting.journalEntryId })
+            .where(eq(bankTransactionsTable.id, cash.bankTransactionId));
+        }
+        await linkSettlementJournal(tx, cash.id, posting.journalEntryId);
+      }
+    }
+  }
+  return "ok";
 }

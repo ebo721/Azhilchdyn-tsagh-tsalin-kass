@@ -243,6 +243,7 @@ import type {
   ShiftPlanCopyResult,
   ShiftPlanInput,
   UnclearTransactionList,
+  UpdatePendingInventoryPurchaseMaterialTypeInput,
   User,
   UserInput,
   UserUpdateInput
@@ -10695,6 +10696,72 @@ export function useListPendingInventoryPurchases<TData = Awaited<ReturnType<type
 
 
 
+
+export const getUpdatePendingInventoryPurchaseMaterialTypeUrl = (id: number,) => {
+
+
+
+
+  return `/api/inventory/pending-purchases/${id}/material-type`
+}
+
+export const updatePendingInventoryPurchaseMaterialType = async (id: number,
+    updatePendingInventoryPurchaseMaterialTypeInput: UpdatePendingInventoryPurchaseMaterialTypeInput, options?: Parameters<typeof customFetch>[1]): Promise<PendingInventoryPurchase> => {
+
+  return customFetch<PendingInventoryPurchase>(getUpdatePendingInventoryPurchaseMaterialTypeUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updatePendingInventoryPurchaseMaterialTypeInput)
+  }
+);}
+
+
+
+
+
+export const getUpdatePendingInventoryPurchaseMaterialTypeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePendingInventoryPurchaseMaterialType>>, TError,{id: number;data: BodyType<UpdatePendingInventoryPurchaseMaterialTypeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePendingInventoryPurchaseMaterialType>>, TError,{id: number;data: BodyType<UpdatePendingInventoryPurchaseMaterialTypeInput>}, TContext> => {
+
+const mutationKey = ['updatePendingInventoryPurchaseMaterialType'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePendingInventoryPurchaseMaterialType>>, {id: number;data: BodyType<UpdatePendingInventoryPurchaseMaterialTypeInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updatePendingInventoryPurchaseMaterialType(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePendingInventoryPurchaseMaterialTypeMutationResult = NonNullable<Awaited<ReturnType<typeof updatePendingInventoryPurchaseMaterialType>>>
+    export type UpdatePendingInventoryPurchaseMaterialTypeMutationBody = BodyType<UpdatePendingInventoryPurchaseMaterialTypeInput>
+    export type UpdatePendingInventoryPurchaseMaterialTypeMutationError = ErrorType<unknown>
+
+    export const useUpdatePendingInventoryPurchaseMaterialType = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePendingInventoryPurchaseMaterialType>>, TError,{id: number;data: BodyType<UpdatePendingInventoryPurchaseMaterialTypeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updatePendingInventoryPurchaseMaterialType>>,
+        TError,
+        {id: number;data: BodyType<UpdatePendingInventoryPurchaseMaterialTypeInput>},
+        TContext
+      > => {
+      return useMutation(getUpdatePendingInventoryPurchaseMaterialTypeMutationOptions(options));
+    }
 
 export const getRegisterPendingInventoryPurchaseUrl = (id: number,) => {
 

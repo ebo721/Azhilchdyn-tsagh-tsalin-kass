@@ -220,4 +220,59 @@ describe("bank purchases awaiting item details", () => {
       assert.equal(saved.journalEntryId, null);
     } finally { await db.delete(cashClosuresTable).where(eq(cashClosuresTable.date, date)); }
   });
+
+  it("reclassifies a pending purchase between supply (1510) and food (1500) across bank, cash, and journal", async () => {
+    const row = await bank("1510");
+    const postRes = await call(`/bank-transactions/${row.id}/post-journal`, "POST", { accountId: accounts["1510"] });
+    assert.equal(postRes.status, 200);
+    const posted = await postRes.json() as { journalEntryId: number };
+
+    assert.equal((await call(`/inventory/pending-purchases/${row.id}/material-type`, "PATCH", { materialType: "food" }, "viewer")).status, 403);
+
+    const switchRes = await call(`/inventory/pending-purchases/${row.id}/material-type`, "PATCH", { materialType: "food" }, "warehouse");
+    assert.equal(switchRes.status, 200, await switchRes.clone().text());
+    const switched = await switchRes.json() as { materialType: string; accountCode: string };
+    assert.equal(switched.materialType, "food");
+    assert.equal(switched.accountCode, "1500");
+
+    const [updatedBank] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, row.id));
+    assert.equal(updatedBank.accountId, accounts["1500"]);
+    assert.notEqual(updatedBank.journalEntryId, posted.journalEntryId);
+
+    const [oldJournal] = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, posted.journalEntryId));
+    assert.equal(oldJournal.status, "void");
+
+    const [newJournal] = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, updatedBank.journalEntryId!));
+    assert.equal(newJournal.status, "posted");
+    const newLines = await db.select().from(journalLinesTable).where(eq(journalLinesTable.journalEntryId, newJournal.id));
+    assert.ok(newLines.some((l) => l.accountId === accounts["1500"] && Number(l.debit) === 83.45));
+
+    const [updatedCash] = await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.id, updatedBank.cashTransactionId!));
+    assert.equal(updatedCash.accountId, accounts["1500"]);
+    assert.equal(updatedCash.journalEntryId, updatedBank.journalEntryId);
+    assert.equal(updatedCash.category, "Хүнсний бараа материал");
+
+    // Registering as food now succeeds cleanly!
+    const registerRes = await call(`/inventory/pending-purchases/${row.id}/register`, "POST", input("food"), "warehouse");
+    assert.equal(registerRes.status, 200, await registerRes.clone().text());
+    const linked = await registerRes.json() as { inventoryPurchaseId: number };
+    purchases.push(linked.inventoryPurchaseId);
+
+    // Editing the paid registered purchase back to supply also syncs bank, cash, and journal!
+    const editRes = await call(`/inventory/purchases/${linked.inventoryPurchaseId}`, "PUT", input("supply"), "warehouse");
+    assert.equal(editRes.status, 200, await editRes.clone().text());
+    const [bankAfterEdit] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, row.id));
+    assert.equal(bankAfterEdit.accountId, accounts["1510"]);
+    assert.notEqual(bankAfterEdit.journalEntryId, newJournal.id);
+    const [voidedSecond] = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, newJournal.id));
+    assert.equal(voidedSecond.status, "void");
+    const [thirdJournal] = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, bankAfterEdit.journalEntryId!));
+    assert.equal(thirdJournal.status, "posted");
+    const thirdLines = await db.select().from(journalLinesTable).where(eq(journalLinesTable.journalEntryId, thirdJournal.id));
+    assert.ok(thirdLines.some((l) => l.accountId === accounts["1510"] && Number(l.debit) === 83.45));
+    const [cashAfterEdit] = await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.id, bankAfterEdit.cashTransactionId!));
+    assert.equal(cashAfterEdit.accountId, accounts["1510"]);
+    assert.equal(cashAfterEdit.category, "Хангамжийн материал");
+    assert.equal(cashAfterEdit.journalEntryId, bankAfterEdit.journalEntryId);
+  });
 });

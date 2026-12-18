@@ -2495,6 +2495,25 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/PendingInventoryPurchase"
+  /inventory/pending-purchases/{id}/material-type:
+    patch:
+      operationId: updatePendingInventoryPurchaseMaterialType
+      tags: [Inventory]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePendingInventoryPurchaseMaterialTypeInput"
+      responses:
+        "200":
+          description: Reclassified pending purchase with synchronized bank, cash, and journal entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingInventoryPurchase"
   /inventory/pending-purchases/{id}/register:
     post:
       operationId: registerPendingInventoryPurchase
@@ -6416,4 +6435,9 @@ components:
         cancelledAt: { type: string }
         cancelledBy: { type: integer }
         reason: { type: string }
+    UpdatePendingInventoryPurchaseMaterialTypeInput:
+      type: object
+      required: [materialType]
+      properties:
+        materialType: { type: string, enum: [food, supply] }
 

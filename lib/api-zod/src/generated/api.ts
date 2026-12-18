@@ -4910,6 +4910,29 @@ export const ListPendingInventoryPurchasesResponse = zod.array(ListPendingInvent
 
 
 
+export const UpdatePendingInventoryPurchaseMaterialTypeParams = zod.object({
+  "id": zod.coerce.number().int().min(1)
+})
+
+export const UpdatePendingInventoryPurchaseMaterialTypeBody = zod.object({
+  "materialType": zod.enum(['food', 'supply'])
+})
+
+export const UpdatePendingInventoryPurchaseMaterialTypeResponse = zod.object({
+  "id": zod.number().int(),
+  "date": zod.string(),
+  "amount": zod.number(),
+  "description": zod.string(),
+  "bankAccount": zod.string(),
+  "accountCode": zod.string(),
+  "accountName": zod.string(),
+  "materialType": zod.enum(['food', 'supply'])
+})
+
+
+
+
+
 export const RegisterPendingInventoryPurchaseParams = zod.object({
   "id": zod.coerce.number().int().min(1)
 })
