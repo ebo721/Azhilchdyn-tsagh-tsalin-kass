@@ -130,5 +130,13 @@ describe("inventory supplier merge", () => {
     assert.equal(updatedP1.documentName, target.name);
     const [updatedCash] = await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.id, cash.id));
     assert.equal(updatedCash.description, target.name);
+
+    // Filtering purchases by Cyrillic + Latin-s supplier name returns both merged purchases
+    const listRes = await fetch(`${base}/api/inventory/purchases?supplierName=${encodeURIComponent(target.name)}`, {
+      headers: { cookie },
+    });
+    assert.equal(listRes.status, 200);
+    const listed = await listRes.json() as Array<{ id: number }>;
+    assert.equal(listed.length, 2);
   });
 });

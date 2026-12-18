@@ -305,6 +305,8 @@ router.post("/inventory/pending-purchases/:id/register", async (req, res, next) 
   }
 });
 
+const normalizeSupplierName = (name: string) => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("mn-MN");
+
 router.get("/inventory/purchases", async (req, res, next) => {
   try {
     const query = ListInventoryPurchasesQueryParams.parse(req.query);
@@ -323,18 +325,20 @@ router.get("/inventory/purchases", async (req, res, next) => {
         WHERE pi.purchase_id = ${inventoryPurchasesTable.id} AND pi.inventory_item_id = ${query.itemId}
       )`);
     }
-    if (query.supplierName !== undefined && query.supplierName.trim() !== "") {
-      const normalizedSupplier = query.supplierName.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("mn-MN");
-      conditions.push(sql`lower(regexp_replace(btrim(${inventoryPurchasesTable.documentName}), '\s+', ' ', 'g')) = ${normalizedSupplier}`);
-    }
+    const normalizedSupplier = query.supplierName !== undefined && query.supplierName.trim() !== ""
+      ? normalizeSupplierName(query.supplierName)
+      : null;
     const baseQuery = db.select({
       purchase: inventoryPurchasesTable,
       accountCode: chartOfAccountsTable.code,
       accountName: chartOfAccountsTable.name,
     }).from(inventoryPurchasesTable)
       .leftJoin(chartOfAccountsTable, eq(inventoryPurchasesTable.accountId, chartOfAccountsTable.id));
-    const purchases = await (conditions.length ? baseQuery.where(and(...conditions)) : baseQuery)
+    const fetchedPurchases = await (conditions.length ? baseQuery.where(and(...conditions)) : baseQuery)
       .orderBy(desc(inventoryPurchasesTable.date), desc(inventoryPurchasesTable.id));
+    const purchases = normalizedSupplier === null
+      ? fetchedPurchases
+      : fetchedPurchases.filter((row) => normalizeSupplierName(row.purchase.documentName) === normalizedSupplier);
 
     if (purchases.length === 0) {
       res.json([]);
@@ -422,9 +426,8 @@ router.get("/inventory/suppliers", async (_req, res, next) => {
       db.select().from(inventoryPurchaseItemsTable),
       inventoryReceivableSettlements(),
     ]);
-    const normalized = (name: string) => name.trim().toLocaleLowerCase("mn-MN");
     res.json(ListInventorySuppliersResponse.parse(suppliers.map((supplier) => {
-      const supplierPurchases = purchases.filter((purchase) => normalized(purchase.documentName) === supplier.normalizedName);
+      const supplierPurchases = purchases.filter((purchase) => normalizeSupplierName(purchase.documentName) === supplier.normalizedName);
       const purchaseIds = new Set(supplierPurchases.map((purchase) => purchase.id));
       const groupedItems = new Map<string, { name: string; unit: string; quantity: number; totalAmount: number }>();
       for (const item of purchaseItems) {
