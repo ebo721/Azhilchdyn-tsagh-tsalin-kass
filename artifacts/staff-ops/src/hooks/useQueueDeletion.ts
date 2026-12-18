@@ -33,6 +33,11 @@ export function useQueueDeletion() {
         qc.invalidateQueries({ queryKey: getListDeletionRequestsQueryKey() });
         window.alert('Устгах хүсэлт админы зөвшөөрөл хүлээж байна.');
       },
+      onError: (error) => {
+        const message = (error as { data?: { error?: string }; message?: string } | null)?.data?.error
+          || (error instanceof Error ? error.message : 'Устгах хүсэлт илгээх боломжгүй байна.');
+        window.alert(message);
+      },
     });
   };
   return { request, isAdmin: session.data?.role === 'admin', isPending: mutation.isPending || directPending, isError: mutation.isError || directError };

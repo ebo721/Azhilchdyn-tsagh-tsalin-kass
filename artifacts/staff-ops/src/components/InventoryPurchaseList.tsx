@@ -40,7 +40,7 @@ function RowMenu({ p, a }: { p: InventoryPurchase; a: Actions }) {
         <DropdownMenuItem onSelect={() => a.onEdit(p)} data-testid={`button-edit-inventory-${p.id}`}><Pencil className="size-4" />Засах</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => a.onReclassify(p)} data-testid={`button-reclassify-inventory-${p.id}`}><ArrowRightLeft className="size-4" />Үйл ажиллагааны зардал руу шилжүүлэх</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={a.deleteBusy} onSelect={() => a.onDelete(p)} className="text-destructive focus:text-destructive" data-testid={`button-delete-inventory-${p.id}`}><Trash2 className="size-4" />Устгах</DropdownMenuItem>
+        <DropdownMenuItem disabled={a.deleteBusy} onSelect={() => { setTimeout(() => a.onDelete(p), 0); }} className="text-destructive focus:text-destructive" data-testid={`button-delete-inventory-${p.id}`}><Trash2 className="size-4" />Устгах</DropdownMenuItem>
       </>}
     </DropdownMenuContent>
   </DropdownMenu>;

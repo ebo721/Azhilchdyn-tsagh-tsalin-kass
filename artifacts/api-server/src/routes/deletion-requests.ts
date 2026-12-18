@@ -150,6 +150,15 @@ import {
   payrollScheduleSettingsTable,
 } from "@workspace/db";
 import { getStaffRole, getStaffSession, type StaffRole } from "../lib/hr-session.js";
+import { canEditMenuApi } from "../lib/staff-menu-access.js";
+import employeesRouter from "./employees.js";
+import attendanceRouter from "./attendance.js";
+import payrollRouter from "./payroll.js";
+import cashRouter from "./cash.js";
+import bankTransactionsRouter from "./bank-transactions.js";
+import inventoryRouter from "./inventory.js";
+import fixedAssetsRouter from "./fixed-assets.js";
+import mealsRouter from "./meals.js";
 import { planPayrollAdvancePayment } from "../lib/payroll-advance-payment.js";
 import { planShiftPlanCopy } from "../lib/shift-plan-copy.js";
 import { reconcileOperatingExpenses } from "../lib/operating-expense-sync.js";
@@ -162,8 +171,19 @@ import * as shared from "../lib/route-shared.js";
 import type { SalaryHistoryRow, PayrollCalculationData, Tx } from "../lib/route-shared.js";
 
 const router: IRouter = Router();
-const protectedMealScheduleRouter: IRouter = Router();
-protectedMealScheduleRouter.use(requireStaffAuth, mealScheduleRouter);
+const protectedDeletionTargetRouter: IRouter = Router();
+protectedDeletionTargetRouter.use(
+  requireStaffAuth,
+  employeesRouter,
+  attendanceRouter,
+  payrollRouter,
+  cashRouter,
+  bankTransactionsRouter,
+  inventoryRouter,
+  fixedAssetsRouter,
+  mealsRouter,
+  mealScheduleRouter,
+);
 const { dispatchApprovedDeletion, isCashDateClosed, operatingExpenseResponse, operatingExpenseAccountName, inventoryMaterialLabel, defaultChartOfAccounts, operatingExpenseAccountCodes, inventoryPurchaseAccountCodes, reservedAccountTypes, chartOfAccountResponse, ensureDefaultChartOfAccounts, inventoryPurchaseAccount, lockedExpenseAccount, fallbackExpenseAccount, today, currentMonth, money, InventoryBankPaymentConflictError, OperatingExpenseBankPaymentConflictError, calendarDateOffset, descriptionTokens, inventoryBankSuggestionScore, deletionTargetPatterns, roleCanRequestDeletion, deletionRequestResponse, monthlyIncomeTaxRelief, hoursBetween, previousMonth, nextMonth, daysInMonth, isValidCalendarDate, calendarDateText, weekdayCount, monthWeekdays, defaultPayrollSchedule, getPayrollSchedule, scheduleDate, payrollPeriod, selectPayrollScheduleVersion, scheduleVersionAffectsMonth, shiftDailyRate, weekdayDatesBetween, salaryAt, getPayrollSummary, getPayrollAdvanceSummary, calculatePayrollAdvanceLine, InventoryInsufficientStockError, planInventoryFifoConsumption, applyInventoryFifoConsumption, reverseInventoryFifoConsumption, inventoryPurchaseResponse } = shared;
 
 
@@ -180,13 +200,19 @@ router.get("/deletion-requests", async (_req, res, next) => {
 router.post("/deletion-requests", async (req, res, next) => {
   try {
     const input = CreateDeletionRequestBody.parse(req.body);
-    const role = await getStaffRole(req);
+    const session = await getStaffSession(req);
     const targetPath = input.targetPath.trim();
     const label = input.label.trim();
-    if (!role || !deletionTargetPatterns.some((pattern) => pattern.test(targetPath)) || !roleCanRequestDeletion(role, targetPath)) {
+    const allowedByRoleOrMenu = session
+      ? (session.editableMenuPaths !== null
+        ? canEditMenuApi(session, "/deletion-requests", "POST", targetPath) === true
+        : roleCanRequestDeletion(session.role, targetPath))
+      : false;
+    if (!session || !deletionTargetPatterns.some((pattern) => pattern.test(targetPath)) || !allowedByRoleOrMenu) {
       res.status(400).json({ error: "Устгах хүсэлтийн төрөл буруу байна" });
       return;
     }
+    const role = session.role;
     if (!label) {
       res.status(400).json({ error: "Устгах хүсэлтийн тайлбар шаардлагатай" });
       return;
@@ -297,9 +323,7 @@ router.post("/deletion-requests/:id/approve", async (req, res, next) => {
       request.targetPath,
       req.headers.cookie ?? "",
       id,
-      request.targetPath.startsWith("/meal-schedule/")
-        ? protectedMealScheduleRouter
-        : router,
+      protectedDeletionTargetRouter,
     );
     if (!execution.ok) {
       const errorBody = await execution.text();
