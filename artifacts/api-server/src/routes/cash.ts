@@ -432,6 +432,31 @@ router.get("/cash/transactions/:id", async (req, res, next) => {
   }
 });
 
+async function resolveManualCashAccounts(
+  tx: Tx,
+  input: { type: "income" | "expense"; category: string; accountId?: number | null },
+) {
+  if (input.type === "expense" && input.accountId != null) {
+    const selected = await lockedExpenseAccount(tx, input.accountId);
+    if (!selected) {
+      throw Object.assign(new Error("Зардлын данс олдсонгүй"), { status: 400 });
+    }
+    return {
+      category: "Үйл ажиллагааны зардал",
+      cashAccount: selected,
+      mirrorAccount: selected,
+      counterAccount: selected,
+      shouldMirror: true,
+    };
+  }
+  const category = input.category.trim();
+  const cashAccount = await safeCashAccount(tx, category);
+  const shouldMirror = input.type === "expense" && shouldMirrorCashAsOperatingExpense(category);
+  const mirrorAccount = shouldMirror ? await fallbackExpenseAccount(tx, category) : null;
+  const counterAccount = await journalCounterAccount(tx, input.type, category, cashAccount);
+  return { category, cashAccount, mirrorAccount, counterAccount, shouldMirror };
+}
+
 router.post("/cash/transactions", async (req, res, next) => {
   try {
     const input = CreateCashTransactionBody.parse(req.body);
@@ -444,19 +469,20 @@ router.post("/cash/transactions", async (req, res, next) => {
       return;
     }
     const result = await db.transaction(async (tx) => {
-      const category = input.category.trim();
-      const cashAccount = await safeCashAccount(tx, category);
-      const linkedAccount = await journalCounterAccount(tx, input.type, category, cashAccount);
+      const { category, cashAccount, mirrorAccount, counterAccount, shouldMirror } = await resolveManualCashAccounts(tx, input);
       const [cash] = await tx.insert(cashTransactionsTable).values({
-        ...input,
+        type: input.type,
+        description: input.description,
+        amount: input.amount,
+        date: input.date,
         category,
         accountId: cashAccount?.id ?? null,
         incomeMonth: input.type === "income" ? input.incomeMonth : null,
       }).returning();
-      if (input.type === "expense" && shouldMirrorCashAsOperatingExpense(category)) {
+      if (shouldMirror) {
         await tx.insert(operatingExpensesTable).values({
           description: input.description.trim(),
-          accountId: linkedAccount.id,
+          accountId: (mirrorAccount ?? counterAccount).id,
           date: input.date,
           amount: money(input.amount),
           paymentDate: input.date,
@@ -465,14 +491,14 @@ router.post("/cash/transactions", async (req, res, next) => {
         });
       }
       const ledgerAccount = await cashLedgerAccount(tx, cash.bankTransactionId);
-      const journalEntryId = await postCashJournal(tx, cash, linkedAccount, ledgerAccount);
+      const journalEntryId = await postCashJournal(tx, cash, counterAccount, ledgerAccount);
       const [linkedCash] = await tx.update(cashTransactionsTable)
         .set({ journalEntryId })
         .where(eq(cashTransactionsTable.id, cash.id))
         .returning();
       return {
         cash: linkedCash,
-        subcategory: input.type === "expense" && shouldMirrorCashAsOperatingExpense(category) ? linkedAccount.name : null,
+        subcategory: shouldMirror ? (mirrorAccount ?? counterAccount).name : null,
         cashAccount,
       };
     });
@@ -493,6 +519,10 @@ router.post("/cash/transactions", async (req, res, next) => {
       transactionKind: "manual",
     });
   } catch (error) {
+    if (error && typeof error === "object" && "status" in error) {
+      res.status(Number(error.status)).json({ error: error instanceof Error ? error.message : "Кассын гүйлгээ хадгалагдсангүй" });
+      return;
+    }
     next(error);
   }
 });
@@ -519,19 +549,17 @@ router.put("/cash/transactions/:id", async (req, res, next) => {
       if (await isCashDateClosed(String(existing.date)) || await isCashDateClosed(input.date)) {
         throw Object.assign(new Error("Өндөрлөсөн өдрийн гүйлгээг засах боломжгүй"), { status: 409 });
       }
-      const category = input.category.trim();
-      const cashAccount = await safeCashAccount(tx, category);
-      const mirrorAccount = input.type === "expense" && shouldMirrorCashAsOperatingExpense(category)
-        ? await fallbackExpenseAccount(tx, category)
-        : null;
+      const { category, cashAccount, mirrorAccount, counterAccount, shouldMirror } = await resolveManualCashAccounts(tx, input);
       const ledgerAccount = await cashLedgerAccount(tx, existing.bankTransactionId);
-      const counterAccount = await journalCounterAccount(tx, input.type, category, cashAccount);
       const replacement = existing.journalEntryId
         ? await journalNeedsReplacement(tx, existing, input, counterAccount, ledgerAccount!.id)
         : false;
       const [cash] = await tx.update(cashTransactionsTable)
         .set({
-          ...input,
+          type: input.type,
+          description: input.description,
+          amount: input.amount,
+          date: input.date,
           category,
           accountId: cashAccount?.id ?? null,
           incomeMonth: input.type === "income" ? input.incomeMonth : null,
@@ -539,7 +567,7 @@ router.put("/cash/transactions/:id", async (req, res, next) => {
         .where(eq(cashTransactionsTable.id, id))
         .returning();
       await tx.delete(operatingExpensesTable).where(eq(operatingExpensesTable.cashTransactionId, id));
-      if (input.type === "expense" && shouldMirrorCashAsOperatingExpense(category)) {
+      if (shouldMirror) {
         await tx.insert(operatingExpensesTable).values({
           description: input.description.trim(),
           accountId: mirrorAccount!.id,
