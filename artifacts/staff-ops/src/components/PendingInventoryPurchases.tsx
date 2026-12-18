@@ -6,15 +6,15 @@ import { ErrorBlock, LoadingBlock } from '@/components/ui-primitives';
 import { dateLabel, mongolianMonthLabel, shiftMonth } from '@/lib/app-shared';
 import { cn } from '@/lib/utils';
 
-type Scope = { month: string; materialType: 'food' | 'supply' };
+type Scope = { month: string; materialType?: 'food' | 'supply' };
 const amount = (n: number) => `${new Intl.NumberFormat('mn-MN', { maximumFractionDigits: 2 }).format(n)} ₮`;
 const materialTypeLabel = (materialType: 'food' | 'supply') => (materialType === 'food' ? 'Хүнсний материал' : 'Хангамжийн материал');
 
-function usePendingRows({ month, materialType }: Scope) {
+function usePendingRows({ month }: Scope) {
   const query = useListPendingInventoryPurchases({ query: { queryKey: getListPendingInventoryPurchasesQueryKey() } });
-  const materialRows = query.data?.filter((row) => row.materialType === materialType) ?? [];
-  const rows = materialRows.filter((row) => row.date.startsWith(month));
-  const otherMonthsCount = materialRows.length - rows.length;
+  const allRows = query.data ?? [];
+  const rows = allRows.filter((row) => row.date.startsWith(month));
+  const otherMonthsCount = allRows.length - rows.length;
   return { query, rows, otherMonthsCount };
 }
 
@@ -39,7 +39,7 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
   }, [open, month]);
   const { query, rows, otherMonthsCount } = usePendingRows({ month: activeMonth, materialType });
   const total = rows.reduce((t, r) => t + r.amount, 0);
-  const activeMonthLabel = `${mongolianMonthLabel(activeMonth)} · ${materialTypeLabel(materialType)}`;
+  const activeMonthLabel = `${mongolianMonthLabel(activeMonth)} · Бараа материал ба хангамж`;
   return <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/30 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
@@ -66,11 +66,11 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
         <div className="min-h-0 flex-1 overflow-y-auto">
           {query.isLoading ? <div className="space-y-2 p-5"><LoadingBlock className="h-16" /><LoadingBlock className="h-16" /><LoadingBlock className="h-16" /></div>
             : query.isError ? <div className="p-5"><ErrorBlock onRetry={() => query.refetch()} /></div>
-            : rows.length === 0 ? <div className="grid place-items-center px-6 py-16 text-center" data-testid="pending-purchases-empty"><Clock3 className="size-8 text-muted-foreground/60" /><p className="mt-3 text-sm font-bold">Бүртгэл хүлээгдэж буй худалдан авалт алга</p><p className="mt-1 max-w-xs text-xs text-muted-foreground">Сонгосон сар, төрөлд банкаар төлөгдөөд бараа нь бүртгэгдээгүй гүйлгээ байхгүй.</p></div>
+            : rows.length === 0 ? <div className="grid place-items-center px-6 py-16 text-center" data-testid="pending-purchases-empty"><Clock3 className="size-8 text-muted-foreground/60" /><p className="mt-3 text-sm font-bold">Бүртгэл хүлээгдэж буй худалдан авалт алга</p><p className="mt-1 max-w-xs text-xs text-muted-foreground">Сонгосон сард банкаар төлөгдөөд бараа нь бүртгэгдээгүй гүйлгээ байхгүй.</p></div>
             : <ul className="divide-y divide-border">{rows.map((row) => {
               const body = <>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">Бараа бүртгээгүй</span><span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Банкаар төлсөн · #{row.id}</span><span className="text-xs text-muted-foreground">{dateLabel(row.date)}</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-bold', row.materialType === 'supply' ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-violet-200 bg-violet-50 text-violet-900')}>{materialTypeLabel(row.materialType)}</span><span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">Бараа бүртгээгүй</span><span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Банкаар төлсөн · #{row.id}</span><span className="text-xs text-muted-foreground">{dateLabel(row.date)}</span></div>
                   <p className="mt-1.5 break-words text-sm font-semibold">{row.description || 'Утгагүй'}</p>
                   <p className="mt-0.5 break-words text-[11px] text-muted-foreground">{row.accountCode} {row.accountName} · Данс: {row.bankAccount || '—'}</p>
                 </div>

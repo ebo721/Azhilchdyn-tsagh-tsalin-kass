@@ -41,7 +41,7 @@ for (const width of [402, 1440]) {
     await expect(page.getByTestId("text-inventory-purchase-count")).toContainText("42");
     await expect(page.getByTestId("value-inventory-purchase-total")).toContainText("4,200");
     await expect(page.getByTestId("pending-inventory-purchases")).toHaveCount(0);
-    await expect(page.getByTestId("value-pending-purchases-count")).toHaveText("2");
+    await expect(page.getByTestId("value-pending-purchases-count")).toHaveText("3");
     await viewport();
     await page.screenshot({ path: `../../generated-artifacts/inventory-ux-${width}.png`, fullPage: true });
     await page.getByTestId("button-inventory-purchases-next").click();
@@ -52,8 +52,8 @@ for (const width of [402, 1440]) {
     await expect(drawer).toContainText("Банкаар төлсөн");
     await expect(drawer.getByTestId("pending-purchase-98700")).toBeVisible();
     await expect(drawer.getByTestId("pending-purchase-98702")).toHaveCount(0);
-    await expect(drawer.getByTestId("pending-purchase-98703")).toHaveCount(0);
-    await expect(drawer.getByTestId("value-pending-purchases-total")).toContainText("300");
+    await expect(drawer.getByTestId("pending-purchase-98703")).toBeVisible();
+    await expect(drawer.getByTestId("value-pending-purchases-total")).toContainText("700");
     await page.screenshot({ path: `../../generated-artifacts/inventory-pending-${width}.png`, fullPage: true });
     await drawer.getByTestId("register-pending-purchase-98700").click();
     await expect(page.getByRole("dialog")).toHaveCount(1);
@@ -85,8 +85,9 @@ for (const width of [402, 1440]) {
     await page.getByTestId("button-inventory-purchase-filters").click();
     await viewport();
     await page.getByTestId("tab-inventory-material-supply").click();
-    await expect(page.getByTestId("value-pending-purchases-count")).toHaveText("1");
+    await expect(page.getByTestId("value-pending-purchases-count")).toHaveText("3");
     await page.getByTestId("button-open-pending-purchases").click();
+    await expect(drawer.getByTestId("pending-purchase-98700")).toBeVisible();
     await expect(drawer.getByTestId("pending-purchase-98703")).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByTestId("input-inventory-purchase-month").fill("2098-04");
