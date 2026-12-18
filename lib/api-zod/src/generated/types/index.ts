@@ -389,6 +389,7 @@ export * from './receivableSettleAllocation';
 export * from './receivableSettleAllocationKind';
 export * from './reclassifyInventoryPurchaseAsExpenseInput';
 export * from './revertPayrollAdvanceApprovalParams';
+export * from './revertPendingInventoryPurchaseResult';
 export * from './shift';
 export * from './shiftInput';
 export * from './shiftPlan';

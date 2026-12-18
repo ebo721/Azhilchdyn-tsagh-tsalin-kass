@@ -351,4 +351,44 @@ describe("bank purchases awaiting item details", () => {
     const unpaidRows = await db.select().from(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, [p1, p2]));
     assert.ok(unpaidRows.every((p) => p.paymentDate === null));
   });
+
+  it("reverts a pending bank purchase back to unlinked bank transaction, voids its journal, and deletes its pending cash row", async () => {
+    const row = await bank("1510");
+    const postRes = await call(`/bank-transactions/${row.id}/post-journal`, "POST", { accountId: accounts["1510"] });
+    assert.equal(postRes.status, 200);
+    const posted = await postRes.json() as { journalEntryId: number };
+    const [pendingBefore] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, row.id));
+    assert.ok(pendingBefore.cashTransactionId);
+
+    // Read-only viewer cannot revert
+    assert.equal((await call(`/inventory/pending-purchases/${row.id}/revert`, "POST", undefined, "viewer")).status, 403);
+
+    // Warehouse user reverts the pending purchase
+    const revertRes = await call(`/inventory/pending-purchases/${row.id}/revert`, "POST", undefined, "warehouse");
+    assert.equal(revertRes.status, 200, await revertRes.clone().text());
+    const reverted = await revertRes.json() as {
+      bankTransactionId: number;
+      deletedCashTransactionId: number;
+      voidedJournalEntryId: number;
+      reversalJournalEntryId: number;
+    };
+    assert.equal(reverted.bankTransactionId, row.id);
+    assert.equal(reverted.deletedCashTransactionId, pendingBefore.cashTransactionId);
+    assert.equal(reverted.voidedJournalEntryId, posted.journalEntryId);
+    assert.ok(reverted.reversalJournalEntryId > 0);
+
+    // Bank transaction is unlinked again, cash row is deleted, original journal is voided
+    const [bankAfter] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, row.id));
+    assert.equal(bankAfter.cashTransactionId, null);
+    assert.equal(bankAfter.transferredAt, null);
+    assert.equal(bankAfter.journalEntryId, null);
+    assert.equal((await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.id, pendingBefore.cashTransactionId!))).length, 0);
+    const [oldJournal] = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, posted.journalEntryId));
+    assert.equal(oldJournal.status, "void");
+
+    // Pending list no longer contains it, and a second revert returns 409
+    const listed = await (await call("/inventory/pending-purchases")).json();
+    assert.ok(!listed.some((item: { id: number }) => item.id === row.id));
+    assert.equal((await call(`/inventory/pending-purchases/${row.id}/revert`, "POST", undefined, "warehouse")).status, 409);
+  });
 });

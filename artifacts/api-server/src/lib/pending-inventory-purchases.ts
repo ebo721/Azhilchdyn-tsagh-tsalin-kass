@@ -141,6 +141,70 @@ export type ReclassifyPendingResult =
   | "not_pending"
   | "closed";
 
+export type RevertPendingResult =
+  | {
+    bankTransactionId: number;
+    deletedCashTransactionId: number;
+    voidedJournalEntryId: number;
+    reversalJournalEntryId: number;
+  }
+  | "missing"
+  | "not_pending"
+  | "closed";
+
+async function lockPendingPurchasePair(tx: Tx, id: number) {
+  const [bank] = await tx.select().from(bankTransactionsTable)
+    .where(eq(bankTransactionsTable.id, id)).for("update");
+  if (!bank) return { status: "missing" as const };
+  if (!bank.cashTransactionId || !bank.journalEntryId || !bank.transferredAt || bank.unclearAt || bank.type !== "expense") {
+    return { status: "not_pending" as const };
+  }
+  const [cash] = await tx.select().from(cashTransactionsTable)
+    .where(eq(cashTransactionsTable.id, bank.cashTransactionId)).for("update");
+  const date = bank.transactionAt.toISOString().slice(0, 10);
+  if (!cash || cash.sourceType !== "bank_transaction" || cash.sourceKey !== pendingPurchaseKey(bank.id)
+    || cash.bankTransactionId !== bank.id || !cash.bankVerifiedAt || cash.type !== "expense"
+    || cash.accountId !== bank.accountId || cash.journalEntryId !== bank.journalEntryId
+    || money(Number(cash.amount)) !== money(Number(bank.amount)) || cash.date !== date) {
+    return { status: "not_pending" as const };
+  }
+  const [journal] = await tx.select().from(journalEntriesTable)
+    .where(eq(journalEntriesTable.id, bank.journalEntryId)).for("update");
+  if (!journal || journal.status !== "posted" || journal.sourceType !== "bank_transaction" || journal.sourceId !== bank.id) {
+    return { status: "not_pending" as const };
+  }
+  await lockCashDate(tx, date);
+  const [closed] = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
+    .where(eq(cashClosuresTable.date, date));
+  if (closed) return { status: "closed" as const };
+  return { status: "ok" as const, bank, cash, journal, date };
+}
+
+/** Atomically revert a pending bank purchase: void journal, unlink bank transaction, and delete pending cash row. */
+export async function revertPendingInventoryPurchase(
+  id: number,
+  userId: number | null,
+): Promise<RevertPendingResult> {
+  return db.transaction(async (tx) => {
+    const locked = await lockPendingPurchasePair(tx, id);
+    if (locked.status !== "ok") return locked.status;
+    const { bank, cash, journal } = locked;
+    const { reversalEntryId } = await voidJournalEntry(tx, { journalEntryId: journal.id, voidedBy: userId });
+    await tx.update(bankTransactionsTable).set({
+      cashTransactionId: null,
+      transferredAt: null,
+      journalEntryId: null,
+    }).where(eq(bankTransactionsTable.id, bank.id));
+    await tx.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, cash.id));
+    return {
+      bankTransactionId: bank.id,
+      deletedCashTransactionId: cash.id,
+      voidedJournalEntryId: journal.id,
+      reversalJournalEntryId: reversalEntryId,
+    };
+  });
+}
+
 /** Atomically switch a pending bank purchase between 1500 (food) and 1510 (supply), syncing bank, cash, and journal. */
 export async function reclassifyPendingInventoryPurchase(
   id: number,
@@ -148,30 +212,9 @@ export async function reclassifyPendingInventoryPurchase(
   userId: number | null,
 ): Promise<ReclassifyPendingResult> {
   return db.transaction(async (tx) => {
-    const [bank] = await tx.select().from(bankTransactionsTable)
-      .where(eq(bankTransactionsTable.id, id)).for("update");
-    if (!bank) return "missing";
-    if (!bank.cashTransactionId || !bank.journalEntryId || !bank.transferredAt || bank.unclearAt || bank.type !== "expense") {
-      return "not_pending";
-    }
-    const [cash] = await tx.select().from(cashTransactionsTable)
-      .where(eq(cashTransactionsTable.id, bank.cashTransactionId)).for("update");
-    const date = bank.transactionAt.toISOString().slice(0, 10);
-    if (!cash || cash.sourceType !== "bank_transaction" || cash.sourceKey !== pendingPurchaseKey(bank.id)
-      || cash.bankTransactionId !== bank.id || !cash.bankVerifiedAt || cash.type !== "expense"
-      || cash.accountId !== bank.accountId || cash.journalEntryId !== bank.journalEntryId
-      || money(Number(cash.amount)) !== money(Number(bank.amount)) || cash.date !== date) {
-      return "not_pending";
-    }
-    const [journal] = await tx.select().from(journalEntriesTable)
-      .where(eq(journalEntriesTable.id, bank.journalEntryId)).for("update");
-    if (!journal || journal.status !== "posted" || journal.sourceType !== "bank_transaction" || journal.sourceId !== bank.id) {
-      return "not_pending";
-    }
-    await lockCashDate(tx, date);
-    const [closed] = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
-      .where(eq(cashClosuresTable.date, date));
-    if (closed) return "closed";
+    const locked = await lockPendingPurchasePair(tx, id);
+    if (locked.status !== "ok") return locked.status;
+    const { bank, cash, journal, date } = locked;
 
     const targetAccount = await inventoryPurchaseAccount(tx, materialType);
     if (bank.accountId !== targetAccount.id) {
