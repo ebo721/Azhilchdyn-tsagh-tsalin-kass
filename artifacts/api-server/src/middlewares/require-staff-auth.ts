@@ -48,7 +48,9 @@ const requireStaffAuth: RequestHandler = async (req, res, next) => {
       }
       if (/^\/journal\/entries\/\d+$/.test(req.path)
         || /^\/bank-transactions\/[1-9]\d*\/pair-transfer\/?$/.test(req.path)
-        || /^\/meals\/\d+\/ingredients\/\d+$/.test(req.path)) {
+        || /^\/meals\/\d+\/ingredients\/\d+$/.test(req.path)
+        || /^\/inventory\/purchases\/[1-9]\d*\/payment\/?$/.test(req.path)
+        || /^\/bank-transactions\/[1-9]\d*\/purchase-group\/?$/.test(req.path)) {
         next();
         return;
       }
