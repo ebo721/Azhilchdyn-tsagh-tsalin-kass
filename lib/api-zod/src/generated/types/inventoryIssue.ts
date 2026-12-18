@@ -5,11 +5,13 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { InventoryIssueMaterialType } from './inventoryIssueMaterialType';
 import type { InventoryIssueStatus } from './inventoryIssueStatus';
 
 export interface InventoryIssue {
   id: number;
   inventoryItemId: number;
+  materialType: InventoryIssueMaterialType;
   itemName: string;
   unit: string;
   date: string;

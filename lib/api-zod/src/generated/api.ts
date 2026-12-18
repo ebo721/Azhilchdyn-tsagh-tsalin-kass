@@ -6710,9 +6710,17 @@ export const UpdateInventoryMaterialRequestStatusResponse = zod.object({
 /**
  * @summary List inventory issues
  */
+export const listInventoryIssuesQueryMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
+export const ListInventoryIssuesQueryParams = zod.object({
+  "month": zod.coerce.string().regex(listInventoryIssuesQueryMonthRegExp).optional()
+})
+
 export const ListInventoryIssuesResponseItem = zod.object({
   "id": zod.number().int(),
   "inventoryItemId": zod.number().int(),
+  "materialType": zod.enum(['food', 'supply']),
   "itemName": zod.string(),
   "unit": zod.string(),
   "date": zod.string(),
@@ -6754,6 +6762,7 @@ export const CreateInventoryIssueBody = zod.object({
 export const CreateInventoryIssueResponse = zod.object({
   "id": zod.number().int(),
   "inventoryItemId": zod.number().int(),
+  "materialType": zod.enum(['food', 'supply']),
   "itemName": zod.string(),
   "unit": zod.string(),
   "date": zod.string(),
@@ -6798,6 +6807,7 @@ export const UpdateInventoryIssueBody = zod.object({
 export const UpdateInventoryIssueResponse = zod.object({
   "id": zod.number().int(),
   "inventoryItemId": zod.number().int(),
+  "materialType": zod.enum(['food', 'supply']),
   "itemName": zod.string(),
   "unit": zod.string(),
   "date": zod.string(),
