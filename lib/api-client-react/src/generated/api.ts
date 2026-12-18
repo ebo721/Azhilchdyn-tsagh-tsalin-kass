@@ -10763,6 +10763,72 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getUpdatePendingInventoryPurchaseMaterialTypeMutationOptions(options));
     }
 
+export const getLinkPendingInventoryPurchasesUrl = (id: number,) => {
+
+
+
+
+  return `/api/inventory/pending-purchases/${id}/link-purchases`
+}
+
+export const linkPendingInventoryPurchases = async (id: number,
+    bankPurchasesLinkInput: BankPurchasesLinkInput, options?: Parameters<typeof customFetch>[1]): Promise<BankPurchasesLinkResult> => {
+
+  return customFetch<BankPurchasesLinkResult>(getLinkPendingInventoryPurchasesUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(bankPurchasesLinkInput)
+  }
+);}
+
+
+
+
+
+export const getLinkPendingInventoryPurchasesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkPendingInventoryPurchases>>, TError,{id: number;data: BodyType<BankPurchasesLinkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof linkPendingInventoryPurchases>>, TError,{id: number;data: BodyType<BankPurchasesLinkInput>}, TContext> => {
+
+const mutationKey = ['linkPendingInventoryPurchases'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof linkPendingInventoryPurchases>>, {id: number;data: BodyType<BankPurchasesLinkInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  linkPendingInventoryPurchases(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LinkPendingInventoryPurchasesMutationResult = NonNullable<Awaited<ReturnType<typeof linkPendingInventoryPurchases>>>
+    export type LinkPendingInventoryPurchasesMutationBody = BodyType<BankPurchasesLinkInput>
+    export type LinkPendingInventoryPurchasesMutationError = ErrorType<unknown>
+
+    export const useLinkPendingInventoryPurchases = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkPendingInventoryPurchases>>, TError,{id: number;data: BodyType<BankPurchasesLinkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof linkPendingInventoryPurchases>>,
+        TError,
+        {id: number;data: BodyType<BankPurchasesLinkInput>},
+        TContext
+      > => {
+      return useMutation(getLinkPendingInventoryPurchasesMutationOptions(options));
+    }
+
 export const getRegisterPendingInventoryPurchaseUrl = (id: number,) => {
 
 

@@ -52,7 +52,12 @@ export async function activePurchasePaymentGroup(tx: Tx, purchaseId: number) {
   return row ?? null;
 }
 
-export async function linkBankPurchases(id: number, purchaseIds: number[]) {
+export async function linkBankPurchases(
+  id: number,
+  purchaseIds: number[],
+  completePending = false,
+  userId: number | null = null,
+) {
   if (purchaseIds.length < 2 || new Set(purchaseIds).size !== purchaseIds.length) return "invalid_input";
   return db.transaction(async (tx) => {
     const ids = [...purchaseIds].sort((a, b) => a - b);
@@ -63,15 +68,61 @@ export async function linkBankPurchases(id: number, purchaseIds: number[]) {
       .orderBy(inventoryPurchasesTable.id)
       .for("update");
     if (purchases.length !== ids.length) return "missing_purchase";
-    // Mixed receivable/bank payments are completed from the purchase's remaining-balance flow.
-    if ((await inventoryReceivableSettlements(tx, ids)).length) return "purchase_conflict";
     const [bank] = await tx.select().from(bankTransactionsTable)
       .where(eq(bankTransactionsTable.id, id)).for("update");
     if (!bank) return "missing_bank";
-    const eligibility = await checkBankLinkEligibility(tx, bank, "purchase");
-    if (eligibility.issue) return eligibility.issue;
-    if (eligibility.closed) return "closed";
+    const [pendingCash] = completePending && bank.cashTransactionId
+      ? await tx.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.id, bank.cashTransactionId)).for("update")
+      : [];
     const date = bank.transactionAt.toISOString().slice(0, 10);
+    if (completePending) {
+      // Idempotent retry when a previous group-link response was lost.
+      if (pendingCash?.sourceType === "inventory_purchase_group"
+        && pendingCash.sourceKey === `bank-purchase-group:${id}`
+        && pendingCash.bankTransactionId === id
+        && pendingCash.journalEntryId) {
+        const [activeGroup] = await tx.select({ id: inventoryPurchasePaymentGroupsTable.id })
+          .from(inventoryPurchasePaymentGroupsTable)
+          .where(and(
+            eq(inventoryPurchasePaymentGroupsTable.bankTransactionId, id),
+            eq(inventoryPurchasePaymentGroupsTable.status, "active"),
+          ));
+        if (!activeGroup) return "purchase_conflict";
+        const members = await tx.select({ purchaseId: inventoryPurchasePaymentGroupMembersTable.purchaseId })
+          .from(inventoryPurchasePaymentGroupMembersTable)
+          .where(eq(inventoryPurchasePaymentGroupMembersTable.groupId, activeGroup.id))
+          .orderBy(inventoryPurchasePaymentGroupMembersTable.purchaseId);
+        const memberIds = members.map((m) => m.purchaseId);
+        if (memberIds.length !== ids.length || memberIds.some((mid, idx) => mid !== ids[idx])) return "purchase_conflict";
+        return {
+          bankTransactionId: id,
+          inventoryPurchaseIds: ids,
+          cashTransactionId: pendingCash.id,
+          journalEntryId: pendingCash.journalEntryId,
+        };
+      }
+      if (!pendingCash || bank.type !== "expense"
+        || bank.unclearAt || !bank.transferredAt || !pendingCash.bankVerifiedAt
+        || pendingCash.bankTransactionId !== id || pendingCash.sourceType !== "bank_transaction"
+        || pendingCash.sourceKey !== pendingPurchaseKey(id)
+        || !bank.journalEntryId || bank.journalEntryId !== pendingCash.journalEntryId
+        || pendingCash.accountId !== bank.accountId || cents(Number(pendingCash.amount)) !== cents(Number(bank.amount))
+        || pendingCash.date !== date) return "bank_resolved";
+      const [pendingJournal] = await tx.select().from(journalEntriesTable)
+        .where(eq(journalEntriesTable.id, bank.journalEntryId)).for("update");
+      if (!pendingJournal || pendingJournal.status !== "posted"
+        || pendingJournal.sourceType !== "bank_transaction" || pendingJournal.sourceId !== id) return "bank_resolved";
+      await lockCashDate(tx, date);
+      const [closure] = await tx.select({ id: cashClosuresTable.id }).from(cashClosuresTable)
+        .where(eq(cashClosuresTable.date, date));
+      if (closure) return "closed";
+    } else {
+      const eligibility = await checkBankLinkEligibility(tx, bank, "purchase");
+      if (eligibility.issue) return eligibility.issue;
+      if (eligibility.closed) return "closed";
+    }
+    // Mixed receivable/bank payments are completed from the purchase's remaining-balance flow.
+    if ((await inventoryReceivableSettlements(tx, ids)).length) return "purchase_conflict";
     const totalCents = purchases.reduce((sum, purchase) => sum + cents(Number(purchase.totalAmount)), 0);
     if (purchases.some((purchase) => purchase.paymentDate !== null || purchase.journalEntryId !== null || purchase.date > date)
       || totalCents !== cents(Number(bank.amount))) return "purchase_conflict";
@@ -88,6 +139,7 @@ export async function linkBankPurchases(id: number, purchaseIds: number[]) {
     for (const purchase of purchases) {
       const canonical = await inventoryPurchaseAccount(tx, purchase.materialType);
       if (purchase.accountId !== canonical.id) return "purchase_conflict";
+      if (completePending && canonical.id !== bank.accountId) return "purchase_conflict";
       const [account] = await tx.select().from(chartOfAccountsTable).where(and(
         eq(chartOfAccountsTable.id, purchase.accountId),
         eq(chartOfAccountsTable.isActive, true),
@@ -106,28 +158,41 @@ export async function linkBankPurchases(id: number, purchaseIds: number[]) {
     const materialType = purchases[0].materialType;
     const cashAccount = await inventoryPurchaseAccount(tx, materialType);
     const category = inventoryMaterialLabel(materialType);
-    const verifiedAt = new Date();
     const description = `${category}ын бүлэг худалдан авалт (${purchases.length})`;
-    const [cash] = await tx.insert(cashTransactionsTable).values({
-      type: "expense",
-      category,
-      accountId: cashAccount.id,
-      description,
-      amount,
-      date,
-      sourceType: "inventory_purchase_group",
-      sourceKey: `bank-purchase-group:${id}`,
-      bankTransactionId: id,
-      bankVerifiedAt: verifiedAt,
-    }).returning();
-    const [claimed] = await tx.update(bankTransactionsTable)
-      .set({ cashTransactionId: cash.id, transferredAt: verifiedAt })
-      .where(and(
-        eq(bankTransactionsTable.id, id),
-        isNull(bankTransactionsTable.cashTransactionId),
-        isNull(bankTransactionsTable.transferredAt),
-      )).returning();
-    if (!claimed) throw new Error("Bank transaction was claimed concurrently");
+
+    let cashId: number;
+    if (completePending && pendingCash && bank.journalEntryId) {
+      await voidJournalEntry(tx, { journalEntryId: bank.journalEntryId, voidedBy: userId });
+      await tx.update(cashTransactionsTable).set({
+        sourceType: "inventory_purchase_group",
+        sourceKey: `bank-purchase-group:${id}`,
+        description,
+      }).where(eq(cashTransactionsTable.id, pendingCash.id));
+      cashId = pendingCash.id;
+    } else {
+      const verifiedAt = new Date();
+      const [cash] = await tx.insert(cashTransactionsTable).values({
+        type: "expense",
+        category,
+        accountId: cashAccount.id,
+        description,
+        amount,
+        date,
+        sourceType: "inventory_purchase_group",
+        sourceKey: `bank-purchase-group:${id}`,
+        bankTransactionId: id,
+        bankVerifiedAt: verifiedAt,
+      }).returning();
+      const [claimed] = await tx.update(bankTransactionsTable)
+        .set({ cashTransactionId: cash.id, transferredAt: verifiedAt })
+        .where(and(
+          eq(bankTransactionsTable.id, id),
+          isNull(bankTransactionsTable.cashTransactionId),
+          isNull(bankTransactionsTable.transferredAt),
+        )).returning();
+      if (!claimed) throw new Error("Bank transaction was claimed concurrently");
+      cashId = cash.id;
+    }
 
     const lines = purchases.map((purchase) => ({
       accountId: accountByPurchase.get(purchase.id)!,
@@ -141,14 +206,22 @@ export async function linkBankPurchases(id: number, purchaseIds: number[]) {
       description,
       sourceType: "inventory_purchase_group",
       sourceId: id,
-      createdBy: null,
+      createdBy: userId,
       lines,
     });
     if (posting.status !== "posted") throw new Error("Grouped inventory purchase journal entry must be balanced");
-    await linkSettlementJournal(tx, cash.id, posting.journalEntryId);
+    if (completePending) {
+      await tx.update(cashTransactionsTable)
+        .set({ journalEntryId: posting.journalEntryId })
+        .where(eq(cashTransactionsTable.id, cashId));
+      await tx.update(bankTransactionsTable)
+        .set({ journalEntryId: posting.journalEntryId })
+        .where(eq(bankTransactionsTable.id, id));
+    }
+    await linkSettlementJournal(tx, cashId, posting.journalEntryId);
     const [group] = await tx.insert(inventoryPurchasePaymentGroupsTable).values({
       bankTransactionId: id,
-      cashTransactionId: cash.id,
+      cashTransactionId: cashId,
       journalEntryId: posting.journalEntryId,
     }).returning({ id: inventoryPurchasePaymentGroupsTable.id });
     await tx.insert(inventoryPurchasePaymentGroupMembersTable).values(ids.map((purchaseId) => ({
@@ -164,7 +237,7 @@ export async function linkBankPurchases(id: number, purchaseIds: number[]) {
     return {
       bankTransactionId: id,
       inventoryPurchaseIds: ids,
-      cashTransactionId: cash.id,
+      cashTransactionId: cashId,
       journalEntryId: posting.journalEntryId,
     };
   });
