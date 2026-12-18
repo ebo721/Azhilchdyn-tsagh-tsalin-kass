@@ -10,6 +10,7 @@ import { assertNotInternalTransfer, notInternalTransfer } from "../lib/bank-inte
 import {
   ListPendingInventoryPurchasesResponse, RegisterPendingInventoryPurchaseParams,
   RegisterPendingInventoryPurchaseBody, RegisterPendingInventoryPurchaseResponse,
+  LinkPendingInventoryPurchasesParams, LinkPendingInventoryPurchasesBody, LinkPendingInventoryPurchasesResponse,
   ListPendingPurchaseSuggestionsParams, ListPendingPurchaseSuggestionsResponse,
   UpdatePendingInventoryPurchaseMaterialTypeParams,
   UpdatePendingInventoryPurchaseMaterialTypeBody,
@@ -25,7 +26,7 @@ import {
   inventoryPurchaseCashKeysCondition,
   purchaseBankSourceKey,
 } from "../lib/inventory-purchase-bank-links.js";
-import { linkBankPurchase } from "../lib/bank-document-linking.js";
+import { linkBankPurchase, linkBankPurchases } from "../lib/bank-document-linking.js";
 import { resolvePurchaseDiscountAndTotal } from "../lib/inventory-fifo-helpers.js";
 import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import {
@@ -243,6 +244,34 @@ router.patch("/inventory/pending-purchases/:id/material-type", async (req, res, 
     if (result === "closed") return res.status(409).json({ error: "Өндөрлөсөн өдрийн гүйлгээний төрөл өөрчлөх боломжгүй" });
     if (result === "not_pending") return res.status(409).json({ error: "Бүртгэл хүлээгдэж буй гүйлгээ биш эсвэл аль хэдийн өөрчлөгдсөн байна" });
     return res.json(UpdatePendingInventoryPurchaseMaterialTypeResponse.parse(result));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/inventory/pending-purchases/:id/link-purchases", async (req, res, next) => {
+  try {
+    const session = await getStaffSession(req);
+    if (!hasEditAccess(session, "/inventory", ["admin", "warehouse"], "purchases")) {
+      return res.status(403).json({ error: "Худалдан авалт холбох эрхгүй" });
+    }
+    const { id } = LinkPendingInventoryPurchasesParams.parse(req.params);
+    const { inventoryPurchaseIds } = LinkPendingInventoryPurchasesBody.parse(req.body);
+    const result = await linkBankPurchases(id, inventoryPurchaseIds, true, session?.id ?? null);
+    if (typeof result === "string") {
+      const status = result === "missing_bank" || result === "missing_purchase" ? 404 : result === "invalid_input" ? 400 : 409;
+      return res.status(status).json({
+        error:
+          result === "missing_bank" ? "Банкны гүйлгээ олдсонгүй"
+            : result === "missing_purchase" ? "Сонгосон худалдан авалт олдсонгүй"
+            : result === "invalid_input" ? "Хоёр буюу түүнээс дээш ялгаатай худалдан авалт сонгоно уу"
+            : result === "closed" ? "Өндөрлөсөн өдөр худалдан авалт холбох боломжгүй"
+            : result === "purchase_mixed_material_types" ? "Сонгосон худалдан авалтууд ижил төрөлтэй байх ёстой"
+            : result === "purchase_conflict" ? "Сонгосон худалдан авалтуудын нийлбэр дүн, огноо эсвэл төрөл банкны гүйлгээтэй тохирохгүй байна"
+            : "Бүртгэлгүй худалдан авалт өөрчлөгдсөн эсвэл аль хэдийн холбогдсон байна. Дахин ачаална уу.",
+      });
+    }
+    return res.json(LinkPendingInventoryPurchasesResponse.parse(result));
   } catch (error) {
     return next(error);
   }

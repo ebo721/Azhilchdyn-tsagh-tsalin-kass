@@ -2514,6 +2514,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PendingInventoryPurchase"
+  /inventory/pending-purchases/{id}/link-purchases:
+    post:
+      operationId: linkPendingInventoryPurchases
+      tags: [Inventory]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankPurchasesLinkInput"
+      responses:
+        "200":
+          description: Completed pending bank transaction against multiple existing unpaid purchases
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankPurchasesLinkResult"
   /inventory/pending-purchases/{id}/register:
     post:
       operationId: registerPendingInventoryPurchase

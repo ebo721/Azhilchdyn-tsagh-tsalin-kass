@@ -50,23 +50,39 @@ describe("bank purchases awaiting item details", () => {
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
   after(async () => {
-    // Capture both successful and failed-test fixtures, including cancellation reversals.
-    const cash = await db.select().from(cashTransactionsTable).where(inArray(cashTransactionsTable.bankTransactionId, banks));
-    cashIds.push(...cash.map(row => row.id));
-    journalIds.push(...cash.flatMap(row => row.journalEntryId ? [row.journalEntryId] : []));
-    purchases.push(...(await db.select().from(inventoryPurchasesTable).where(like(inventoryPurchasesTable.documentName, `${prefix}%`))).map(row => row.id));
-    const journals = await db.select().from(journalEntriesTable).where(like(journalEntriesTable.description, `%${prefix}%`));
-    journalIds.push(...journals.map(row => row.id));
-    if (groups.length) await db.delete(inventoryPurchasePaymentGroupsTable).where(inArray(inventoryPurchasePaymentGroupsTable.id, groups));
-    if (banks.length) await db.delete(bankTransactionsTable).where(inArray(bankTransactionsTable.id, banks));
-    if (cashIds.length) await db.delete(cashTransactionsTable).where(inArray(cashTransactionsTable.id, cashIds));
-    if (purchases.length) await db.delete(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, purchases));
-    if (journalIds.length) await db.delete(journalEntriesTable).where(inArray(journalEntriesTable.id, journalIds));
-    await db.delete(inventoryItemsTable).where(like(inventoryItemsTable.name, `${prefix}%`));
-    await db.delete(inventorySuppliersTable).where(like(inventorySuppliersTable.name, `${prefix}%`));
-    await db.delete(usersTable).where(inArray(usersTable.id, users));
-    await new Promise<void>(resolve => server.close(() => resolve()));
-    await pool.end();
+    try {
+      // Capture both successful and failed-test fixtures, including cancellation reversals.
+      const cash = banks.length ? await db.select().from(cashTransactionsTable).where(inArray(cashTransactionsTable.bankTransactionId, banks)) : [];
+      cashIds.push(...cash.map(row => row.id));
+      journalIds.push(...cash.flatMap(row => row.journalEntryId ? [row.journalEntryId] : []));
+      purchases.push(...(await db.select().from(inventoryPurchasesTable).where(like(inventoryPurchasesTable.documentName, `${prefix}%`))).map(row => row.id));
+      const journals = await db.select().from(journalEntriesTable).where(like(journalEntriesTable.description, `%${prefix}%`));
+      journalIds.push(...journals.map(row => row.id));
+      if (banks.length) {
+        const bankJournals = await db.select().from(journalEntriesTable).where(inArray(journalEntriesTable.sourceId, banks));
+        journalIds.push(...bankJournals.map(row => row.id));
+      }
+      if (users.length) {
+        const userJournals = await db.select().from(journalEntriesTable).where(inArray(journalEntriesTable.createdBy, users));
+        const voidedJournals = await db.select().from(journalEntriesTable).where(inArray(journalEntriesTable.voidedBy, users));
+        journalIds.push(...userJournals.map(row => row.id), ...voidedJournals.map(row => row.id));
+      }
+      const uniqueJournalIds = [...new Set(journalIds)];
+      if (groups.length) await db.delete(inventoryPurchasePaymentGroupsTable).where(inArray(inventoryPurchasePaymentGroupsTable.id, groups));
+      if (banks.length) await db.delete(inventoryPurchasePaymentGroupsTable).where(inArray(inventoryPurchasePaymentGroupsTable.bankTransactionId, banks));
+      if (banks.length) await db.delete(bankTransactionsTable).where(inArray(bankTransactionsTable.id, banks));
+      if (cashIds.length) await db.delete(cashTransactionsTable).where(inArray(cashTransactionsTable.id, cashIds));
+      if (purchases.length) await db.delete(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, purchases));
+      if (uniqueJournalIds.length) {
+        await db.delete(journalEntriesTable).where(inArray(journalEntriesTable.id, uniqueJournalIds));
+      }
+      await db.delete(inventoryItemsTable).where(like(inventoryItemsTable.name, `${prefix}%`));
+      await db.delete(inventorySuppliersTable).where(like(inventorySuppliersTable.name, `${prefix}%`));
+      if (users.length) await db.delete(usersTable).where(inArray(usersTable.id, users));
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      await pool.end();
+    }
   });
 
   it("suggests unlinked matching amounts or types and reuses accounting when linking an existing purchase", async () => {
@@ -274,5 +290,65 @@ describe("bank purchases awaiting item details", () => {
     assert.equal(cashAfterEdit.accountId, accounts["1510"]);
     assert.equal(cashAfterEdit.category, "Хангамжийн материал");
     assert.equal(cashAfterEdit.journalEntryId, bankAfterEdit.journalEntryId);
+  });
+
+  it("links one pending bank purchase to multiple existing unpaid purchases without duplicating cash, and supports group cancellation", async () => {
+    const row = await bank("1500");
+    const postRes = await call(`/bank-transactions/${row.id}/post-journal`, "POST", { accountId: accounts["1500"] });
+    assert.equal(postRes.status, 200);
+    const posted = await postRes.json() as { journalEntryId: number };
+    const [pendingBank] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, row.id));
+
+    const createUnpaidPurchase = async (materialType: "food" | "supply", totalAmount: number, date: string, tag: string) => {
+      const [purchase] = await db.insert(inventoryPurchasesTable).values({
+        materialType, totalAmount, paymentDate: null, date, documentName: `${prefix}-${tag}`,
+        accountId: accounts[materialType === "food" ? "1500" : "1510"],
+      }).returning();
+      purchases.push(purchase.id);
+      return purchase.id;
+    };
+    const p1 = await createUnpaidPurchase("food", 50, "2098-06-14", "group-1");
+    const p2 = await createUnpaidPurchase("food", 33.45, "2098-06-15", "group-2");
+    const wrongSum = await createUnpaidPurchase("food", 10, "2098-06-14", "group-wrong");
+    const wrongType = await createUnpaidPurchase("supply", 33.45, "2098-06-15", "group-supply");
+
+    assert.equal((await call(`/inventory/pending-purchases/${row.id}/link-purchases`, "POST", { inventoryPurchaseIds: [p1, p2] }, "viewer")).status, 403);
+    assert.equal((await call(`/inventory/pending-purchases/${row.id}/link-purchases`, "POST", { inventoryPurchaseIds: [p1, wrongSum] }, "warehouse")).status, 409);
+    assert.equal((await call(`/inventory/pending-purchases/${row.id}/link-purchases`, "POST", { inventoryPurchaseIds: [p1, wrongType] }, "warehouse")).status, 409);
+
+    const [r1, r2] = await Promise.all([1, 2].map(() =>
+      call(`/inventory/pending-purchases/${row.id}/link-purchases`, "POST", { inventoryPurchaseIds: [p1, p2] }, "warehouse"),
+    ));
+    assert.deepEqual([r1.status, r2.status], [200, 200]);
+    const linked = await r1.json() as { inventoryPurchaseIds: number[]; cashTransactionId: number; journalEntryId: number };
+    const retried = await r2.json() as { inventoryPurchaseIds: number[]; cashTransactionId: number; journalEntryId: number };
+    assert.deepEqual(linked.inventoryPurchaseIds, [p1, p2].sort((a, b) => a - b));
+    assert.equal(linked.cashTransactionId, pendingBank.cashTransactionId);
+    assert.equal(retried.journalEntryId, linked.journalEntryId);
+    assert.notEqual(linked.journalEntryId, posted.journalEntryId);
+
+    // Original 2-line pending journal voided; new 3-line group journal posted; only 1 cash row exists
+    const [oldJournal] = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, posted.journalEntryId));
+    assert.equal(oldJournal.status, "void");
+    const [groupJournal] = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, linked.journalEntryId));
+    assert.equal(groupJournal.status, "posted");
+    assert.equal(groupJournal.sourceType, "inventory_purchase_group");
+    const groupLines = await db.select().from(journalLinesTable).where(eq(journalLinesTable.journalEntryId, groupJournal.id));
+    assert.equal(groupLines.length, 3);
+    assert.equal((await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.bankTransactionId, row.id))).length, 1);
+
+    // Pending list no longer includes this bank transaction
+    const listed = await (await call("/inventory/pending-purchases")).json();
+    assert.ok(!listed.some((item: { id: number }) => item.id === row.id));
+
+    // Both purchases are marked paid
+    const paidRows = await db.select().from(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, [p1, p2]));
+    assert.ok(paidRows.every((p) => p.paymentDate === "2098-06-15"));
+
+    // Cancelling the group via DELETE /bank-transactions/:id/purchase-group works cleanly
+    const cancelRes = await call(`/bank-transactions/${row.id}/purchase-group`, "DELETE");
+    assert.equal(cancelRes.status, 200, await cancelRes.clone().text());
+    const unpaidRows = await db.select().from(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, [p1, p2]));
+    assert.ok(unpaidRows.every((p) => p.paymentDate === null));
   });
 });
