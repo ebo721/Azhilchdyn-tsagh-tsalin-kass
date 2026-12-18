@@ -195,7 +195,7 @@ import { useQueueDeletion } from '@/hooks/useQueueDeletion';
 import { CashTransactionDetailDialog } from '@/components/CashTransactionDetailDialog';
 import { CashPayableSettlementRow, PAYABLE_SETTLEMENT_CATEGORY } from '@/components/CashPayableSettlementRow';
 import { getListCashPayableSettlementsQueryKey, useListCashPayableSettlements } from '@workspace/api-client-react';
-type CashForm = { type: 'income' | 'expense'; category: string; description: string; amount: string; date: string; incomeMonth: string };
+type CashForm = { type: 'income' | 'expense'; category: string; accountId: string; description: string; amount: string; date: string; incomeMonth: string };
 const CASH_EXPENSE_CATEGORIES = ['Цалин', 'Хүнсний бараа материал', 'Хангамжийн материал', 'Эд хөрөнгө', 'Үйл ажиллагааны зардал'] as const;
 
 export function AccountLabel({ code, name, className }: { code: string | null; name: string | null; className?: string }) {
@@ -259,11 +259,12 @@ export function Cash() {
   });
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense'>('all');
   const [filterCategory, setFilterCategory] = useState('all');
-  const form = useForm<CashForm>({ defaultValues: { type: 'income', category: '', description: '', amount: '', date: today() } });
+  const form = useForm<CashForm>({ defaultValues: { type: 'income', category: '', accountId: '', description: '', amount: '', date: today(), incomeMonth: currentMonth() } });
   const closedDates = new Set(closures.data?.map((closure) => closure.date) ?? []);
   const canEditCash = useCanEditMenu('/cash');
   const canPostJournal = canEditCash;
   const journalAccounts = (chartAccounts.data ?? []).filter((account) => account.isActive && !['1000', '1200'].includes(account.code));
+  const expenseAccounts = (chartAccounts.data ?? []).filter((account) => account.type === 'expense' && (account.isActive || account.id === editing?.accountId));
   const cashCategories = [...CASH_EXPENSE_CATEGORIES, PAYABLE_SETTLEMENT_CATEGORY];
   const bankSuggestions = useListCashTransactionBankSuggestions(journalCash?.id ?? 0, {
     query: {
@@ -298,20 +299,48 @@ export function Cash() {
     qc.invalidateQueries({ queryKey: getListCashPayableSettlementsQueryKey() });
     qc.invalidateQueries({ queryKey: getGetCashSummaryQueryKey() });
     qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+    qc.invalidateQueries({ queryKey: getListOperatingExpensesQueryKey() });
+    qc.invalidateQueries({ predicate: (query) => typeof query.queryKey[0] === 'string' && (query.queryKey[0] as string).startsWith('/api/journal') });
   };
   const startCreate = () => {
     setEditing(null);
-    form.reset({ type: 'income', category: '', description: '', amount: '', date: today(), incomeMonth: currentMonth() });
+    form.reset({ type: 'income', category: '', accountId: '', description: '', amount: '', date: today(), incomeMonth: currentMonth() });
     setOpen(true);
   };
   const startEdit = (row: CashTransaction) => {
     setEditing(row);
-    form.reset({ type: row.type, category: row.type === CashTransactionType.expense ? (row.subcategory ?? 'Бусад') : row.category, description: row.description, amount: String(row.amount), date: row.date, incomeMonth: row.incomeMonth ?? row.date.slice(0, 7) });
+    form.reset({
+      type: row.type,
+      category: row.type === CashTransactionType.expense ? (row.subcategory ?? 'Бусад') : row.category,
+      accountId: row.type === CashTransactionType.expense && row.accountId != null ? String(row.accountId) : '',
+      description: row.description,
+      amount: String(row.amount),
+      date: row.date,
+      incomeMonth: row.incomeMonth ?? row.date.slice(0, 7),
+    });
     setOpen(true);
   };
   const submit = (values: CashForm) => {
-    const options = { onSuccess: () => { refresh(); setOpen(false); setEditing(null); } };
-    const data = { type: values.type, category: values.category, description: values.description, amount: Number(values.amount), date: values.date, incomeMonth: values.type === 'income' ? values.incomeMonth : null };
+    const options = {
+      onSuccess: () => { refresh(); setOpen(false); setEditing(null); },
+      onError: (error: unknown) => {
+        const message = (error as { data?: { error?: string }; message?: string } | null)?.data?.error
+          || (error instanceof Error ? error.message : 'Кассын гүйлгээ хадгалахад алдаа гарлаа.');
+        window.alert(message);
+      },
+    };
+    const selectedExpenseAccount = values.type === 'expense'
+      ? expenseAccounts.find((account) => String(account.id) === values.accountId)
+      : undefined;
+    const data = {
+      type: values.type,
+      category: values.type === 'expense' ? (selectedExpenseAccount?.name ?? 'Үйл ажиллагааны зардал') : values.category,
+      accountId: values.type === 'expense' && values.accountId ? Number(values.accountId) : null,
+      description: values.description,
+      amount: Number(values.amount),
+      date: values.date,
+      incomeMonth: values.type === 'income' ? values.incomeMonth : null,
+    };
     if (editing) update.mutate({ id: editing.id, data }, options);
     else create.mutate({ data }, options);
   };
@@ -405,7 +434,19 @@ export function Cash() {
       <Form {...form}><form onSubmit={form.handleSubmit(submit)} className="space-y-5" data-testid="form-cash">
         {editing && <div className="rounded-xl border border-border bg-secondary/35 px-4 py-3"><AccountLabel code={editing.accountCode} name={editing.accountName} /></div>}
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-secondary p-1"><button type="button" className={cn('rounded-lg py-2.5 text-sm font-bold', form.watch('type') === 'income' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')} onClick={() => form.setValue('type', 'income')}>Орлого</button><button type="button" className={cn('rounded-lg py-2.5 text-sm font-bold', form.watch('type') === 'expense' ? 'bg-card text-orange-800 shadow-sm' : 'text-muted-foreground')} onClick={() => form.setValue('type', 'expense')}>Зарлага</button></div>
-        <div className="grid gap-4 sm:grid-cols-2"><label className="space-y-2 text-xs font-semibold">{form.watch('type') === 'expense' ? 'Үйл ажиллагааны зардлын дэд ангилал' : 'Ангилал'}<input className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('category', { required: true })} placeholder={form.watch('type') === 'expense' ? 'Жишээ: Түрээс' : 'Жишээ: Борлуулалт'} /></label><label className="space-y-2 text-xs font-semibold">Дүн<input type="number" min="0" className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-primary" {...form.register('amount', { required: true, min: 0 })} /></label></div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {form.watch('type') === 'expense' ? (
+            <label className="space-y-2 text-xs font-semibold">Зардлын данс (Ангилал)
+              <select className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('accountId', { required: true })} data-testid="select-cash-expense-account">
+                <option value="">Данс сонгоно уу</option>
+                {expenseAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
+              </select>
+            </label>
+          ) : (
+            <label className="space-y-2 text-xs font-semibold">Ангилал<input className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('category', { required: true })} placeholder="Жишээ: Борлуулалт" /></label>
+          )}
+          <label className="space-y-2 text-xs font-semibold">Дүн<input type="number" min="0" className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-primary" {...form.register('amount', { required: true, min: 0 })} /></label>
+        </div>
         <label className="block space-y-2 text-xs font-semibold">Тайлбар<input className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('description', { required: true })} /></label>
         <label className="block space-y-2 text-xs font-semibold">Огноо<input type="date" className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('date', { required: true })} /></label>
         {form.watch('type') === 'income' && <label className="block space-y-2 text-xs font-semibold">Хамаарах сар<input type="month" className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" {...form.register('incomeMonth', { required: true })} data-testid="input-cash-income-month" /></label>}

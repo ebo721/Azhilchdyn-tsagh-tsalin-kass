@@ -3187,6 +3187,7 @@ export const ListCashTransactionsResponse = zod.array(ListCashTransactionsRespon
  */
 
 
+
 export const createCashTransactionBodyAmountMin = 0;
 
 export const createCashTransactionBodyIncomeMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
@@ -3195,6 +3196,7 @@ export const createCashTransactionBodyIncomeMonthRegExp = new RegExp('^\\d{4}-(0
 export const CreateCashTransactionBody = zod.object({
   "type": zod.enum(['income', 'expense']),
   "category": zod.string().min(1),
+  "accountId": zod.number().int().min(1).nullish(),
   "description": zod.string().min(1),
   "amount": zod.number().min(createCashTransactionBodyAmountMin),
   "date": zod.string(),
@@ -3302,6 +3304,7 @@ export const UpdateCashTransactionParams = zod.object({
 
 
 
+
 export const updateCashTransactionBodyAmountMin = 0;
 
 export const updateCashTransactionBodyIncomeMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
@@ -3310,6 +3313,7 @@ export const updateCashTransactionBodyIncomeMonthRegExp = new RegExp('^\\d{4}-(0
 export const UpdateCashTransactionBody = zod.object({
   "type": zod.enum(['income', 'expense']),
   "category": zod.string().min(1),
+  "accountId": zod.number().int().min(1).nullish(),
   "description": zod.string().min(1),
   "amount": zod.number().min(updateCashTransactionBodyAmountMin),
   "date": zod.string(),
@@ -4906,6 +4910,21 @@ export const ListPendingInventoryPurchasesResponseItem = zod.object({
   "materialType": zod.enum(['food', 'supply'])
 })
 export const ListPendingInventoryPurchasesResponse = zod.array(ListPendingInventoryPurchasesResponseItem)
+
+
+
+
+
+export const RevertPendingInventoryPurchaseParams = zod.object({
+  "id": zod.coerce.number().int().min(1)
+})
+
+export const RevertPendingInventoryPurchaseResponse = zod.object({
+  "bankTransactionId": zod.number().int(),
+  "deletedCashTransactionId": zod.number().int(),
+  "voidedJournalEntryId": zod.number().int(),
+  "reversalJournalEntryId": zod.number().int()
+})
 
 
 
@@ -6713,9 +6732,17 @@ export const UpdateInventoryMaterialRequestStatusResponse = zod.object({
 /**
  * @summary List inventory issues
  */
+export const listInventoryIssuesQueryMonthRegExp = new RegExp('^\\d{4}-(0[1-9]|1[0-2])$');
+
+
+export const ListInventoryIssuesQueryParams = zod.object({
+  "month": zod.coerce.string().regex(listInventoryIssuesQueryMonthRegExp).optional()
+})
+
 export const ListInventoryIssuesResponseItem = zod.object({
   "id": zod.number().int(),
   "inventoryItemId": zod.number().int(),
+  "materialType": zod.enum(['food', 'supply']),
   "itemName": zod.string(),
   "unit": zod.string(),
   "date": zod.string(),
@@ -6757,6 +6784,7 @@ export const CreateInventoryIssueBody = zod.object({
 export const CreateInventoryIssueResponse = zod.object({
   "id": zod.number().int(),
   "inventoryItemId": zod.number().int(),
+  "materialType": zod.enum(['food', 'supply']),
   "itemName": zod.string(),
   "unit": zod.string(),
   "date": zod.string(),
@@ -6801,6 +6829,7 @@ export const UpdateInventoryIssueBody = zod.object({
 export const UpdateInventoryIssueResponse = zod.object({
   "id": zod.number().int(),
   "inventoryItemId": zod.number().int(),
+  "materialType": zod.enum(['food', 'supply']),
   "itemName": zod.string(),
   "unit": zod.string(),
   "date": zod.string(),

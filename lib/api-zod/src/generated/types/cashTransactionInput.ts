@@ -11,6 +11,11 @@ export interface CashTransactionInput {
   type: CashTransactionInputType;
   /** @minLength 1 */
   category: string;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  accountId?: number | null;
   /** @minLength 1 */
   description: string;
   /** @minimum 0 */

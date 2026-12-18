@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRightLeft, ChevronLeft, ChevronRight, Clock3, X } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, ChevronRight, Clock3, Undo2, X } from 'lucide-react';
 import {
   getListPendingInventoryPurchasesQueryKey,
   useListPendingInventoryPurchases,
+  useRevertPendingInventoryPurchase,
   useUpdatePendingInventoryPurchaseMaterialType,
   type PendingInventoryPurchase,
 } from '@workspace/api-client-react';
@@ -41,8 +42,9 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
 }) {
   const qc = useQueryClient();
   const [activeMonth, setActiveMonth] = useState(month);
-  const [switchingId, setSwitchingId] = useState<number | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const switchMaterialType = useUpdatePendingInventoryPurchaseMaterialType();
+  const revertPending = useRevertPendingInventoryPurchase();
   useEffect(() => {
     if (open) setActiveMonth(month);
   }, [open, month]);
@@ -53,7 +55,7 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
     const nextType: 'food' | 'supply' = row.materialType === 'supply' ? 'food' : 'supply';
     const nextLabel = nextType === 'food' ? 'Хүнсний материал (1500)' : 'Хангамжийн материал (1510)';
     if (!window.confirm(`Энэ гүйлгээг "${nextLabel}" болгож солих уу? Банк, касс болон журналын данс хамт шинэчлэгдэнэ.`)) return;
-    setSwitchingId(row.id);
+    setBusyId(row.id);
     switchMaterialType.mutate({ id: row.id, data: { materialType: nextType } }, {
       onSuccess: () => {
         void qc.invalidateQueries();
@@ -63,7 +65,22 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
           || (error instanceof Error ? error.message : 'Төрөл солих боломжгүй байна.');
         window.alert(message);
       },
-      onSettled: () => setSwitchingId(null),
+      onSettled: () => setBusyId(null),
+    });
+  };
+  const handleRevert = (row: PendingInventoryPurchase) => {
+    if (!window.confirm('Энэ гүйлгээг хүлээгдэж буйгаас буцаах уу? Кассын мөр устгагдаж, журнал эсрэг бичилтээр цуцлагдаад банкны хуулга дээр "Холбогдоогүй" төлөвт орно.')) return;
+    setBusyId(row.id);
+    revertPending.mutate({ id: row.id }, {
+      onSuccess: () => {
+        void qc.invalidateQueries();
+      },
+      onError: (error) => {
+        const message = (error as { data?: { error?: string }; message?: string } | null)?.data?.error
+          || (error instanceof Error ? error.message : 'Гүйлгээг буцаах боломжгүй байна.');
+        window.alert(message);
+      },
+      onSettled: () => setBusyId(null),
     });
   };
   return <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -107,10 +124,10 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
                 {canRegister
                   ? <>
                     <button type="button" onClick={() => onRegister(row)} className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-5 pr-2 text-left transition-colors hover:bg-secondary/50 focus-visible:bg-secondary/50 focus-visible:outline-none sm:pl-6" aria-label={`${row.description || 'Гүйлгээ'} бүртгэх`} data-testid={`register-pending-purchase-${row.id}`}>{body}</button>
-                    <div className="flex shrink-0 items-center pr-4 sm:pr-5">
+                    <div className="flex shrink-0 items-center gap-1.5 pr-4 sm:pr-5">
                       <button
                         type="button"
-                        disabled={switchingId === row.id}
+                        disabled={busyId === row.id}
                         onClick={() => handleSwitchType(row)}
                         className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-50"
                         title={row.materialType === 'supply' ? 'Хүнсний материал (1500) болгох' : 'Хангамжийн материал (1510) болгох'}
@@ -118,6 +135,17 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
                       >
                         <ArrowRightLeft className="size-3.5" />
                         <span>{row.materialType === 'supply' ? 'Хүнс рүү' : 'Хангамж руу'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === row.id}
+                        onClick={() => handleRevert(row)}
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-destructive/30 bg-background px-2 text-[11px] font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+                        title="Хүлээгдэж буйгаас буцааж банкны холбогдоогүй төлөв рүү оруулах"
+                        data-testid={`revert-pending-purchase-${row.id}`}
+                      >
+                        <Undo2 className="size-3.5" />
+                        <span>Буцаах</span>
                       </button>
                     </div>
                   </>

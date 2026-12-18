@@ -2197,6 +2197,11 @@ export interface CashTransactionInput {
   type: CashTransactionInputType;
   /** @minLength 1 */
   category: string;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  accountId?: number | null;
   /** @minLength 1 */
   description: string;
   /** @minimum 0 */
@@ -3326,6 +3331,14 @@ export interface InventoryClosingBalance {
   createdAt: string;
 }
 
+export type InventoryIssueMaterialType = typeof InventoryIssueMaterialType[keyof typeof InventoryIssueMaterialType];
+
+
+export const InventoryIssueMaterialType = {
+  food: 'food',
+  supply: 'supply',
+} as const;
+
 export type InventoryIssueStatus = typeof InventoryIssueStatus[keyof typeof InventoryIssueStatus];
 
 
@@ -3337,6 +3350,7 @@ export const InventoryIssueStatus = {
 export interface InventoryIssue {
   id: number;
   inventoryItemId: number;
+  materialType: InventoryIssueMaterialType;
   itemName: string;
   unit: string;
   date: string;
@@ -3885,6 +3899,13 @@ export interface UpdatePendingInventoryPurchaseMaterialTypeInput {
   materialType: UpdatePendingInventoryPurchaseMaterialTypeInputMaterialType;
 }
 
+export interface RevertPendingInventoryPurchaseResult {
+  bankTransactionId: number;
+  deletedCashTransactionId: number;
+  voidedJournalEntryId: number;
+  reversalJournalEntryId: number;
+}
+
 export interface InventorySupplierMergeInput {
   /** @minimum 1 */
   targetSupplierId: number;
@@ -4176,6 +4197,13 @@ inventoryItemId: number;
  * @pattern ^\d{4}-\d{2}-\d{2}$
  */
 date: string;
+};
+
+export type ListInventoryIssuesParams = {
+/**
+ * @pattern ^\d{4}-(0[1-9]|1[0-2])$
+ */
+month?: string;
 };
 
 export type ListFixedAssetBankSuggestionsParams = {

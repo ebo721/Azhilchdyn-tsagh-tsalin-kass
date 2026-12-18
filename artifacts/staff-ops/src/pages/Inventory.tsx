@@ -4,7 +4,15 @@ import { useFieldArray, useForm } from 'react-hook-form';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { PendingInventoryPurchasesDrawer, PendingPurchasesLauncher } from '@/components/PendingInventoryPurchases';
-import { InventoryPurchaseToolbar, defaultPurchaseFilters, type PurchaseFilters } from '@/components/InventoryPurchaseToolbar';
+import {
+  InventoryIssueToolbar,
+  InventoryMaterialToggle,
+  InventoryPurchaseToolbar,
+  defaultIssueFilters,
+  defaultPurchaseFilters,
+  type IssueFilters,
+  type PurchaseFilters,
+} from '@/components/InventoryPurchaseToolbar';
 import { InventoryPurchaseList } from '@/components/InventoryPurchaseList';
 import { InventoryPurchasePayment, invalidateInventoryPayments } from '@/components/InventoryPurchasePayment';
 import { InventorySectionSelect } from '@/components/InventorySectionSelect';
@@ -242,8 +250,10 @@ export function Inventory() {
   const inventoryTab = parseInventorySection(search);
   const setInventoryTab = (section: InventorySection) => navigate(inventorySectionHref(section));
   const [purchaseMonth, setPurchaseMonth] = useState(currentMonth());
+  const [issueMonth, setIssueMonth] = useState(currentMonth());
   const [selectedSupplier, setSelectedSupplier] = useState<InventorySupplier | null>(null);
   const purchaseQueryParams = /^\d{4}-(0[1-9]|1[0-2])$/.test(purchaseMonth) ? { month: purchaseMonth } : undefined;
+  const issueQueryParams = /^\d{4}-(0[1-9]|1[0-2])$/.test(issueMonth) ? { month: issueMonth } : undefined;
   const purchasesQuery = useListInventoryPurchases(purchaseQueryParams, {
     query: {
       queryKey: getListInventoryPurchasesQueryKey(purchaseQueryParams),
@@ -264,7 +274,14 @@ export function Inventory() {
   const updateSupplier = useUpdateInventorySupplier();
   const catalog = useListInventoryItems({ query: { queryKey: getListInventoryItemsQueryKey(), staleTime: 15000, refetchOnMount: 'always' } });
   const updateCatalogItem = useUpdateInventoryItem();
-  const issues = useListInventoryIssues({ query: { queryKey: getListInventoryIssuesQueryKey(), enabled: canReadSection('issues'), staleTime: 15000, refetchOnMount: 'always' } });
+  const issues = useListInventoryIssues(issueQueryParams, {
+    query: {
+      queryKey: getListInventoryIssuesQueryKey(issueQueryParams),
+      enabled: canReadSection('issues') && inventoryTab === 'issues',
+      staleTime: 15000,
+      refetchOnMount: 'always',
+    },
+  });
   const create = useCreateInventoryPurchase();
   const update = useUpdateInventoryPurchase();
   const reclassify = useReclassifyInventoryPurchaseAsExpense();
@@ -281,6 +298,7 @@ export function Inventory() {
   const [pendingPurchase, setPendingPurchase] = useState<PendingInventoryPurchase | null>(null);
   const [linkingPendingPurchase, setLinkingPendingPurchase] = useState(false);
   const [purchaseFilters, setPurchaseFilters] = useState<PurchaseFilters>(defaultPurchaseFilters);
+  const [issueFilters, setIssueFilters] = useState<IssueFilters>(defaultIssueFilters);
   const [pendingDrawerOpen, setPendingDrawerOpen] = useState(false);
   const returnToPendingDrawer = useRef(false);
   const registerPending = useRegisterPendingInventoryPurchase();
@@ -583,6 +601,18 @@ export function Inventory() {
     deletion.request(`/inventory/suppliers/${supplier.id}`, `${supplier.name} харилцагч`);
   };
   const selectedSupplierPurchases = selectedSupplier ? (supplierPurchasesQuery.data ?? []) : [];
+  const issueSearch = issueFilters.search.trim().toLocaleLowerCase('mn-MN');
+  const issuePurposes = [...new Set(['Түлш', 'УБ гал тогоо', 'Бусад', ...(issues.data ?? []).map((row) => row.purpose).filter(Boolean)])];
+  const filteredIssues = (issues.data ?? []).filter((issue) => {
+    if (issue.materialType !== materialTypeTab) return false;
+    const effectiveStatus = issue.status === 'pending' ? 'pending' : 'confirmed';
+    if (issueFilters.status !== 'all' && effectiveStatus !== issueFilters.status) return false;
+    if (issueFilters.purpose !== 'all' && issue.purpose !== issueFilters.purpose) return false;
+    if (!issueSearch) return true;
+    return [issue.itemName, issue.purpose, issue.responsibleName ?? '', issue.unit, issue.date].join(' ').toLocaleLowerCase('mn-MN').includes(issueSearch);
+  });
+  const filteredIssueTotal = filteredIssues.reduce((total, issue) => total + Number(issue.totalCost ?? 0), 0);
+  const hasIssueFilters = Boolean(issueSearch) || issueFilters.status !== 'all' || issueFilters.purpose !== 'all';
   const openIssueForm = () => {
     setEditingIssue(null);
     issueForm.reset({ inventoryItemId: '', date: today(), quantity: '', purpose: '', responsibleEmployeeId: '' });
@@ -659,7 +689,7 @@ export function Inventory() {
     {inventoryTab === 'stock' && <InventoryClosingBalances catalog={catalog.data ?? []} materialType={materialTypeTab} openSignal={closingSignal} editId={closingEdit.id} editSignal={closingEdit.n} canManage={canManageMaterialRequests} />}
     {inventoryTab === 'purchases' && <>
       <InventoryPurchaseToolbar month={purchaseMonth} monthLabel={mongolianMonthLabel(purchaseMonth)} onMonthChange={setPurchaseMonth} onShiftMonth={(delta) => setPurchaseMonth((value) => shiftMonth(value, delta))} filters={purchaseFilters} onFiltersChange={setPurchaseFilters}
-        materialSelector={<div className="inline-flex h-10 items-center rounded-lg border border-border bg-card p-0.5" role="tablist" aria-label="Бараа материалын төрөл">{inventoryMaterialTypes.map((type) => <button key={type.value} type="button" role="tab" aria-selected={materialTypeTab === type.value} className={cn('h-full rounded-md px-3 text-xs font-bold transition-colors', materialTypeTab === type.value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary')} onClick={() => setMaterialTypeTab(type.value)} data-testid={`tab-inventory-material-${type.value}`}>{type.value === 'food' ? 'Хүнс' : 'Хангамж'}</button>)}</div>}
+        materialSelector={<InventoryMaterialToggle value={materialTypeTab} onChange={setMaterialTypeTab} />}
         pendingLauncher={<PendingPurchasesLauncher month={purchaseMonth} materialType={materialTypeTab} onOpen={() => setPendingDrawerOpen(true)} />} />
       <InventoryPurchaseList rows={paginatedPurchases} totalCount={filteredPurchases.length} totalAmount={filteredPurchaseTotal} accounts={filteredPurchaseAccounts}
         isLoading={purchasesQuery.isLoading} isError={purchasesQuery.isError} onRetry={() => purchasesQuery.refetch()}
@@ -735,10 +765,14 @@ export function Inventory() {
       {(selectedPurchase.discountAmount ?? 0) > 0 && <p className="mb-4 text-sm" data-testid="text-purchase-detail-discount"><span className="text-xs font-semibold text-muted-foreground">Хөнгөлөлт / хямдрал: </span><strong className="font-mono text-emerald-700">-{money(selectedPurchase.discountAmount ?? 0)}</strong></p>}
       <div className="max-h-[62vh] overflow-y-auto"><div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left"><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-3 py-2">Барааны нэр</th><th className="px-3 py-2">Ангилал</th><th className="px-3 py-2">Нэгж</th><th className="px-3 py-2 text-right">Тоо</th><th className="px-3 py-2 text-right">Нэгж үнэ</th><th className="px-3 py-2 text-right">Нийт дүн</th></tr></thead><tbody className="divide-y divide-border">{selectedPurchase.items.map((item) => <tr key={item.id}><td className="px-3 py-3 text-sm font-semibold">{item.name}</td><td className="px-3 py-3 text-sm text-muted-foreground">{item.category}</td><td className="px-3 py-3 text-sm text-muted-foreground">{item.unit}</td><td className="px-3 py-3 text-right font-mono text-sm">{item.quantity}</td><td className="px-3 py-3 text-right font-mono text-sm">{money(item.unitPrice)}</td><td className="px-3 py-3 text-right font-mono text-sm font-bold">{money(item.totalAmount)}</td></tr>)}</tbody></table></div></div>
     </Modal>}
-    {inventoryTab === 'issues' && <section className="overflow-hidden rounded-2xl border border-border bg-card">
-      <div className="flex items-center justify-between border-b border-border px-5 py-4"><h2 className="text-base font-bold">Зарлагын жагсаалт</h2><span className="rounded-full bg-secondary px-3 py-1 font-mono text-[10px] font-bold">{issues.data?.length ?? 0} бүртгэл</span></div>
-      {issues.isLoading ? <div className="space-y-3 p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></div> : issues.isError ? <ErrorBlock onRetry={() => issues.refetch()} /> : !issues.data?.length ? <EmptyState title="Зарлага бүртгэгдээгүй" detail="Бараа материалын зарлагыг энд бүртгэнэ." icon={PackageOpen} /> : <div className="overflow-x-auto"><table className="w-full min-w-[860px] text-left"><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-5 py-3">Огноо</th><th className="px-5 py-3">Бараа материал</th><th className="px-5 py-3 text-right">Тоо хэмжээ</th><th className="px-5 py-3">Нэгж</th><th className="px-5 py-3">Төлөв</th><th className="px-5 py-3 text-right">Өртөг</th><th className="px-5 py-3">Зориулалт</th><th className="px-5 py-3">Хариуцагч</th><th className="px-5 py-3 text-right">Үйлдэл</th></tr></thead><tbody className="divide-y divide-border">{issues.data.map((issue) => <tr key={issue.id} data-testid={`row-inventory-issue-${issue.id}`}><td className="px-5 py-3 text-sm font-semibold">{dateLabel(issue.date)}</td><td className="px-5 py-3 text-sm font-semibold">{issue.itemName}</td><td className="px-5 py-3 text-right font-mono text-sm font-bold">{issue.quantity}</td><td className="px-5 py-3 text-sm text-muted-foreground">{issue.unit}</td><td className="px-5 py-3 text-sm" data-testid={`text-inventory-issue-status-${issue.id}`}>{issue.status === 'pending' ? 'Баталгаажаагүй' : issue.closingBalanceId != null ? 'Баталгаажсан' : issue.status === 'confirmed' ? 'Баталгаажсан' : ''}</td><td className="px-5 py-3 text-right font-mono text-sm font-bold text-primary">{money(issue.totalCost)}{issue.closingBalanceId != null && <div className="font-sans text-[10px] font-normal text-muted-foreground">{issue.status === 'pending' ? 'Тооцоолсон (сүүлийн үнэ)' : 'FIFO өртөг'}</div>}</td><td className="px-5 py-3 text-sm">{issue.purpose}{issue.closingBalanceId != null && <div className="text-[10px] text-muted-foreground">Эцсийн үлдэгдлийн зөрүүгээс үүссэн</div>}</td><td className="px-5 py-3 text-sm" data-testid={`text-issue-custodian-${issue.id}`}>{issue.responsibleName ?? '—'}</td><td className="px-5 py-3"><div className="flex justify-end gap-1">{issue.closingBalanceId != null ? (issue.status === 'pending' && canManageMaterialRequests ? <><Button size="sm" disabled={confirmClosingIssue.isPending} onClick={() => confirmIssue(issue)} data-testid={`button-confirm-inventory-issue-${issue.id}`}><Check className="size-4" />Баталгаажуулах</Button><Button size="icon" variant="ghost" title="Тооллого засах" onClick={() => editClosingFromIssue(issue)} data-testid={`button-edit-closing-issue-${issue.id}`}><Pencil className="size-4" /></Button></> : null) : <><Button size="icon" variant="ghost" onClick={() => editIssue(issue)} data-testid={`button-edit-inventory-issue-${issue.id}`}><Pencil className="size-4" /></Button><Button size="icon" variant="ghost" disabled={removeIssue.isPending} onClick={() => deleteIssue(issue)} data-testid={`button-delete-inventory-issue-${issue.id}`}><Trash2 className="size-4" /></Button></>}</div></td></tr>)}</tbody></table></div>}
-    </section>}
+    {inventoryTab === 'issues' && <>
+      <InventoryIssueToolbar month={issueMonth} monthLabel={mongolianMonthLabel(issueMonth)} onMonthChange={setIssueMonth} onShiftMonth={(delta) => setIssueMonth((value) => shiftMonth(value, delta))} filters={issueFilters} onFiltersChange={setIssueFilters} purposes={issuePurposes}
+        materialSelector={<InventoryMaterialToggle value={materialTypeTab} onChange={setMaterialTypeTab} />} />
+      <section className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5"><h2 className="text-base font-bold">Зарлагын жагсаалт</h2><div className="flex items-center gap-2"><span className="rounded-full bg-secondary px-3 py-1 font-mono text-[10px] font-bold" data-testid="value-inventory-issue-count">{filteredIssues.length} бүртгэл</span><span className="rounded-full bg-primary/10 px-3 py-1 font-mono text-[10px] font-bold text-primary" data-testid="value-inventory-issue-total">Нийт өртөг: {money(filteredIssueTotal)}</span></div></div>
+        {issues.isLoading ? <div className="space-y-3 p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></div> : issues.isError ? <ErrorBlock onRetry={() => issues.refetch()} /> : !filteredIssues.length ? <EmptyState title={hasIssueFilters ? 'Хайлтад тохирох зарлага алга' : 'Зарлага бүртгэгдээгүй'} detail={hasIssueFilters ? 'Хайлт эсвэл шүүлтүүрээ өөрчлөөд дахин шалгана уу.' : 'Сонгосон сар болон төрөлд бүртгэгдсэн зарлага алга байна.'} icon={PackageOpen} /> : <div className="overflow-x-auto"><table className="w-full min-w-[860px] text-left"><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-5 py-3">Огноо</th><th className="px-5 py-3">Бараа материал</th><th className="px-5 py-3 text-right">Тоо хэмжээ</th><th className="px-5 py-3">Нэгж</th><th className="px-5 py-3">Төлөв</th><th className="px-5 py-3 text-right">Өртөг</th><th className="px-5 py-3">Зориулалт</th><th className="px-5 py-3">Хариуцагч</th><th className="px-5 py-3 text-right">Үйлдэл</th></tr></thead><tbody className="divide-y divide-border">{filteredIssues.map((issue) => <tr key={issue.id} data-testid={`row-inventory-issue-${issue.id}`}><td className="px-5 py-3 text-sm font-semibold">{dateLabel(issue.date)}</td><td className="px-5 py-3 text-sm font-semibold">{issue.itemName}</td><td className="px-5 py-3 text-right font-mono text-sm font-bold">{issue.quantity}</td><td className="px-5 py-3 text-sm text-muted-foreground">{issue.unit}</td><td className="px-5 py-3 text-sm" data-testid={`text-inventory-issue-status-${issue.id}`}>{issue.status === 'pending' ? 'Баталгаажаагүй' : issue.closingBalanceId != null ? 'Баталгаажсан' : issue.status === 'confirmed' ? 'Баталгаажсан' : ''}</td><td className="px-5 py-3 text-right font-mono text-sm font-bold text-primary">{money(issue.totalCost)}{issue.closingBalanceId != null && <div className="font-sans text-[10px] font-normal text-muted-foreground">{issue.status === 'pending' ? 'Тооцоолсон (сүүлийн үнэ)' : 'FIFO өртөг'}</div>}</td><td className="px-5 py-3 text-sm">{issue.purpose}{issue.closingBalanceId != null && <div className="text-[10px] text-muted-foreground">Эцсийн үлдэгдлийн зөрүүгээс үүссэн</div>}</td><td className="px-5 py-3 text-sm" data-testid={`text-issue-custodian-${issue.id}`}>{issue.responsibleName ?? '—'}</td><td className="px-5 py-3"><div className="flex justify-end gap-1">{issue.closingBalanceId != null ? (issue.status === 'pending' && canManageMaterialRequests ? <><Button size="sm" disabled={confirmClosingIssue.isPending} onClick={() => confirmIssue(issue)} data-testid={`button-confirm-inventory-issue-${issue.id}`}><Check className="size-4" />Баталгаажуулах</Button><Button size="icon" variant="ghost" title="Тооллого засах" onClick={() => editClosingFromIssue(issue)} data-testid={`button-edit-closing-issue-${issue.id}`}><Pencil className="size-4" /></Button></> : null) : <><Button size="icon" variant="ghost" onClick={() => editIssue(issue)} data-testid={`button-edit-inventory-issue-${issue.id}`}><Pencil className="size-4" /></Button><Button size="icon" variant="ghost" disabled={removeIssue.isPending} onClick={() => deleteIssue(issue)} data-testid={`button-delete-inventory-issue-${issue.id}`}><Trash2 className="size-4" /></Button></>}</div></td></tr>)}</tbody></table></div>}
+      </section>
+    </>}
     {inventoryTab === 'requests' && <section className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="flex items-center justify-between border-b border-border px-5 py-4"><h2 className="text-base font-bold">Захиалгын жагсаалт</h2></div>
       {updateRequestStatus.isError && <p className="border-b border-border bg-destructive/10 px-5 py-3 text-sm font-semibold text-destructive">Захиалгын төлөвийг өөрчилж чадсангүй. Мэдээллийг шинэчлээд дахин оролдоно уу.</p>}

@@ -15,13 +15,16 @@ import {
   UpdatePendingInventoryPurchaseMaterialTypeParams,
   UpdatePendingInventoryPurchaseMaterialTypeBody,
   UpdatePendingInventoryPurchaseMaterialTypeResponse,
+  RevertPendingInventoryPurchaseParams,
+  RevertPendingInventoryPurchaseResponse,
   MergeInventorySupplierParams,
   MergeInventorySupplierBody,
   MergeInventorySupplierResponse,
 } from "@workspace/api-zod";
 import {
   adoptPendingInventoryPayment, pendingInventoryPaymentCondition, listPendingInventoryPurchases,
-  pendingPurchaseSuggestions, reclassifyPendingInventoryPurchase, syncPaidInventoryPurchaseAccounting,
+  pendingPurchaseSuggestions, reclassifyPendingInventoryPurchase, revertPendingInventoryPurchase,
+  syncPaidInventoryPurchaseAccounting,
 } from "../lib/pending-inventory-purchases.js";
 import {
   inventoryPurchaseBankLinks,
@@ -108,6 +111,7 @@ import {
   CancelInventoryPurchasePaymentResponse,
   CreateInventoryIssueBody,
   CreateInventoryIssueResponse,
+  ListInventoryIssuesQueryParams,
   ListInventoryIssuesResponse,
   UpdateInventoryIssueBody,
   UpdateInventoryIssueParams,
@@ -234,6 +238,23 @@ router.get("/inventory/pending-purchases/:id/suggestions", async (req, res, next
   } catch (error) { return next(error); }
 });
 
+router.post("/inventory/pending-purchases/:id/revert", async (req, res, next) => {
+  try {
+    const session = await getStaffSession(req);
+    if (!hasEditAccess(session, "/inventory", ["admin", "warehouse"], "purchases")) {
+      return res.status(403).json({ error: "Хүлээгдэж буй гүйлгээ буцаах эрхгүй" });
+    }
+    const { id } = RevertPendingInventoryPurchaseParams.parse(req.params);
+    const result = await revertPendingInventoryPurchase(id, session?.id ?? null);
+    if (result === "missing") return res.status(404).json({ error: "Банкны гүйлгээ олдсонгүй" });
+    if (result === "closed") return res.status(409).json({ error: "Өндөрлөсөн өдрийн гүйлгээг буцаах боломжгүй" });
+    if (result === "not_pending") return res.status(409).json({ error: "Бүртгэл хүлээгдэж буй гүйлгээ биш эсвэл аль хэдийн өөрчлөгдсөн байна" });
+    return res.json(RevertPendingInventoryPurchaseResponse.parse(result));
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.patch("/inventory/pending-purchases/:id/material-type", async (req, res, next) => {
   try {
     const session = await getStaffSession(req);
@@ -309,16 +330,21 @@ router.post("/inventory/pending-purchases/:id/register", async (req, res, next) 
 
 const normalizeSupplierName = (name: string) => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("mn-MN");
 
+function monthDateRange(month: string) {
+  const [year, monthNum] = month.split("-").map(Number);
+  const start = `${month}-01`;
+  const nextMonth = monthNum === 12
+    ? `${year + 1}-01-01`
+    : `${year}-${String(monthNum + 1).padStart(2, "0")}-01`;
+  return { start, nextMonth };
+}
+
 router.get("/inventory/purchases", async (req, res, next) => {
   try {
     const query = ListInventoryPurchasesQueryParams.parse(req.query);
     const conditions = [];
     if (query.month) {
-      const [year, monthNum] = query.month.split("-").map(Number);
-      const start = `${query.month}-01`;
-      const nextMonth = monthNum === 12
-        ? `${year + 1}-01-01`
-        : `${year}-${String(monthNum + 1).padStart(2, "0")}-01`;
+      const { start, nextMonth } = monthDateRange(query.month);
       conditions.push(and(gte(inventoryPurchasesTable.date, start), lt(inventoryPurchasesTable.date, nextMonth)));
     }
     if (query.itemId !== undefined) {
@@ -690,36 +716,49 @@ router.put("/inventory/items/:id", async (req, res, next) => {
   }
 });
 
-router.get("/inventory/issues", async (_req, res, next) => {
+router.get("/inventory/issues", async (req, res, next) => {
   try {
-    const [rows, consumptions, openingConsumptions] = await Promise.all([
-      db
-        .select({
-          id: inventoryIssuesTable.id,
-          inventoryItemId: inventoryIssuesTable.inventoryItemId,
-          itemName: inventoryItemsTable.name,
-          unit: inventoryItemsTable.unit,
-          date: inventoryIssuesTable.date,
-          quantity: inventoryIssuesTable.quantity,
-          purpose: inventoryIssuesTable.purpose,
-          closingBalanceId: inventoryClosingBalancesTable.id,
-          closingApprovedAt: inventoryClosingBalancesTable.approvedAt,
-          closingUnitPrice: inventoryClosingBalancesTable.unitPrice,
-          responsibleUserId: inventoryIssuesTable.responsibleUserId,
-          responsibleEmployeeId: inventoryIssuesTable.responsibleEmployeeId,
-          responsibleName: inventoryIssuesTable.responsibleName,
-          createdAt: inventoryIssuesTable.createdAt,
-        })
-        .from(inventoryIssuesTable)
-        .innerJoin(inventoryItemsTable, eq(inventoryIssuesTable.inventoryItemId, inventoryItemsTable.id))
-        .leftJoin(inventoryClosingBalancesTable, eq(inventoryClosingBalancesTable.issueId, inventoryIssuesTable.id))
-        .orderBy(desc(inventoryIssuesTable.date), desc(inventoryIssuesTable.id)),
+    const query = ListInventoryIssuesQueryParams.parse(req.query);
+    const conditions = [];
+    if (query.month) {
+      const { start, nextMonth } = monthDateRange(query.month);
+      conditions.push(and(gte(inventoryIssuesTable.date, start), lt(inventoryIssuesTable.date, nextMonth)));
+    }
+    const baseQuery = db
+      .select({
+        id: inventoryIssuesTable.id,
+        inventoryItemId: inventoryIssuesTable.inventoryItemId,
+        materialType: inventoryItemsTable.materialType,
+        itemName: inventoryItemsTable.name,
+        unit: inventoryItemsTable.unit,
+        date: inventoryIssuesTable.date,
+        quantity: inventoryIssuesTable.quantity,
+        purpose: inventoryIssuesTable.purpose,
+        closingBalanceId: inventoryClosingBalancesTable.id,
+        closingApprovedAt: inventoryClosingBalancesTable.approvedAt,
+        closingUnitPrice: inventoryClosingBalancesTable.unitPrice,
+        responsibleUserId: inventoryIssuesTable.responsibleUserId,
+        responsibleEmployeeId: inventoryIssuesTable.responsibleEmployeeId,
+        responsibleName: inventoryIssuesTable.responsibleName,
+        createdAt: inventoryIssuesTable.createdAt,
+      })
+      .from(inventoryIssuesTable)
+      .innerJoin(inventoryItemsTable, eq(inventoryIssuesTable.inventoryItemId, inventoryItemsTable.id))
+      .leftJoin(inventoryClosingBalancesTable, eq(inventoryClosingBalancesTable.issueId, inventoryIssuesTable.id));
+    const rows = await (conditions.length ? baseQuery.where(and(...conditions)) : baseQuery)
+      .orderBy(desc(inventoryIssuesTable.date), desc(inventoryIssuesTable.id));
+    if (rows.length === 0) {
+      res.json([]);
+      return;
+    }
+    const issueIds = rows.map((row) => row.id);
+    const [consumptions, openingConsumptions] = await Promise.all([
       db.select({
         issueId: inventoryIssueConsumptionsTable.issueId,
         quantity: inventoryIssueConsumptionsTable.quantity,
         unitPrice: inventoryIssueConsumptionsTable.unitPrice,
-      }).from(inventoryIssueConsumptionsTable),
-      db.select().from(inventoryOpeningConsumptionsTable),
+      }).from(inventoryIssueConsumptionsTable).where(inArray(inventoryIssueConsumptionsTable.issueId, issueIds)),
+      db.select().from(inventoryOpeningConsumptionsTable).where(inArray(inventoryOpeningConsumptionsTable.issueId, issueIds)),
     ]);
     const costByIssue = new Map<number, number>();
     for (const consumption of [...consumptions, ...openingConsumptions]) {
@@ -780,6 +819,7 @@ router.post("/inventory/issues", async (req, res, next) => {
     res.status(201).json(CreateInventoryIssueResponse.parse({
       id: result.issue.id,
       inventoryItemId: result.issue.inventoryItemId,
+      materialType: result.item.materialType,
       itemName: result.item.name,
       unit: result.item.unit,
       date: result.issue.date,
@@ -854,6 +894,7 @@ router.put("/inventory/issues/:id", async (req, res, next) => {
     res.json(UpdateInventoryIssueResponse.parse({
       id: result.issue.id,
       inventoryItemId: result.issue.inventoryItemId,
+      materialType: result.item.materialType,
       itemName: result.item.name,
       unit: result.item.unit,
       date: result.issue.date,
