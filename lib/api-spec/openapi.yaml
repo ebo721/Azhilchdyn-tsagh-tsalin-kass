@@ -2495,6 +2495,25 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/PendingInventoryPurchase"
+  /inventory/pending-purchases/{id}/revert:
+    post:
+      operationId: revertPendingInventoryPurchase
+      tags: [Inventory]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Pending purchase reverted to unlinked bank transaction with voided journal and deleted cash mirror
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevertPendingInventoryPurchaseResult"
+        "403":
+          description: Forbidden
+        "404":
+          description: Bank transaction not found
+        "409":
+          description: Not a pending purchase or cash day closed
   /inventory/pending-purchases/{id}/material-type:
     patch:
       operationId: updatePendingInventoryPurchaseMaterialType
@@ -6485,6 +6504,14 @@ components:
       required: [materialType]
       properties:
         materialType: { type: string, enum: [food, supply] }
+    RevertPendingInventoryPurchaseResult:
+      type: object
+      required: [bankTransactionId, deletedCashTransactionId, voidedJournalEntryId, reversalJournalEntryId]
+      properties:
+        bankTransactionId: { type: integer }
+        deletedCashTransactionId: { type: integer }
+        voidedJournalEntryId: { type: integer }
+        reversalJournalEntryId: { type: integer }
     InventorySupplierMergeInput:
       type: object
       required: [targetSupplierId]

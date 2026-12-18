@@ -4910,6 +4910,21 @@ export const ListPendingInventoryPurchasesResponse = zod.array(ListPendingInvent
 
 
 
+export const RevertPendingInventoryPurchaseParams = zod.object({
+  "id": zod.coerce.number().int().min(1)
+})
+
+export const RevertPendingInventoryPurchaseResponse = zod.object({
+  "bankTransactionId": zod.number().int(),
+  "deletedCashTransactionId": zod.number().int(),
+  "voidedJournalEntryId": zod.number().int(),
+  "reversalJournalEntryId": zod.number().int()
+})
+
+
+
+
+
 export const UpdatePendingInventoryPurchaseMaterialTypeParams = zod.object({
   "id": zod.coerce.number().int().min(1)
 })

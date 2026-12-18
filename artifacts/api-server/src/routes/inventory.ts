@@ -15,13 +15,16 @@ import {
   UpdatePendingInventoryPurchaseMaterialTypeParams,
   UpdatePendingInventoryPurchaseMaterialTypeBody,
   UpdatePendingInventoryPurchaseMaterialTypeResponse,
+  RevertPendingInventoryPurchaseParams,
+  RevertPendingInventoryPurchaseResponse,
   MergeInventorySupplierParams,
   MergeInventorySupplierBody,
   MergeInventorySupplierResponse,
 } from "@workspace/api-zod";
 import {
   adoptPendingInventoryPayment, pendingInventoryPaymentCondition, listPendingInventoryPurchases,
-  pendingPurchaseSuggestions, reclassifyPendingInventoryPurchase, syncPaidInventoryPurchaseAccounting,
+  pendingPurchaseSuggestions, reclassifyPendingInventoryPurchase, revertPendingInventoryPurchase,
+  syncPaidInventoryPurchaseAccounting,
 } from "../lib/pending-inventory-purchases.js";
 import {
   inventoryPurchaseBankLinks,
@@ -232,6 +235,23 @@ router.get("/inventory/pending-purchases/:id/suggestions", async (req, res, next
     if (!rows) return res.status(409).json({ error: "Бүртгэлгүй худалдан авалт өөрчлөгдсөн байна. Дахин ачаална уу." });
     return res.json(ListPendingPurchaseSuggestionsResponse.parse(rows));
   } catch (error) { return next(error); }
+});
+
+router.post("/inventory/pending-purchases/:id/revert", async (req, res, next) => {
+  try {
+    const session = await getStaffSession(req);
+    if (!hasEditAccess(session, "/inventory", ["admin", "warehouse"], "purchases")) {
+      return res.status(403).json({ error: "Хүлээгдэж буй гүйлгээ буцаах эрхгүй" });
+    }
+    const { id } = RevertPendingInventoryPurchaseParams.parse(req.params);
+    const result = await revertPendingInventoryPurchase(id, session?.id ?? null);
+    if (result === "missing") return res.status(404).json({ error: "Банкны гүйлгээ олдсонгүй" });
+    if (result === "closed") return res.status(409).json({ error: "Өндөрлөсөн өдрийн гүйлгээг буцаах боломжгүй" });
+    if (result === "not_pending") return res.status(409).json({ error: "Бүртгэл хүлээгдэж буй гүйлгээ биш эсвэл аль хэдийн өөрчлөгдсөн байна" });
+    return res.json(RevertPendingInventoryPurchaseResponse.parse(result));
+  } catch (error) {
+    return next(error);
+  }
 });
 
 router.patch("/inventory/pending-purchases/:id/material-type", async (req, res, next) => {

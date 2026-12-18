@@ -237,6 +237,7 @@ import type {
   RebuildPayrollBalancesParams,
   ReclassifyInventoryPurchaseAsExpenseInput,
   RevertPayrollAdvanceApprovalParams,
+  RevertPendingInventoryPurchaseResult,
   Shift,
   ShiftInput,
   ShiftPlan,
@@ -10697,6 +10698,71 @@ export function useListPendingInventoryPurchases<TData = Awaited<ReturnType<type
 
 
 
+
+export const getRevertPendingInventoryPurchaseUrl = (id: number,) => {
+
+
+
+
+  return `/api/inventory/pending-purchases/${id}/revert`
+}
+
+export const revertPendingInventoryPurchase = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<RevertPendingInventoryPurchaseResult> => {
+
+  return customFetch<RevertPendingInventoryPurchaseResult>(getRevertPendingInventoryPurchaseUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevertPendingInventoryPurchaseMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revertPendingInventoryPurchase>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revertPendingInventoryPurchase>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['revertPendingInventoryPurchase'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revertPendingInventoryPurchase>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  revertPendingInventoryPurchase(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevertPendingInventoryPurchaseMutationResult = NonNullable<Awaited<ReturnType<typeof revertPendingInventoryPurchase>>>
+
+    export type RevertPendingInventoryPurchaseMutationError = ErrorType<void>
+
+    export const useRevertPendingInventoryPurchase = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revertPendingInventoryPurchase>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof revertPendingInventoryPurchase>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getRevertPendingInventoryPurchaseMutationOptions(options));
+    }
 
 export const getUpdatePendingInventoryPurchaseMaterialTypeUrl = (id: number,) => {
 

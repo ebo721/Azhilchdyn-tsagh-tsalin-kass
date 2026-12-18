@@ -3883,6 +3883,13 @@ export interface UpdatePendingInventoryPurchaseMaterialTypeInput {
   materialType: UpdatePendingInventoryPurchaseMaterialTypeInputMaterialType;
 }
 
+export interface RevertPendingInventoryPurchaseResult {
+  bankTransactionId: number;
+  deletedCashTransactionId: number;
+  voidedJournalEntryId: number;
+  reversalJournalEntryId: number;
+}
+
 export interface InventorySupplierMergeInput {
   /** @minimum 1 */
   targetSupplierId: number;
