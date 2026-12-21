@@ -9,6 +9,7 @@ import { Form } from '@/components/ui/form';
 import { CalendarDays, Check, Download, RefreshCw, Trash2, Search, LockKeyhole } from 'lucide-react';
 import { PayrollRegister, PayrollEmployee, PayrollValue, PayrollDetail } from '@/components/PayrollRegister';
 import { parsePayrollSection, payrollMonth } from '@/lib/payroll-sections';
+import { downloadPayrollAdvanceExcel } from '@/lib/payroll-advance-excel';
 import { downloadPayrollWorkbook, downloadSocialInsuranceReport, useRefreshEmployeePayroll } from '@workspace/api-client-react';
 import { getGetDashboardQueryKey, getGetPayrollAdvanceQueryKey, getGetPayrollQueryKey, getGetPayrollScheduleQueryKey, getListJournalReceivablesQueryKey, useApprovePayrollAdvance, useClosePayrollMonth, useReopenPayrollMonth, useGetAuthSession, useGetPayroll, useGetPayrollAdvance, useGetPayrollSchedule, useListCashClosures, useListJournalReceivables, useUpdatePayrollAdvancePayment, useUpdatePayrollSchedule, useUpsertPayrollAdjustment, type PayrollLine, type PayrollScheduleInput, type PayrollSummary } from '@workspace/api-client-react';
 import { ErrorBlock, LoadingBlock, Modal } from '@/components/ui-primitives';
@@ -270,7 +271,7 @@ export function Payroll() {
   const [balanceError, setBalanceError] = useState<string | null>(null);
   const balancesAbort = useRef<AbortController | null>(null);
   useEffect(() => () => balancesAbort.current?.abort(), []);
-  const [downloadingReport, setDownloadingReport] = useState<'payroll' | 'insurance' | null>(null);
+  const [downloadingReport, setDownloadingReport] = useState<'payroll' | 'insurance' | 'advance' | null>(null);
   const [reportError, setReportError] = useState<string | null>(null);
   const month = payrollMonth(search, currentMonth());
   const setMonth = (next: string) => {
@@ -470,6 +471,26 @@ export function Payroll() {
       setDownloadingReport(null);
     }
   };
+  const downloadAdvanceReport = async () => {
+    setDownloadingReport('advance');
+    setReportError(null);
+    const targetMonth = month;
+    try {
+      await downloadPayrollAdvanceExcel({
+        month: targetMonth,
+        periodStart: activePeriod?.periodStart,
+        advancePeriodEnd: activePeriod?.advancePeriodEnd,
+        approved: advanceQuery.data?.approved,
+        approvalDate: advanceQuery.data?.approvalDate,
+        lines: filteredAdvanceLines,
+        overrideAmounts: advanceAmounts,
+      });
+    } catch (error) {
+      if (selectedMonth.current === targetMonth) setReportError(error instanceof Error ? error.message : 'Урьдчилгаа цалингийн Excel татаж чадсангүй.');
+    } finally {
+      setDownloadingReport(null);
+    }
+  };
   const prepareBalances = async () => {
     if (closed) return;
     const targetMonth = month;
@@ -591,9 +612,15 @@ export function Payroll() {
         {advanceQuery.data?.approved ? <Button size="sm" variant="outline" onClick={revertApproval} disabled={revertAdvanceApproval.isPending || closed} data-testid="button-revert-payroll-advance">Батлалт устгах хүсэлт</Button> : <><input aria-label="Батлах огноо" type="date" value={advanceApprovalDate} onChange={e => setAdvanceApprovalDate(e.target.value)} className="h-9 rounded-lg border border-input bg-card px-2 text-xs" data-testid="input-payroll-advance-approval-date" /><Button size="sm" onClick={approve} disabled={approveAdvance.isPending || advanceQuery.isLoading || advanceQuery.isError || closed} data-testid="button-approve-payroll-advance">Урьдчилгаа батлах</Button></>}
       </div></details>}
       {canClose && query.data && !query.isError && <Button size="icon" title={closed ? 'Сар нээх' : 'Сар хаах'} aria-label={closed ? 'Сар нээх' : 'Сар хаах'} onClick={closed ? reopenMonth : closeMonth} disabled={closePayroll.isPending || reopenPayroll.isPending} data-testid={closed ? 'button-reopen-payroll-month' : 'button-close-payroll-month'}><LockKeyhole className="size-4" /></Button>}
-      {(role === 'admin' || role === 'accountant') && <details className="relative shrink-0"><summary className="grid size-9 cursor-pointer list-none place-items-center rounded-lg border border-border" aria-label="Цалингийн тайлан экспортлох"><Download className="size-4" /></summary><div className="absolute left-0 top-11 z-30 grid w-64 gap-2 rounded-xl border border-border bg-card p-3 shadow-lg">
-        <Button onClick={() => void downloadReport('payroll')} variant="outline" disabled={downloadingReport !== null || query.isFetching || query.isError} data-testid="button-download-payroll-workbook">Цалингийн хүснэгт · Excel</Button>
-        <Button onClick={() => void downloadReport('insurance')} variant="outline" disabled={downloadingReport !== null || query.isFetching || query.isError} data-testid="button-download-insurance-report">НДШ тайлан · Excel</Button>
+      {(role === 'admin' || role === 'accountant') && <details className="relative shrink-0"><summary className="grid size-9 cursor-pointer list-none place-items-center rounded-lg border border-border" aria-label={showAdvance ? 'Урьдчилгаа цалингийн тайлан экспортлох' : 'Цалингийн тайлан экспортлох'}><Download className="size-4" /></summary><div className="absolute left-0 top-11 z-30 grid w-64 gap-2 rounded-xl border border-border bg-card p-3 shadow-lg">
+        {showAdvance ? (
+          <Button onClick={() => void downloadAdvanceReport()} variant="outline" disabled={downloadingReport !== null || advanceQuery.isLoading || advanceQuery.isError || filteredAdvanceLines.length === 0} data-testid="button-download-advance-workbook">Урьдчилгаа цалин · Excel</Button>
+        ) : (
+          <>
+            <Button onClick={() => void downloadReport('payroll')} variant="outline" disabled={downloadingReport !== null || query.isFetching || query.isError} data-testid="button-download-payroll-workbook">Цалингийн хүснэгт · Excel</Button>
+            <Button onClick={() => void downloadReport('insurance')} variant="outline" disabled={downloadingReport !== null || query.isFetching || query.isError} data-testid="button-download-insurance-report">НДШ тайлан · Excel</Button>
+          </>
+        )}
       </div></details>}
       {canEditPayroll && <Button size="icon" variant="outline" onClick={() => setShowScheduleSettings(true)} title="Цалингийн хуваарь" aria-label="Цалингийн хуваарь" data-testid="button-payroll-schedule-settings"><CalendarDays className="size-4" /></Button>}
       {canEditPayroll && <PayrollOpeningBalances compact month={month} role={role} closed={closed} openingBalanceMonth={query.data?.openingBalanceMonth} reviewRequiredCount={reviewBlockedCount} legacyAvailable={!query.data?.openingBalanceMonth} />}

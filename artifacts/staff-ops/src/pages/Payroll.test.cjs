@@ -258,3 +258,20 @@ test('adjustment shows the full recipient account without truncation or masking'
   assert.match(renderAdjustment(''), /Бүртгээгүй/);
   assert.match(renderAdjustment('001234567890'), />001234567890<\/p>/);
 });
+
+test('advance payroll section exports only the advance salary Excel table', () => {
+  renderAdvanceSection = true;
+  advanceLines = [
+    { employeeId: 1, employeeName: 'Advance fixture', employeeType: 'office', advanceAmount: 500000, paid: false },
+  ];
+  try {
+    const html = render([]);
+    assert.match(html, /data-testid="button-download-advance-workbook"/);
+    assert.match(html, /Урьдчилгаа цалин · Excel/);
+    assert.doesNotMatch(html, /data-testid="button-download-payroll-workbook"/);
+    assert.doesNotMatch(html, /data-testid="button-download-insurance-report"/);
+  } finally {
+    renderAdvanceSection = false;
+    advanceLines = [];
+  }
+});
