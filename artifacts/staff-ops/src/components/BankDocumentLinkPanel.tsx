@@ -10,6 +10,8 @@ import {
   getListFixedAssetsQueryKey,
   getListInventoryPurchasesQueryKey,
   getListJournalEntriesQueryKey,
+  getListJournalPayablesQueryKey,
+  getListJournalReceivablesQueryKey,
   getListOperatingExpensesQueryKey,
   useLinkBankTransactionExpense,
   useLinkBankTransactionFixedAsset,
@@ -24,6 +26,7 @@ import {
   type InventoryPurchaseItemInputUnit,
 } from '@workspace/api-client-react';
 import { money } from '@/lib/app-shared';
+import { confirmPurchaseLinkDifference, evaluatePurchaseLinkDifference } from '@/lib/purchase-link-difference';
 import { FixedAssetDetailsFields } from './FixedAssetDetailsFields';
 import type { FixedAssetDetailsInput } from '@workspace/api-client-react';
 
@@ -84,20 +87,19 @@ export function BankDocumentLinkPanel({
     () => (purchases.data ?? []).filter((item) =>
       !item.paymentDate && item.date <= row.date
       && (!initialPurchaseMaterialType || item.materialType === initialPurchaseMaterialType)
-      && Math.round(item.totalAmount * 100) > 0
-      && Math.round(item.totalAmount * 100) <= Math.round(row.amount * 100)),
-    [purchases.data, row.date, row.amount, initialPurchaseMaterialType],
+      && Math.round(item.totalAmount * 100) > 0),
+    [purchases.data, row.date, initialPurchaseMaterialType],
   );
-  const selectedPurchaseTotalCents = unpaidPurchases
-    .filter((item) => selectedPurchaseIds.includes(item.id))
-    .reduce((total, item) => total + Math.round(item.totalAmount * 100), 0);
-  const selectedPurchaseMaterialTypes = new Set(unpaidPurchases
-    .filter((item) => selectedPurchaseIds.includes(item.id))
-    .map((item) => item.materialType));
+  const selectedPurchases = unpaidPurchases.filter((item) => selectedPurchaseIds.includes(item.id));
+  const selectedPurchaseMaterialTypes = new Set(selectedPurchases.map((item) => item.materialType));
   const bankAmountCents = Math.round(row.amount * 100);
-  const selectedPurchasesMatch = selectedPurchaseIds.length > 0
-    && selectedPurchaseTotalCents === bankAmountCents
-    && selectedPurchaseMaterialTypes.size === 1;
+  const purchaseDiff = evaluatePurchaseLinkDifference(
+    row.amount,
+    selectedPurchases.map((item) => ({ totalAmount: item.totalAmount, supplierName: item.supplierName || item.documentName || '' })),
+  );
+  const selectedPurchasesMatch = selectedPurchases.length > 0
+    && selectedPurchaseMaterialTypes.size === 1
+    && purchaseDiff.canLink;
   const unlinkedFixedAssets = useMemo(
     () => (fixedAssets.data ?? [])
       .filter((item) => item.bankTransactionId === null && (item.payableId ?? null) === null)
@@ -136,7 +138,8 @@ export function BankDocumentLinkPanel({
   const invalidate = () => {
     [getListBankTransactionJournalReviewQueryKey(), getListBankTransactionsQueryKey(), getListCashTransactionsQueryKey(),
       getListInventoryPurchasesQueryKey(), getListOperatingExpensesQueryKey(), getListFixedAssetsQueryKey(),
-      getListJournalEntriesQueryKey(), getListChartOfAccountsQueryKey()]
+      getListJournalEntriesQueryKey(), getListJournalReceivablesQueryKey(), getListJournalPayablesQueryKey(),
+      getListChartOfAccountsQueryKey()]
       .forEach((queryKey) => qc.invalidateQueries({ queryKey }));
   };
   const done = () => { invalidate(); onLinked?.(); onClose(); };
@@ -154,10 +157,12 @@ export function BankDocumentLinkPanel({
   };
   const submitSelectedPurchases = () => {
     if (!selectedPurchasesMatch || linking) return;
+    if (!confirmPurchaseLinkDifference(purchaseDiff)) return;
+    const allowDifference = purchaseDiff.diffCents !== 0;
     if (selectedPurchaseIds.length === 1) {
-      linkPurchase.mutate({ id: row.id, data: { inventoryPurchaseId: selectedPurchaseIds[0] } }, { onSuccess: done });
+      linkPurchase.mutate({ id: row.id, data: { inventoryPurchaseId: selectedPurchaseIds[0], allowDifference } }, { onSuccess: done });
     } else {
-      linkPurchases.mutate({ id: row.id, data: { inventoryPurchaseIds: selectedPurchaseIds } }, { onSuccess: done });
+      linkPurchases.mutate({ id: row.id, data: { inventoryPurchaseIds: selectedPurchaseIds, allowDifference } }, { onSuccess: done });
     }
   };
   const submitExpense = (event: FormEvent) => {
@@ -285,7 +290,7 @@ export function BankDocumentLinkPanel({
             <div className="mb-4 space-y-3 rounded-lg border border-border/70 bg-background p-3">
               <div>
                 <p className="text-xs font-semibold">Төлөгдөөгүй худалдан авалтуудаас сонгох</p>
-                  <p className="text-xs text-muted-foreground">Нэг төрлийн материалын нэг буюу хэд хэдэн баримтыг бүтнээр нь холбоно. Баримтын огноо банкны төлбөрийн өдрөөс хойш биш, нийлбэр нь банкны дүнтэй яг тэнцүү байх ёстой.</p>
+                  <p className="text-xs text-muted-foreground">Нэг төрлийн материалын нэг буюу хэд хэдэн баримтыг сонгож холбоно. Дүн зөрвөл зөрүүг тухайн харилцагчийн авлага (1200) эсвэл өглөг (2000) болгон бүртгэнэ.</p>
               </div>
               {unpaidPurchases.length === 0 ? (
                  <p className="text-xs text-muted-foreground">Энэ өдөр эсвэл өмнө нь бүртгэсэн тохирох төлөгдөөгүй худалдан авалт алга.</p>
@@ -308,13 +313,26 @@ export function BankDocumentLinkPanel({
                 </div>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">
-                <p className={selectedPurchasesMatch ? 'text-xs font-semibold text-emerald-700' : 'text-xs text-muted-foreground'}>
-                  Сонгосон: {money(selectedPurchaseTotalCents / 100)} · Зөрүү: {money((bankAmountCents - selectedPurchaseTotalCents) / 100)}
+                <p className={purchaseDiff.exactMatch ? 'text-xs font-semibold text-emerald-700' : purchaseDiff.canLinkWithDiff ? 'text-xs font-semibold text-amber-800' : 'text-xs text-muted-foreground'}>
+                  Сонгосон: {money(purchaseDiff.selectedTotal)} · Зөрүү: {purchaseDiff.diffCents > 0 ? '+' : purchaseDiff.diffCents < 0 ? '−' : ''}{money(purchaseDiff.absDiff)}
                 </p>
                 <Button type="button" size="sm" disabled={!selectedPurchasesMatch || linking} onClick={submitSelectedPurchases} data-testid={`button-link-selected-purchases-${row.id}`}>
-                  {linking ? 'Хадгалж байна...' : existingPurchasesOnly ? 'Хадгалах' : `${selectedPurchaseIds.length} худалдан авалт холбох`}
+                  {linking ? 'Хадгалж байна...' : purchaseDiff.diffCents !== 0
+                    ? (purchaseDiff.diffCents > 0 ? 'Авлага үүсгэж холбох' : 'Өглөг үүсгэж холбох')
+                    : existingPurchasesOnly ? 'Хадгалах' : `${selectedPurchaseIds.length} худалдан авалт холбох`}
                 </Button>
               </div>
+              {purchaseDiff.canLinkWithDiff && purchaseDiff.singleSupplierName && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950" role="status" data-testid={`bank-link-purchase-difference-warning-${row.id}`}>
+                  <strong>Анхаар — Дүн зөрүүтэй байна:</strong>{' '}
+                  {purchaseDiff.diffCents > 0
+                    ? <>Банкнаас <strong className="font-mono">{money(purchaseDiff.absDiff)}</strong> илүү төлөгдсөн тул холбоход <strong>{purchaseDiff.singleSupplierName}</strong> харилцагчийн <strong>АВЛАГА (1200)</strong> болж бүртгэгдэнэ.</>
+                    : <>Банкнаас <strong className="font-mono">{money(purchaseDiff.absDiff)}</strong> дутуу төлөгдсөн тул зөрүү нь <strong>{purchaseDiff.singleSupplierName}</strong> харилцагчийн <strong>ӨГЛӨГ (2000)</strong> болж бүртгэгдэнэ.</>}
+                </div>
+              )}
+              {purchaseDiff.mixedSuppliers && (
+                <p className="text-xs text-destructive" role="alert">Дүн зөрүүтэй үед өөр өөр харилцагчийн баримтыг хамт холбох боломжгүй. Ижил харилцагчийн баримтууд сонгоно уу.</p>
+              )}
                {selectedPurchaseMaterialTypes.size > 1 && <p className="text-xs text-destructive">Бараа материал, хангамжийн баримтыг нэг төлбөрт холих боломжгүй.</p>}
             </div>
           )}

@@ -2348,6 +2348,7 @@ export interface BankTransactionJournalReviewItem {
 export interface ExistingInventoryPurchaseLink {
   /** @minimum 1 */
   inventoryPurchaseId: number;
+  allowDifference?: boolean;
 }
 
 export type InventoryPurchaseInputMaterialType = typeof InventoryPurchaseInputMaterialType[keyof typeof InventoryPurchaseInputMaterialType];

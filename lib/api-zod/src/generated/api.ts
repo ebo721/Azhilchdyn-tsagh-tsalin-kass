@@ -3678,7 +3678,8 @@ export const linkBankTransactionPurchaseBodyTwoItemsItemUnitPriceMin = 0;
 
 
 export const LinkBankTransactionPurchaseBody = zod.union([zod.object({
-  "inventoryPurchaseId": zod.number().int().min(1)
+  "inventoryPurchaseId": zod.number().int().min(1),
+  "allowDifference": zod.boolean().optional()
 }),zod.object({
   "materialType": zod.enum(['food', 'supply']),
   "supplierName": zod.string().min(1),

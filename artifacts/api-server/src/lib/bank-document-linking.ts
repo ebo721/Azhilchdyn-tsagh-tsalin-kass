@@ -190,7 +190,7 @@ export async function linkBankPurchases(
     const totalCents = purchases.reduce((sum, purchase) => sum + cents(Number(purchase.totalAmount)), 0);
     const bankCents = cents(Number(bank.amount));
     if (purchases.some((purchase) => purchase.paymentDate !== null || purchase.journalEntryId !== null || purchase.date > date)
-      || (totalCents !== bankCents && !(completePending && allowDifference))) return "purchase_conflict";
+      || (totalCents !== bankCents && !allowDifference)) return "purchase_conflict";
     const diffLineResult = await buildSupplierDifferenceLine(tx, purchases, bankCents, totalCents);
     if (!diffLineResult.ok) return diffLineResult.error;
     const materialTypes = new Set(purchases.map((purchase) => purchase.materialType));
@@ -488,7 +488,7 @@ export async function linkBankPurchase(
     const date = bank.transactionAt.toISOString().slice(0, 10);
     if ("inventoryPurchaseId" in input) {
       if ((await inventoryReceivableSettlements(tx, [purchase.id])).length) return "purchase_conflict";
-      const allowDifference = completePending && Boolean(input.allowDifference);
+      const allowDifference = Boolean(input.allowDifference);
       if (purchase.paymentDate !== null || purchase.date > date
         || (money(Number(purchase.totalAmount)) !== money(Number(bank.amount)) && !allowDifference)) return "purchase_conflict";
       const [cashLink] = await tx.select({ id: cashTransactionsTable.id }).from(cashTransactionsTable)
@@ -588,6 +588,10 @@ export async function linkBankPurchase(
     }
     const canonicalPurchaseAccount = await inventoryPurchaseAccount(tx, purchase.materialType);
     if (purchase.accountId !== canonicalPurchaseAccount.id) return "purchase_conflict";
+    const bankCents = cents(Number(bank.amount));
+    const purchaseCents = cents(Number(purchase.totalAmount));
+    const diffLineResult = await buildSupplierDifferenceLine(tx, [purchase], bankCents, purchaseCents);
+    if (!diffLineResult.ok) return diffLineResult.error;
     const category = inventoryMaterialLabel(purchase.materialType);
     const cashAccount = await cashAccountForCategory(tx, category);
     const [cash] = await tx.insert(cashTransactionsTable).values({ type: "expense", category, accountId: cashAccount?.id ?? null, description: purchase.documentName, amount, date, sourceType: "inventory_purchase", sourceKey: `purchase:${purchase.id}`, bankTransactionId: id, bankVerifiedAt: new Date() }).returning();
@@ -596,10 +600,21 @@ export async function linkBankPurchase(
     const [settlement] = await tx.select().from(chartOfAccountsTable).where(and(eq(chartOfAccountsTable.code, "1010"), eq(chartOfAccountsTable.type, "asset"), eq(chartOfAccountsTable.isActive, true)));
     const [inventory] = await tx.select().from(chartOfAccountsTable).where(and(eq(chartOfAccountsTable.id, purchase.accountId), eq(chartOfAccountsTable.isActive, true)));
     if (!settlement || !inventory) throw new Error("Inventory or bank account is missing or inactive");
-    const posting = await postJournalEntry(tx, { date, description: purchase.documentName, sourceType: "inventory_purchase", sourceId: purchase.id, createdBy: null, lines: [{ accountId: inventory.id, debit: amount, credit: 0 }, { accountId: settlement.id, debit: 0, credit: amount }] });
+    const journalLines: Array<{
+      accountId: number;
+      debit: number;
+      credit: number;
+      memo?: string;
+      allocation?: { kind: "create"; partyType: "supplier"; supplierId: number };
+    }> = [
+      { accountId: inventory.id, debit: purchaseCents / 100, credit: 0, memo: purchase.documentName },
+      { accountId: settlement.id, debit: 0, credit: bankCents / 100, memo: "Банкны гүйлгээ" },
+    ];
+    if (diffLineResult.line) journalLines.push(diffLineResult.line);
+    const posting = await postJournalEntry(tx, { date, description: purchase.documentName, sourceType: "inventory_purchase", sourceId: purchase.id, createdBy: userId, lines: journalLines });
     if (posting.status !== "posted") throw new Error("Inventory purchase journal entry must be balanced");
     await linkSettlementJournal(tx, cash.id, posting.journalEntryId);
-    await tx.update(inventoryPurchasesTable).set({ paymentDate: date, paymentAmount: amount }).where(eq(inventoryPurchasesTable.id, purchase.id));
+    await tx.update(inventoryPurchasesTable).set({ paymentDate: date, paymentAmount: purchaseCents / 100 }).where(eq(inventoryPurchasesTable.id, purchase.id));
     return { bankTransactionId: id, inventoryPurchaseId: purchase.id, cashTransactionId: cash.id, journalEntryId: posting.journalEntryId };
   });
 }
