@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { ErrorBlock, LoadingBlock } from '@/components/ui-primitives';
 import { dateLabel } from '@/lib/app-shared';
+import { confirmPurchaseLinkDifference, evaluatePurchaseLinkDifference } from '@/lib/purchase-link-difference';
 
 const formatMoney = (value: number) => `${new Intl.NumberFormat('mn-MN', { maximumFractionDigits: 2 }).format(value)} ₮`;
 
@@ -30,15 +31,11 @@ export function PendingPurchaseSuggestions({ pending, onLinked, onBusyChange, di
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const rows = query.data ?? [];
   const selectedRows = rows.filter((row) => selectedIds.includes(row.id) && row.sameType);
-  const selectedTotal = selectedRows.reduce((sum, row) => sum + row.totalAmount, 0);
-  const diffCents = Math.round(pending.amount * 100) - Math.round(selectedTotal * 100);
-  const absDiff = Math.abs(diffCents) / 100;
-  const exactMatch = selectedRows.length > 0 && diffCents === 0;
-  const normalizeSupplier = (name: string) => name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('mn-MN');
-  const selectedSuppliers = [...new Set(selectedRows.map((row) => normalizeSupplier(row.documentName)))];
-  const singleSupplierName = selectedRows.length > 0 && selectedSuppliers.length === 1 ? selectedRows[0].documentName : null;
-  const canLinkWithDiff = selectedRows.length > 0 && diffCents !== 0 && singleSupplierName !== null;
-  const canLink = exactMatch || canLinkWithDiff;
+  const diff = evaluatePurchaseLinkDifference(
+    pending.amount,
+    selectedRows.map((row) => ({ totalAmount: row.totalAmount, supplierName: row.documentName })),
+  );
+  const { selectedTotal, diffCents, absDiff, exactMatch, singleSupplierName, canLink } = diff;
 
   const toggleSelection = (id: number) => {
     singleMutation.reset();
@@ -48,18 +45,7 @@ export function PendingPurchaseSuggestions({ pending, onLinked, onBusyChange, di
 
   const link = () => {
     if (!canLink) return;
-    if (diffCents !== 0 && singleSupplierName) {
-      const kindLabel = diffCents > 0 ? 'АВЛАГА (1200 — илүү төлөлт)' : 'ӨГЛӨГ (2000 — дутуу төлөлт)';
-      const confirmed = window.confirm(
-        `Дүн зөрүүтэй холболт баталгаажуулах:\n\n`
-        + `• Банкны дүн: ${formatMoney(pending.amount)}\n`
-        + `• Падааны нийлбэр: ${formatMoney(selectedTotal)}\n`
-        + `• Зөрүү: ${formatMoney(absDiff)}\n`
-        + `• Харилцагч: ${singleSupplierName}\n\n`
-        + `Зөрүүг "${singleSupplierName}" харилцагчийн ${kindLabel} болгон хадгалж холбох уу?`,
-      );
-      if (!confirmed) return;
-    }
+    if (!confirmPurchaseLinkDifference(diff)) return;
     const onSuccess = async () => {
       await qc.invalidateQueries();
       onLinked();

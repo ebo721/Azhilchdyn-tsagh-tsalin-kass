@@ -5386,6 +5386,7 @@ components:
       required: [inventoryPurchaseId]
       properties:
         inventoryPurchaseId: { type: integer, minimum: 1 }
+        allowDifference: { type: boolean }
     BankPurchaseLinkInput:
       anyOf:
         - $ref: "#/components/schemas/ExistingInventoryPurchaseLink"

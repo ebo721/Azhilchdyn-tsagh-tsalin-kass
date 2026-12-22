@@ -476,10 +476,17 @@ router.get("/bank-transactions/journal-review", async (_req, res, next) => {
 router.post("/bank-transactions/:id/link-purchase", async (req, res, next) => {
   try {
     const { id } = LinkBankTransactionPurchaseParams.parse(req.params);
-    const result = await linkBankPurchase(id, LinkBankTransactionPurchaseBody.parse(req.body));
+    const session = await getStaffSession(req);
+    const result = await linkBankPurchase(id, LinkBankTransactionPurchaseBody.parse(req.body), false, session?.id ?? null);
     if (typeof result === "string") {
-      const status = result === "missing_bank" || result === "missing_purchase" ? 404 : result === "bank_resolved" || result === "purchase_conflict" || result === "fixed_asset_document_required" || result === "closed" ? 409 : 400;
-      return res.status(status).json({ error: result === "fixed_asset_document_required" ? fixedAssetDocumentMessage : result });
+      const status = result === "missing_bank" || result === "missing_purchase" ? 404
+        : result === "bank_resolved" || result === "purchase_conflict" || result === "purchase_mixed_suppliers" || result === "fixed_asset_document_required" || result === "closed" ? 409 : 400;
+      const errorMessage = result === "fixed_asset_document_required"
+        ? fixedAssetDocumentMessage
+        : result === "purchase_mixed_suppliers"
+          ? "Дүн зөрүүтэй холболтод харилцагчийн нэр тодорхой бөгөөд нэг харилцагчийн баримтууд байх ёстой"
+          : result;
+      return res.status(status).json({ error: errorMessage });
     }
     return res.json(LinkBankTransactionPurchaseResponse.parse(result));
   } catch (error) {
@@ -492,21 +499,24 @@ router.post("/bank-transactions/:id/link-purchase", async (req, res, next) => {
 router.post("/bank-transactions/:id/link-purchases", async (req, res, next) => {
   try {
     const { id } = LinkBankTransactionPurchasesParams.parse(req.params);
-    const { inventoryPurchaseIds } = LinkBankTransactionPurchasesBody.parse(req.body);
+    const { inventoryPurchaseIds, allowDifference } = LinkBankTransactionPurchasesBody.parse(req.body);
     if (new Set(inventoryPurchaseIds).size !== inventoryPurchaseIds.length) {
       res.status(400).json({ error: "Худалдан авалтын давхардсан дугаар байна" });
       return;
     }
-    const result = await linkBankPurchases(id, inventoryPurchaseIds);
+    const session = await getStaffSession(req);
+    const result = await linkBankPurchases(id, inventoryPurchaseIds, false, session?.id ?? null, Boolean(allowDifference));
     if (typeof result === "string") {
       const status = result === "missing_bank" || result === "missing_purchase"
         ? 404
-        : result === "bank_resolved" || result === "purchase_conflict" || result === "purchase_mixed_material_types" || result === "fixed_asset_document_required" || result === "closed"
+        : result === "bank_resolved" || result === "purchase_conflict" || result === "purchase_mixed_material_types" || result === "purchase_mixed_suppliers" || result === "fixed_asset_document_required" || result === "closed"
           ? 409
           : 400;
       res.status(status).json({ error: result === "fixed_asset_document_required" ? fixedAssetDocumentMessage : result === "purchase_mixed_material_types"
         ? "Нэг банкны төлбөрт зөвхөн ижил төрлийн бараа материал эсвэл хангамжийн баримтуудыг нэгтгэнэ үү"
-        : result });
+        : result === "purchase_mixed_suppliers"
+          ? "Дүн зөрүүтэй холболтод зөвхөн нэг харилцагчийн баримтуудыг нэгтгэнэ үү"
+          : result });
       return;
     }
     res.json(LinkBankTransactionPurchasesResponse.parse(result));

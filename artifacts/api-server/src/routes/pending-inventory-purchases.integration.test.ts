@@ -453,4 +453,61 @@ describe("bank purchases awaiting item details", () => {
     assert.ok(!listed.some((item: { id: number }) => item.id === row.id));
     assert.equal((await call(`/inventory/pending-purchases/${row.id}/revert`, "POST", undefined, "warehouse")).status, 409);
   });
+
+  it("supports direct bank-to-purchase linking with overpayment receivable (1200) and underpayment payable (2000)", async () => {
+    const createUnpaid = async (totalAmount: number, supplierName: string) => {
+      const [purchase] = await db.insert(inventoryPurchasesTable).values({
+        materialType: "food", totalAmount, paymentDate: null, date: "2098-06-14",
+        documentName: supplierName, accountId: accounts["1500"],
+      }).returning();
+      purchases.push(purchase.id);
+      return purchase.id;
+    };
+
+    // 1. Direct single link overpayment (bank 83.45 > invoice 50.00 -> receivable 33.45)
+    const b1 = await bank("1500");
+    const overP = await createUnpaid(50, `${prefix}-direct-over`);
+    assert.equal((await call(`/bank-transactions/${b1.id}/link-purchase`, "POST", { inventoryPurchaseId: overP })).status, 409);
+    const overRes = await call(`/bank-transactions/${b1.id}/link-purchase`, "POST", { inventoryPurchaseId: overP, allowDifference: true });
+    assert.equal(overRes.status, 200, await overRes.clone().text());
+    const overLinked = await overRes.json() as { journalEntryId: number; cashTransactionId: number };
+    journalIds.push(overLinked.journalEntryId);
+    cashIds.push(overLinked.cashTransactionId);
+    const [rec] = await db.select().from(receivablesTable).where(eq(receivablesTable.originJournalEntryId, overLinked.journalEntryId));
+    assert.ok(rec);
+    assert.equal(Number(rec.openAmount), 33.45);
+    assert.ok(rec.supplierId !== null);
+
+    // 2. Direct single link underpayment (bank 83.45 < invoice 120.00 -> payable 36.55)
+    const b2 = await bank("1500");
+    const underP = await createUnpaid(120, `${prefix}-direct-under`);
+    const underRes = await call(`/bank-transactions/${b2.id}/link-purchase`, "POST", { inventoryPurchaseId: underP, allowDifference: true });
+    assert.equal(underRes.status, 200, await underRes.clone().text());
+    const underLinked = await underRes.json() as { journalEntryId: number; cashTransactionId: number };
+    journalIds.push(underLinked.journalEntryId);
+    cashIds.push(underLinked.cashTransactionId);
+    const [pay] = await db.select().from(payablesTable).where(eq(payablesTable.journalEntryId, underLinked.journalEntryId));
+    assert.ok(pay);
+    assert.equal(Number(pay.remainingBalance), 36.55);
+    assert.equal(pay.partyType, "supplier");
+
+    // 3. Direct multi-purchase group underpayment (bank 83.45 < 50 + 60 = 110 -> payable 26.55) + group cancel
+    const b3 = await bank("1500");
+    const gp1 = await createUnpaid(50, `${prefix}-direct-grp`);
+    const gp2 = await createUnpaid(60, `${prefix}-direct-grp`);
+    const gpOther = await createUnpaid(60, `${prefix}-direct-other`);
+    assert.equal((await call(`/bank-transactions/${b3.id}/link-purchases`, "POST", { inventoryPurchaseIds: [gp1, gpOther], allowDifference: true })).status, 409);
+    const grpRes = await call(`/bank-transactions/${b3.id}/link-purchases`, "POST", { inventoryPurchaseIds: [gp1, gp2], allowDifference: true });
+    assert.equal(grpRes.status, 200, await grpRes.clone().text());
+    const grpLinked = await grpRes.json() as { journalEntryId: number; cashTransactionId: number };
+    journalIds.push(grpLinked.journalEntryId);
+    cashIds.push(grpLinked.cashTransactionId);
+    const [grpPay] = await db.select().from(payablesTable).where(eq(payablesTable.journalEntryId, grpLinked.journalEntryId));
+    assert.ok(grpPay);
+    assert.equal(Number(grpPay.remainingBalance), 26.55);
+    const cancelRes = await call(`/bank-transactions/${b3.id}/purchase-group`, "DELETE");
+    assert.equal(cancelRes.status, 200, await cancelRes.clone().text());
+    const [grpPayAfter] = await db.select().from(payablesTable).where(eq(payablesTable.id, grpPay.id));
+    assert.ok(!grpPayAfter || Number(grpPayAfter.remainingBalance) === 0);
+  });
 });

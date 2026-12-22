@@ -9,4 +9,5 @@
 export interface ExistingInventoryPurchaseLink {
   /** @minimum 1 */
   inventoryPurchaseId: number;
+  allowDifference?: boolean;
 }
