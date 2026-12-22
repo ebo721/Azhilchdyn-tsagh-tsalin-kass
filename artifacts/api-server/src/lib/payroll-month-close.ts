@@ -3,6 +3,7 @@ import { db, payrollMonthBalancesTable, payrollMonthClosuresTable } from "@works
 import { GetPayrollResponse } from "@workspace/api-zod";
 import { readSavedPayroll } from "./payroll-attendance-snapshot.js";
 import { readPayrollRegister } from "./payroll-register.js";
+import { refreshEmployeePayrollInTx } from "./payroll-employee-refresh.js";
 import { getPayrollAdvanceSummary } from "./payroll-calc-helpers.js";
 import { closingBalances } from "./payroll-balance-store.js";
 import { money } from "./date-utils.js";
@@ -20,9 +21,26 @@ export async function closePayrollMonth(month: string, userId: number) {
       .where(gt(payrollMonthClosuresTable.month, month)).limit(1)).length) {
       throw new PayrollClosureConflict("Дараагийн сар хаалттай байна. Хамгийн сүүлийн хаасан сараас эхлэн дахин нээнэ үү.");
     }
-    const payroll = await readSavedPayroll(month, tx);
+    let payroll = await readSavedPayroll(month, tx);
     if (payroll.attendanceNeedsRefresh) {
-      throw new PayrollClosureConflict("Эх бүртгэл өөрчлөгдсөн байна. «Цаг татах» дарж бодолтоо шалгасны дараа сарыг хаана уу.");
+      const register = await readPayrollRegister(month, tx);
+      if (register.attendanceNeedsRefresh) {
+        throw new PayrollClosureConflict("Эх бүртгэл өөрчлөгдсөн байна. «Цаг татах» дарж бодолтоо шалгасны дараа сарыг хаана уу.");
+      }
+      // Hidden non-register employees (0 earnings / carryforward-only) are not shown
+      // in the Payroll register UI, so «Цаг татах» cannot reach them. Refresh their
+      // carryforward entries here once every visible register line is up to date.
+      const hiddenStale = payroll.lines.filter(line => line.attendanceNeedsRefresh || line.openingBalanceReviewRequired);
+      if (hiddenStale.some(line => line.openingBalanceReviewRequired)) {
+        throw new PayrollClosureConflict("Эхний үлдэгдлийг баталгаажуулсны дараа сарыг хаана уу.");
+      }
+      for (const line of hiddenStale) {
+        await refreshEmployeePayrollInTx(tx, month, line.employeeId);
+      }
+      payroll = await readSavedPayroll(month, tx);
+      if (payroll.attendanceNeedsRefresh) {
+        throw new PayrollClosureConflict("Эх бүртгэл өөрчлөгдсөн байна. «Цаг татах» дарж бодолтоо шалгасны дараа сарыг хаана уу.");
+      }
     }
     const advance = await getPayrollAdvanceSummary(month, tx, { savedOnly: true });
     const lines = closingBalances(
@@ -31,8 +49,10 @@ export async function closePayrollMonth(month: string, userId: number) {
     );
     await tx.insert(payrollMonthBalancesTable).values({
       month, periodStart: payroll.periodStart, periodEnd: payroll.periodEnd, lines, dirty: false,
+      dirtyEmployeeIds: [], earningsDirtyEmployeeIds: [],
     }).onConflictDoUpdate({ target: payrollMonthBalancesTable.month, set: {
-      periodStart: payroll.periodStart, periodEnd: payroll.periodEnd, lines, dirty: false, updatedAt: new Date(),
+      periodStart: payroll.periodStart, periodEnd: payroll.periodEnd, lines, dirty: false,
+      dirtyEmployeeIds: [], earningsDirtyEmployeeIds: [], updatedAt: new Date(),
     } });
     const [closed] = await tx.insert(payrollMonthClosuresTable).values({ month, payroll, advance, closedBy: userId }).returning();
     // Later open financial records must explicitly absorb the newly finalized opening.
