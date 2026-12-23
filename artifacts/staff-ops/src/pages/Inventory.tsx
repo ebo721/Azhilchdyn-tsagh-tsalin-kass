@@ -13,7 +13,7 @@ import {
   type IssueFilters,
   type PurchaseFilters,
 } from '@/components/InventoryPurchaseToolbar';
-import { InventoryPurchaseList } from '@/components/InventoryPurchaseList';
+import { InventoryPurchaseList, type PurchaseSort, type PurchaseSortField } from '@/components/InventoryPurchaseList';
 import { InventoryPurchasePayment, invalidateInventoryPayments } from '@/components/InventoryPurchasePayment';
 import { InventorySectionSelect } from '@/components/InventorySectionSelect';
 import { inventorySectionHref, inventorySections, parseInventorySection, type InventorySection } from '@/lib/inventory-sections';
@@ -331,6 +331,12 @@ export function Inventory() {
   const [issueOpen, setIssueOpen] = useState(false);
   const [editingIssue, setEditingIssue] = useState<InventoryIssue | null>(null);
   const [purchasePage, setPurchasePage] = useState(1);
+  const [purchaseSort, setPurchaseSort] = useState<PurchaseSort>({ field: 'date', dir: 'desc' });
+  const togglePurchaseSort = (field: PurchaseSortField) => {
+    setPurchaseSort((prev) => prev.field === field
+      ? { field, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+      : { field, dir: 'desc' });
+  };
   const [reclassifyPurchase, setReclassifyPurchase] = useState<InventoryPurchase | null>(null);
   const rowEditHistoryRef = useRef<Record<string, PurchaseAmountField[]>>({});
   const form = useForm<InventoryForm>({
@@ -401,16 +407,29 @@ export function Inventory() {
   const purchaseSearch = purchaseFilters.search.trim().toLocaleLowerCase('mn-MN');
   const minPurchaseAmount = purchaseFilters.minAmount.trim() !== '' ? Number(purchaseFilters.minAmount) : Number.NaN;
   const maxPurchaseAmount = purchaseFilters.maxAmount.trim() !== '' ? Number(purchaseFilters.maxAmount) : Number.NaN;
-  const filteredPurchases = useMemo(() => (purchasesQuery.data ?? []).filter((purchase) => {
-    if (purchase.materialType !== materialTypeTab || !purchase.date.startsWith(purchaseMonth)) return false;
-    if (purchaseFilters.bank !== 'all' && (purchaseFilters.bank === 'linked') !== Boolean(purchase.bankConnection)) return false;
-    if (purchaseFilters.payment !== 'all' && (purchaseFilters.payment === 'paid') !== purchase.paid) return false;
-    if (purchaseFilters.receipt !== 'all' && (purchaseFilters.receipt === 'with') !== purchase.hasReceipt) return false;
-    if (Number.isFinite(minPurchaseAmount) && purchase.totalAmount < minPurchaseAmount) return false;
-    if (Number.isFinite(maxPurchaseAmount) && purchase.totalAmount > maxPurchaseAmount) return false;
-    if (!purchaseSearch) return true;
-    return [purchase.supplierName, purchase.documentNumber, ...purchase.items.map((item) => item.name)].join(' ').toLocaleLowerCase('mn-MN').includes(purchaseSearch);
-  }), [purchasesQuery.data, materialTypeTab, purchaseMonth, purchaseFilters.bank, purchaseFilters.payment, purchaseFilters.receipt, minPurchaseAmount, maxPurchaseAmount, purchaseSearch]);
+  const filteredPurchases = useMemo(() => {
+    const filtered = (purchasesQuery.data ?? []).filter((purchase) => {
+      if (purchase.materialType !== materialTypeTab || !purchase.date.startsWith(purchaseMonth)) return false;
+      if (purchaseFilters.bank !== 'all' && (purchaseFilters.bank === 'linked') !== Boolean(purchase.bankConnection)) return false;
+      if (purchaseFilters.payment !== 'all' && (purchaseFilters.payment === 'paid') !== purchase.paid) return false;
+      if (purchaseFilters.receipt !== 'all' && (purchaseFilters.receipt === 'with') !== purchase.hasReceipt) return false;
+      if (Number.isFinite(minPurchaseAmount) && purchase.totalAmount < minPurchaseAmount) return false;
+      if (Number.isFinite(maxPurchaseAmount) && purchase.totalAmount > maxPurchaseAmount) return false;
+      if (!purchaseSearch) return true;
+      return [purchase.supplierName, purchase.documentNumber, ...purchase.items.map((item) => item.name)].join(' ').toLocaleLowerCase('mn-MN').includes(purchaseSearch);
+    });
+    const mult = purchaseSort.dir === 'asc' ? 1 : -1;
+    return filtered.sort((a, b) => {
+      if (purchaseSort.field === 'amount') {
+        const diff = (a.totalAmount - b.totalAmount) * mult;
+        if (diff !== 0) return diff;
+        const dateDiff = b.date.localeCompare(a.date);
+        return dateDiff !== 0 ? dateDiff : b.id - a.id;
+      }
+      const dateDiff = a.date.localeCompare(b.date) * mult;
+      return dateDiff !== 0 ? dateDiff : (a.id - b.id) * mult;
+    });
+  }, [purchasesQuery.data, materialTypeTab, purchaseMonth, purchaseFilters.bank, purchaseFilters.payment, purchaseFilters.receipt, minPurchaseAmount, maxPurchaseAmount, purchaseSearch, purchaseSort]);
   const filteredPurchaseTotal = filteredPurchases.reduce((total, purchase) => total + purchase.totalAmount, 0);
   const filteredPurchaseAccounts = [...new Map(filteredPurchases
     .filter((purchase) => purchase.accountCode && purchase.accountName)
@@ -421,7 +440,7 @@ export function Inventory() {
   useEffect(() => {
     if (purchasePage > purchasePageCount) setPurchasePage(purchasePageCount);
   }, [purchasePage, purchasePageCount]);
-  useEffect(() => setPurchasePage(1), [materialTypeTab, purchaseMonth, purchaseFilters]);
+  useEffect(() => setPurchasePage(1), [materialTypeTab, purchaseMonth, purchaseFilters, purchaseSort]);
   useEffect(() => {
     // Return to the pending drawer once the registration modal closes (saved or cancelled).
     if (!open && returnToPendingDrawer.current) {
@@ -709,6 +728,7 @@ export function Inventory() {
         isLoading={purchasesQuery.isLoading} isError={purchasesQuery.isError} onRetry={() => purchasesQuery.refetch()}
         page={safePurchasePage} pageCount={purchasePageCount} pageSize={inventoryPurchasesPerPage} onPage={setPurchasePage}
         hasFilters={Boolean(purchaseSearch) || purchaseFilters.bank !== 'all' || purchaseFilters.payment !== 'all' || purchaseFilters.receipt !== 'all' || purchaseFilters.minAmount.trim() !== '' || purchaseFilters.maxAmount.trim() !== ''}
+        sort={purchaseSort} onSort={togglePurchaseSort}
         onOpen={setSelectedPurchase} onEdit={editPurchase} onReclassify={openReclassify} onDelete={deletePurchase} onPayment={togglePurchasePayment}
         paymentBusy={cancelPurchasePayment.isPending || cancelPurchaseGroup.isPending} deleteBusy={remove.isPending} readOnly={!canEditPurchases} canPay={canPayPurchases} />
       <PendingInventoryPurchasesDrawer open={pendingDrawerOpen} onOpenChange={setPendingDrawerOpen} month={purchaseMonth} materialType={materialTypeTab} monthLabel={`${mongolianMonthLabel(purchaseMonth)} · ${inventoryMaterialTypes.find((t) => t.value === materialTypeTab)?.label}`} canRegister={canEditPurchases} onRegister={openPendingPurchase} />

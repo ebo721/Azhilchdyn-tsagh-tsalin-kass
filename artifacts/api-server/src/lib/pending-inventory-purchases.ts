@@ -66,7 +66,6 @@ export async function pendingPurchaseSuggestions(id: number) {
     FROM inventory_purchases p
     WHERE p.payment_date IS NULL
       AND p.date <= ${pending.date}
-      AND (p.total_amount = ${pending.amount} OR p.material_type = ${pending.materialType})
       AND NOT EXISTS (SELECT 1 FROM cash_transactions c
         WHERE c.source_type = 'inventory_purchase'
           AND (c.source_key = 'purchase:' || p.id::text OR c.source_key LIKE 'purchase:' || p.id::text || ':bank:%'))

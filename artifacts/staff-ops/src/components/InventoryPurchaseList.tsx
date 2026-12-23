@@ -1,4 +1,4 @@
-import { ArrowRightLeft, ChevronRight, Eye, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowRightLeft, ArrowUp, ArrowUpDown, ChevronRight, Eye, MoreHorizontal, PackageOpen, Pencil, Trash2 } from 'lucide-react';
 import type { InventoryPurchase } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -7,7 +7,14 @@ import { PurchaseBankConnection } from '@/components/PurchaseBankConnection';
 import { AccountLabel } from '@/pages/Cash';
 import { dateLabel, money, exactMoney } from '@/lib/app-shared';
 import { cn } from '@/lib/utils';
-import { PackageOpen } from 'lucide-react';
+
+export type PurchaseSortField = 'date' | 'amount';
+export type PurchaseSort = { field: PurchaseSortField; dir: 'asc' | 'desc' };
+
+function SortIcon({ active, dir }: { active: boolean; dir: 'asc' | 'desc' }) {
+  if (!active) return <ArrowUpDown className="size-3 opacity-55" />;
+  return dir === 'asc' ? <ArrowUp className="size-3 text-primary" /> : <ArrowDown className="size-3 text-primary" />;
+}
 
 type Actions = {
   onOpen: (p: InventoryPurchase) => void; onEdit: (p: InventoryPurchase) => void; onReclassify: (p: InventoryPurchase) => void;
@@ -46,12 +53,15 @@ function RowMenu({ p, a }: { p: InventoryPurchase; a: Actions }) {
   </DropdownMenu>;
 }
 
-export function InventoryPurchaseList({ rows, totalCount, totalAmount, accounts, isLoading, isError, onRetry, page, pageCount, pageSize, onPage, hasFilters, ...a }: Actions & {
+export function InventoryPurchaseList({ rows, totalCount, totalAmount, accounts, isLoading, isError, onRetry, page, pageCount, pageSize, onPage, hasFilters, sort, onSort, ...a }: Actions & {
   rows: InventoryPurchase[]; totalCount: number; totalAmount: number; accounts: Array<{ code: string | null; name: string | null }>;
   isLoading: boolean; isError: boolean; onRetry: () => void; page: number; pageCount: number; pageSize: number; onPage: (p: number) => void; hasFilters: boolean;
+  sort: PurchaseSort; onSort: (field: PurchaseSortField) => void;
 }) {
   const from = totalCount ? (page - 1) * pageSize + 1 : 0;
   const to = Math.min(page * pageSize, totalCount);
+  const ariaSort = (field: PurchaseSortField): 'ascending' | 'descending' | 'none' =>
+    sort.field === field ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none';
   return <section aria-label="Бүртгэлтэй худалдан авалт" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card" data-testid="inventory-purchase-list">
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><h2 className="text-sm font-bold">Бүртгэлтэй худалдан авалт</h2><span className="font-mono text-xs text-muted-foreground" data-testid="text-inventory-purchase-count">{totalCount} бүртгэл</span><span className="text-xs text-muted-foreground">Нийт <strong className="font-mono text-primary" data-testid="value-inventory-purchase-total">{money(totalAmount)}</strong></span></div>
@@ -61,10 +71,15 @@ export function InventoryPurchaseList({ rows, totalCount, totalAmount, accounts,
       : isError ? <ErrorBlock onRetry={onRetry} />
       : !totalCount ? <EmptyState title="Худалдан авалт олдсонгүй" detail={hasFilters ? 'Хайлт эсвэл шүүлтүүрээ өөрчлөөд үзнэ үү.' : 'Сонгосон сар болон бараа материалын төрөлд тохирох худалдан авалт алга.'} icon={PackageOpen} />
       : <>
+        <div className="flex items-center gap-2 border-b border-border bg-secondary/30 px-3 py-2 text-xs md:hidden">
+          <span className="font-semibold text-muted-foreground">Эрэмбэлэх:</span>
+          <button type="button" onClick={() => onSort('date')} className={cn('inline-flex items-center gap-1 rounded-md border px-2 py-1 font-semibold', sort.field === 'date' ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-card text-foreground')} data-testid="sort-inventory-purchases-mobile-date">Огноо<SortIcon active={sort.field === 'date'} dir={sort.dir} /></button>
+          <button type="button" onClick={() => onSort('amount')} className={cn('inline-flex items-center gap-1 rounded-md border px-2 py-1 font-semibold', sort.field === 'amount' ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-card text-foreground')} data-testid="sort-inventory-purchases-mobile-amount">Дүн<SortIcon active={sort.field === 'amount'} dir={sort.dir} /></button>
+        </div>
         <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto md:hidden" data-testid="inventory-purchase-mobile-scroll">{rows.map((p) => <li key={p.id} className="p-3" data-testid={`inventory-purchase-mobile-${p.id}`}>
           <div className="flex items-start gap-2">
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => a.onOpen(p)}>
-              <div className="flex items-start justify-between gap-2"><p className="truncate text-sm font-bold">{p.supplierName}</p><p className="shrink-0 font-mono text-sm font-bold text-primary">{money(p.totalAmount)}</p></div>
+              <div className="flex items-start justify-between gap-2"><p className="truncate text-sm font-bold">{p.supplierName}</p><p className="shrink-0 font-mono text-sm font-bold text-primary">{exactMoney(p.totalAmount)}</p></div>
               <p className="mt-0.5 font-mono text-[11px] text-muted-foreground"><span data-testid={`text-inventory-purchase-mobile-document-${p.id}`}>{p.documentNumber}</span> · {dateLabel(p.date)}</p>
               <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid={`text-purchase-mobile-custodian-${p.id}`}>Хариуцагч: {p.responsibleName ?? '—'}</p>
             </button>
@@ -75,7 +90,7 @@ export function InventoryPurchaseList({ rows, totalCount, totalAmount, accounts,
         </li>)}</ul>
         <div className="hidden min-h-0 flex-1 overflow-auto md:block" data-testid="inventory-purchase-table-scroll">
           <table className="w-full min-w-[920px] text-left">
-            <thead className="sticky top-0 z-10 bg-secondary text-[10px] uppercase tracking-wider text-muted-foreground shadow-[0_1px_0_hsl(var(--border))]"><tr><th className="px-4 py-2.5">Харилцагч · Баримт</th><th className="px-3 py-2.5">Огноо</th><th className="px-3 py-2.5">Хариуцагч</th><th className="px-3 py-2.5 text-right">Дүн</th><th className="px-3 py-2.5">Төлөв</th><th className="px-3 py-2.5">Банк</th><th className="px-3 py-2.5 text-right">Үйлдэл</th></tr></thead>
+            <thead className="sticky top-0 z-10 bg-secondary text-[10px] uppercase tracking-wider text-muted-foreground shadow-[0_1px_0_hsl(var(--border))]"><tr><th className="px-4 py-2.5">Харилцагч · Баримт</th><th className="px-3 py-2.5" aria-sort={ariaSort('date')}><button type="button" onClick={() => onSort('date')} className={cn('inline-flex items-center gap-1 uppercase tracking-wider transition-colors hover:text-foreground', sort.field === 'date' && 'text-foreground')} data-testid="sort-inventory-purchases-date">Огноо<SortIcon active={sort.field === 'date'} dir={sort.dir} /></button></th><th className="px-3 py-2.5">Хариуцагч</th><th className="px-3 py-2.5 text-right" aria-sort={ariaSort('amount')}><button type="button" onClick={() => onSort('amount')} className={cn('ml-auto inline-flex items-center gap-1 uppercase tracking-wider transition-colors hover:text-foreground', sort.field === 'amount' && 'text-foreground')} data-testid="sort-inventory-purchases-amount">Дүн<SortIcon active={sort.field === 'amount'} dir={sort.dir} /></button></th><th className="px-3 py-2.5">Төлөв</th><th className="px-3 py-2.5">Банк</th><th className="px-3 py-2.5 text-right">Үйлдэл</th></tr></thead>
             <tbody className="divide-y divide-border">{rows.map((p) => <tr key={p.id} onClick={() => a.onOpen(p)} className="cursor-pointer transition-colors hover:bg-secondary/40" data-testid={`inventory-purchase-${p.id}`}>
               <td className="px-4 py-2"><button type="button" className="text-left text-sm font-semibold hover:underline focus-visible:underline focus-visible:outline-none" onClick={(e) => { e.stopPropagation(); a.onOpen(p); }}>{p.supplierName}</button><p className="whitespace-nowrap font-mono text-[11px] text-muted-foreground"><span data-testid={`text-inventory-purchase-document-${p.id}`}>{p.documentNumber}</span> · {p.items.length} бараа</p></td>
               <td className="whitespace-nowrap px-3 py-2 text-sm">{dateLabel(p.date)}</td>

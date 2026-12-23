@@ -84,22 +84,22 @@ export function BankDocumentLinkPanel({
     [expenses.data, row.date, row.amount],
   );
   const unpaidPurchases = useMemo(
-    () => (purchases.data ?? []).filter((item) =>
-      !item.paymentDate && item.date <= row.date
-      && (!initialPurchaseMaterialType || item.materialType === initialPurchaseMaterialType)
-      && Math.round(item.totalAmount * 100) > 0),
+    () => (purchases.data ?? [])
+      .filter((item) => !item.paymentDate && item.date <= row.date && Math.round(item.totalAmount * 100) > 0)
+      .sort((a, b) =>
+        Number(Boolean(initialPurchaseMaterialType && b.materialType === initialPurchaseMaterialType))
+        - Number(Boolean(initialPurchaseMaterialType && a.materialType === initialPurchaseMaterialType))
+        || b.date.localeCompare(a.date)
+        || b.id - a.id),
     [purchases.data, row.date, initialPurchaseMaterialType],
   );
   const selectedPurchases = unpaidPurchases.filter((item) => selectedPurchaseIds.includes(item.id));
-  const selectedPurchaseMaterialTypes = new Set(selectedPurchases.map((item) => item.materialType));
   const bankAmountCents = Math.round(row.amount * 100);
   const purchaseDiff = evaluatePurchaseLinkDifference(
     row.amount,
     selectedPurchases.map((item) => ({ totalAmount: item.totalAmount, supplierName: item.supplierName || item.documentName || '' })),
   );
-  const selectedPurchasesMatch = selectedPurchases.length > 0
-    && selectedPurchaseMaterialTypes.size === 1
-    && purchaseDiff.canLink;
+  const selectedPurchasesMatch = selectedPurchases.length > 0 && purchaseDiff.canLink;
   const unlinkedFixedAssets = useMemo(
     () => (fixedAssets.data ?? [])
       .filter((item) => item.bankTransactionId === null && (item.payableId ?? null) === null)
@@ -290,7 +290,7 @@ export function BankDocumentLinkPanel({
             <div className="mb-4 space-y-3 rounded-lg border border-border/70 bg-background p-3">
               <div>
                 <p className="text-xs font-semibold">Төлөгдөөгүй худалдан авалтуудаас сонгох</p>
-                  <p className="text-xs text-muted-foreground">Нэг төрлийн материалын нэг буюу хэд хэдэн баримтыг сонгож холбоно. Дүн зөрвөл зөрүүг тухайн харилцагчийн авлага (1200) эсвэл өглөг (2000) болгон бүртгэнэ.</p>
+                  <p className="text-xs text-muted-foreground">Бараа материал болон хангамжийн нэг буюу хэд хэдэн баримтыг сонгож холбоно. Дүн зөрвөл зөрүүг тухайн харилцагчийн авлага (1200) эсвэл өглөг (2000) болгон бүртгэнэ.</p>
               </div>
               {unpaidPurchases.length === 0 ? (
                  <p className="text-xs text-muted-foreground">Энэ өдөр эсвэл өмнө нь бүртгэсэн тохирох төлөгдөөгүй худалдан авалт алга.</p>
@@ -333,7 +333,6 @@ export function BankDocumentLinkPanel({
               {purchaseDiff.mixedSuppliers && (
                 <p className="text-xs text-destructive" role="alert">Дүн зөрүүтэй үед өөр өөр харилцагчийн баримтыг хамт холбох боломжгүй. Ижил харилцагчийн баримтууд сонгоно уу.</p>
               )}
-               {selectedPurchaseMaterialTypes.size > 1 && <p className="text-xs text-destructive">Бараа материал, хангамжийн баримтыг нэг төлбөрт холих боломжгүй.</p>}
             </div>
           )}
           {!existingPurchasesOnly && (type === 'expense' ? (
