@@ -1248,7 +1248,7 @@ describe("bank document linking", () => {
     assert.equal(lines.reduce((sum, line) => sum + Number(line.credit), 0), 60_000);
   });
 
-  it("rejects a mixed food and supply purchase group without claiming bank or purchases", async () => {
+  it("links a mixed food and supply purchase group with separate 1500 and 1510 debit lines and cancels cleanly", async () => {
     const [foodAccount] = await db.select({ id: chartOfAccountsTable.id })
       .from(chartOfAccountsTable).where(eq(chartOfAccountsTable.code, "1500"));
     const [supplyAccount] = await db.select({ id: chartOfAccountsTable.id })
@@ -1270,27 +1270,30 @@ describe("bank document linking", () => {
       headers: { cookie, "content-type": "application/json" },
       body: JSON.stringify({ inventoryPurchaseIds: [food.id, supply.id] }),
     });
-    assert.equal(response.status, 409);
+    assert.equal(response.status, 200, await response.clone().text());
+    const result = await response.json() as { cashTransactionId: number; journalEntryId: number };
+    cashIds.push(result.cashTransactionId);
+    journalIds.push(result.journalEntryId);
+    const [group] = await db.select({ id: inventoryPurchasePaymentGroupsTable.id })
+      .from(inventoryPurchasePaymentGroupsTable)
+      .where(eq(inventoryPurchasePaymentGroupsTable.bankTransactionId, bankId));
+    assert.ok(group);
+    paymentGroupIds.push(group.id);
 
-    const [unclaimed] = await db.select().from(bankTransactionsTable)
-      .where(eq(bankTransactionsTable.id, bankId));
-    assert.equal(unclaimed.cashTransactionId, null);
-    assert.equal(unclaimed.journalEntryId, null);
-    assert.equal(unclaimed.transferredAt, null);
-    const unchangedPurchases = await db.select().from(inventoryPurchasesTable)
-      .where(inArray(inventoryPurchasesTable.id, [food.id, supply.id]))
-      .orderBy(inventoryPurchasesTable.id);
-    assert.deepEqual(unchangedPurchases.map((purchase) => [purchase.paymentDate, purchase.paymentAmount]), [
-      [null, null], [null, null],
-    ]);
-    assert.equal((await db.select().from(cashTransactionsTable)
-      .where(eq(cashTransactionsTable.bankTransactionId, bankId))).length, 0);
-    assert.equal((await db.select().from(inventoryPurchasePaymentGroupsTable)
-      .where(eq(inventoryPurchasePaymentGroupsTable.bankTransactionId, bankId))).length, 0);
-    assert.equal((await db.select().from(journalEntriesTable).where(and(
-      eq(journalEntriesTable.sourceType, "inventory_purchase_group"),
-      eq(journalEntriesTable.sourceId, bankId),
-    ))).length, 0);
+    const lines = await db.select().from(journalLinesTable).where(eq(journalLinesTable.journalEntryId, result.journalEntryId));
+    assert.equal(lines.length, 3);
+    assert.equal(Number(lines.find((line) => line.accountId === foodAccount.id && Number(line.debit) > 0)?.debit), 25_000);
+    assert.equal(Number(lines.find((line) => line.accountId === supplyAccount.id && Number(line.debit) > 0)?.debit), 35_000);
+    assert.equal(lines.reduce((sum, line) => sum + Number(line.credit), 0), 60_000);
+
+    const cancel = await fetch(`${baseUrl}/api/bank-transactions/${bankId}/purchase-group`, {
+      method: "DELETE",
+      headers: { cookie },
+    });
+    assert.equal(cancel.status, 200, await cancel.clone().text());
+    const unpaid = await db.select().from(inventoryPurchasesTable)
+      .where(inArray(inventoryPurchasesTable.id, [food.id, supply.id]));
+    assert.ok(unpaid.every((purchase) => purchase.paymentDate === null));
   });
 
   it("rejects a purchase dated after the bank payment in single and grouped links", async () => {

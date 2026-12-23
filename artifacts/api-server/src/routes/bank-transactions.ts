@@ -509,11 +509,11 @@ router.post("/bank-transactions/:id/link-purchases", async (req, res, next) => {
     if (typeof result === "string") {
       const status = result === "missing_bank" || result === "missing_purchase"
         ? 404
-        : result === "bank_resolved" || result === "purchase_conflict" || result === "purchase_mixed_material_types" || result === "purchase_mixed_suppliers" || result === "fixed_asset_document_required" || result === "closed"
+        : result === "bank_resolved" || result === "purchase_conflict" || result === "purchase_mixed_suppliers" || result === "fixed_asset_document_required" || result === "closed"
           ? 409
           : 400;
-      res.status(status).json({ error: result === "fixed_asset_document_required" ? fixedAssetDocumentMessage : result === "purchase_mixed_material_types"
-        ? "Нэг банкны төлбөрт зөвхөн ижил төрлийн бараа материал эсвэл хангамжийн баримтуудыг нэгтгэнэ үү"
+      res.status(status).json({ error: result === "fixed_asset_document_required"
+        ? fixedAssetDocumentMessage
         : result === "purchase_mixed_suppliers"
           ? "Дүн зөрүүтэй холболтод зөвхөн нэг харилцагчийн баримтуудыг нэгтгэнэ үү"
           : result });

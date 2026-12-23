@@ -133,8 +133,9 @@ describe("bank purchases awaiting item details", () => {
     assert.ok(suggestions.some((p: any) => p.id === exact && p.linkable));
     assert.ok(suggestions.some((p: any) => p.id === sameType && p.sameType && !p.linkable));
     assert.ok(suggestions.some((p: any) => p.id === sameAmount && p.sameAmount && !p.linkable));
+    assert.ok(suggestions.some((p: any) => p.id === neither && !p.sameType && !p.sameAmount && !p.linkable));
     assert.ok(suggestions.some((p: any) => p.id === cancelledGroupPurchase && p.linkable));
-    for (const id of [neither, paid, future, cashLinked, grouped]) assert.ok(!suggestions.some((p: any) => p.id === id));
+    for (const id of [paid, future, cashLinked, grouped]) assert.ok(!suggestions.some((p: any) => p.id === id));
     for (const id of [sameType, sameAmount, paid, future, cashLinked, grouped]) {
       assert.equal((await call(`/inventory/pending-purchases/${row.id}/register`, "POST", { inventoryPurchaseId: id }, "warehouse")).status, 409);
     }
@@ -316,7 +317,6 @@ describe("bank purchases awaiting item details", () => {
 
     assert.equal((await call(`/inventory/pending-purchases/${row.id}/link-purchases`, "POST", { inventoryPurchaseIds: [p1, p2] }, "viewer")).status, 403);
     assert.equal((await call(`/inventory/pending-purchases/${row.id}/link-purchases`, "POST", { inventoryPurchaseIds: [p1, wrongSum] }, "warehouse")).status, 409);
-    assert.equal((await call(`/inventory/pending-purchases/${row.id}/link-purchases`, "POST", { inventoryPurchaseIds: [p1, wrongType] }, "warehouse")).status, 409);
 
     const [r1, r2] = await Promise.all([1, 2].map(() =>
       call(`/inventory/pending-purchases/${row.id}/link-purchases`, "POST", { inventoryPurchaseIds: [p1, p2] }, "warehouse"),
@@ -352,6 +352,28 @@ describe("bank purchases awaiting item details", () => {
     assert.equal(cancelRes.status, 200, await cancelRes.clone().text());
     const unpaidRows = await db.select().from(inventoryPurchasesTable).where(inArray(inventoryPurchasesTable.id, [p1, p2]));
     assert.ok(unpaidRows.every((p) => p.paymentDate === null));
+
+    // Pending bank transaction can also link mixed food (1500) + supply (1510) purchases simultaneously
+    const mixedRow = await bank("1500");
+    const mixedPosted = await (await call(`/bank-transactions/${mixedRow.id}/post-journal`, "POST", { accountId: accounts["1500"] })).json();
+    journalIds.push(mixedPosted.journalEntryId);
+    const [mixedPendingBank] = await db.select().from(bankTransactionsTable).where(eq(bankTransactionsTable.id, mixedRow.id));
+    cashIds.push(mixedPendingBank.cashTransactionId!);
+
+    const mixedRes = await call(`/inventory/pending-purchases/${mixedRow.id}/link-purchases`, "POST", {
+      inventoryPurchaseIds: [p1, wrongType],
+    }, "warehouse");
+    assert.equal(mixedRes.status, 200, await mixedRes.clone().text());
+    const mixedLinked = await mixedRes.json() as { inventoryPurchaseIds: number[]; cashTransactionId: number; journalEntryId: number };
+    journalIds.push(mixedLinked.journalEntryId);
+    assert.deepEqual(mixedLinked.inventoryPurchaseIds, [p1, wrongType].sort((a, b) => a - b));
+    const mixedLines = await db.select().from(journalLinesTable).where(eq(journalLinesTable.journalEntryId, mixedLinked.journalEntryId));
+    assert.equal(mixedLines.length, 3);
+    assert.equal(Number(mixedLines.find((l) => l.accountId === accounts["1500"] && Number(l.debit) > 0)?.debit), 50);
+    assert.equal(Number(mixedLines.find((l) => l.accountId === accounts["1510"] && Number(l.debit) > 0)?.debit), 33.45);
+    assert.equal(Number(mixedLines.find((l) => Number(l.credit) > 0)?.credit), 83.45);
+    const mixedCancelRes = await call(`/bank-transactions/${mixedRow.id}/purchase-group`, "DELETE");
+    assert.equal(mixedCancelRes.status, 200, await mixedCancelRes.clone().text());
   });
 
   it("records supplier receivable (1200) on overpayment, payable (2000) on underpayment, and supports group difference cancellation", async () => {

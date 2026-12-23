@@ -189,7 +189,7 @@ import {
 } from '@workspace/api-client-react';
 
 import { EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeading, StatCard } from '@/components/ui-primitives';
-import { currentMonth, dateLabel, money, mongolianMonthLabel, shiftMonth, today } from '@/lib/app-shared';
+import { currentMonth, dateLabel, exactMoney, money, mongolianMonthLabel, shiftMonth, today } from '@/lib/app-shared';
 import { BankArApForm, BankArApOpenButton } from '@/components/BankArApForm';
 import { useQueueDeletion } from '@/hooks/useQueueDeletion';
 import { CashTransactionDetailDialog } from '@/components/CashTransactionDetailDialog';
@@ -536,6 +536,8 @@ export function BankTransactions() {
   const [incomeMonth, setIncomeMonth] = useState(currentMonth());
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const [bankTypeFilter, setBankTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
+  const [minAmountFilter, setMinAmountFilter] = useState('');
+  const [maxAmountFilter, setMaxAmountFilter] = useState('');
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [bankName, setBankName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
@@ -552,10 +554,17 @@ export function BankTransactions() {
     queryKey: getListBankTransactionCashSuggestionsQueryKey(selectedBank?.id ?? 0), enabled: Boolean(selectedBank),
     select: (rows) => rows.filter((row) => payrollAccountSelected || !['payroll', 'payroll_advance'].includes(row.transactionKind)),
   } });
+  const minBankAmount = minAmountFilter.trim() !== '' ? Number(minAmountFilter) : Number.NaN;
+  const maxBankAmount = maxAmountFilter.trim() !== '' ? Number(maxAmountFilter) : Number.NaN;
+  const hasBankAmountFilter = minAmountFilter.trim() !== '' || maxAmountFilter.trim() !== '';
+  const matchesBankAmount = (amount: number) =>
+    (!Number.isFinite(minBankAmount) || amount >= minBankAmount)
+    && (!Number.isFinite(maxBankAmount) || amount <= maxBankAmount);
   const pendingJournalReviewCount = journalReview.data?.length ?? 0;
   const monthRows = (list.data ?? []).filter((transaction) =>
     (bankTypeFilter === 'all' || transaction.type === bankTypeFilter)
-    && transaction.transactionAt.slice(0, 7) === filterMonth,
+    && transaction.transactionAt.slice(0, 7) === filterMonth
+    && matchesBankAmount(transaction.amount),
   );
   const viewCounts = {
     all: monthRows.filter((t) => !t.internalTransfer).length,
@@ -568,6 +577,7 @@ export function BankTransactions() {
     if (peerParam) return transaction.id === peerParam;
     if (bankTypeFilter !== 'all' && transaction.type !== bankTypeFilter) return false;
     if (transaction.transactionAt.slice(0, 7) !== filterMonth) return false;
+    if (!matchesBankAmount(transaction.amount)) return false;
     if (view === 'paired') return Boolean(transaction.internalTransfer);
     if (transaction.internalTransfer) return false;
     if (view === 'unlinked') return !transaction.linked;
@@ -699,15 +709,55 @@ export function BankTransactions() {
         <button type="button" onClick={() => setView('paired')} className={cn('rounded-lg px-3 py-1.5 text-xs font-bold', (view === 'paired' || peerParam) && !transactionParam ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground')} data-testid="button-view-paired">Дотоод шилжүүлэг ({viewCounts.paired})</button>
         {peerParam && <Link href="/bank-transactions" className="text-xs font-semibold text-primary underline" data-testid="link-clear-peer">Хос гүйлгээ #{peerParam} харуулж байна · цэвэрлэх</Link>}
         {transactionParam && <Link href="/bank-transactions" className="text-xs font-semibold text-primary underline" data-testid="link-clear-transaction">Гүйлгээ #{transactionParam} харуулж байна · цэвэрлэх</Link>}
-        <label className="ml-auto flex items-center gap-2 text-xs font-semibold">
-          Гүйлгээний төрөл
-          <select value={bankTypeFilter} onChange={(event) => setBankTypeFilter(event.target.value as typeof bankTypeFilter)}
-            className="h-9 rounded-lg border border-input bg-background px-2 text-sm" data-testid="select-bank-type-filter">
-            <option value="all">Бүгд</option>
-            <option value="income">Орлого</option>
-            <option value="expense">Зарлага</option>
-          </select>
-        </label>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs font-semibold">
+            <span className="text-muted-foreground">Дүн:</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              inputMode="decimal"
+              value={minAmountFilter}
+              onChange={(event) => setMinAmountFilter(event.target.value)}
+              placeholder="Доод дүн (₮)"
+              aria-label="Доод дүн (₮)"
+              className="h-9 w-32 rounded-lg border border-input bg-background px-2 font-mono text-xs outline-none focus:border-primary"
+              data-testid="input-bank-min-amount"
+            />
+            <span className="text-muted-foreground">–</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              inputMode="decimal"
+              value={maxAmountFilter}
+              onChange={(event) => setMaxAmountFilter(event.target.value)}
+              placeholder="Дээд дүн (₮)"
+              aria-label="Дээд дүн (₮)"
+              className="h-9 w-32 rounded-lg border border-input bg-background px-2 font-mono text-xs outline-none focus:border-primary"
+              data-testid="input-bank-max-amount"
+            />
+          </label>
+          {hasBankAmountFilter && (
+            <button
+              type="button"
+              onClick={() => { setMinAmountFilter(''); setMaxAmountFilter(''); }}
+              className="h-9 rounded-lg px-2 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
+              data-testid="button-clear-bank-amount-filter"
+            >
+              Цэвэрлэх
+            </button>
+          )}
+          <label className="flex items-center gap-2 text-xs font-semibold">
+            Гүйлгээний төрөл
+            <select value={bankTypeFilter} onChange={(event) => setBankTypeFilter(event.target.value as typeof bankTypeFilter)}
+              className="h-9 rounded-lg border border-input bg-background px-2 text-sm" data-testid="select-bank-type-filter">
+              <option value="all">Бүгд</option>
+              <option value="income">Орлого</option>
+              <option value="expense">Зарлага</option>
+            </select>
+          </label>
+        </div>
       </div>
       {list.isLoading ? <div className="space-y-3 p-5"><LoadingBlock className="h-12" /><LoadingBlock className="h-12" /></div> : list.isError ? <ErrorBlock onRetry={() => list.refetch()} /> : !filteredBankTransactions.length ? <EmptyState title={view === 'paired' ? 'Дотоод шилжүүлэг алга' : view === 'linked' ? 'Сонгосон сард холбогдсон гүйлгээ алга' : view === 'unlinked' ? 'Сонгосон сард холбогдоогүй гүйлгээ алга' : 'Сонгосон сард банкны гүйлгээ алга'} detail="Өмнөх эсвэл дараагийн сар руу шилжих, эсвэл Kapitron банкны .xlsx хуулгыг уншуулна уу." icon={Landmark} /> : <div className="overflow-x-auto"><table className="w-full min-w-[1480px] text-left" data-testid="table-bank-transactions"><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-4 py-3">Гүйлгээний огноо</th><th className="px-4 py-3">Төрөл</th><th className="px-4 py-3">Холбоос</th><th className="px-4 py-3">Банк</th><th className="px-4 py-3">Өөрийн данс</th><th className="px-4 py-3">Харьцсан данс</th><th className="px-4 py-3">Гүйлгээний утга</th><th className="px-4 py-3">GL данс</th><th className="px-4 py-3 text-right">Дүн</th><th className="px-4 py-3 text-right">Үйлдэл</th></tr></thead><tbody className="divide-y divide-border">{filteredBankTransactions.map((row) => {
         const income = row.type === 'income';
@@ -757,7 +807,7 @@ export function BankTransactions() {
           <td className="max-w-52 px-4 py-4 text-sm">{row.account || '—'}</td>
           <td className="max-w-80 px-4 py-4 text-sm font-medium">{row.description || '—'}</td>
           <td className="px-4 py-4"><AccountLabel code={row.accountCode} name={row.accountName} />{canManage && !isLinked && !row.internalTransfer && <select value={row.accountId ?? ''} onChange={(event) => assignTransactionAccount(row, event.target.value)} disabled={updateTransactionAccount.isPending || chartAccounts.isLoading} className="mt-2 h-9 min-w-60 rounded-lg border border-input bg-background px-2 text-xs outline-none focus:border-primary" aria-label={`${row.description || 'Банкны гүйлгээний'} GL данс`} data-testid={`select-bank-transaction-account-${row.id}`}><option value="">Данс оноогоогүй</option>{chartAccounts.data?.map((account) => <option key={account.id} value={account.id}>Данс: {account.code} — {account.name}</option>)}</select>}</td>
-          <td className={cn('whitespace-nowrap px-4 py-4 text-right font-mono text-sm font-bold', income ? 'text-primary' : 'text-orange-800')}>{income ? '+' : '−'}{money(row.amount)}</td>
+          <td className={cn('whitespace-nowrap px-4 py-4 text-right font-mono text-sm font-bold', income ? 'text-primary' : 'text-orange-800')}>{income ? '+' : '−'}{exactMoney(row.amount)}</td>
           <td className="px-4 py-4"><div className="flex justify-end gap-1">{row.internalTransfer ? <InternalTransferBadge row={row} canManage={canManage} /> : isLinked ? <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Бүртгэгдсэн</span> : canManage && <><InternalTransferOpenButton row={row} onOpen={() => setTransferBank(row)} /><Button size="sm" variant="outline" disabled={transfer.isPending || linkToCash.isPending} onClick={() => openCashTransfer(row)} aria-label={`${row.description || 'Банкны гүйлгээг'} журналд бичих`} data-testid={`button-transfer-bank-transaction-${row.id}`}><BookOpen className="size-4" />Журнал бичих</Button>{journalReview.data?.some((r) => r.id === row.id) && <><BankArApOpenButton row={row} onOpen={() => { setDebtMode('create'); setDebtBank(row); }} /><BankArApOpenButton mode="settle" row={row} onOpen={() => { setDebtMode('settle'); setDebtBank(row); }} /></>}{session.data?.role === 'admin' && <Button size="icon" variant="ghost" disabled={markUnclear.isPending} onClick={() => hideAsUnclear(row)} aria-label={`${row.description || 'Банкны гүйлгээг'} тодорхойгүй болгох`} data-testid={`button-unclear-bank-${row.id}`}><EyeOff className="size-4" /></Button>}<Button size="icon" variant="ghost" disabled={deletion.isPending} onClick={() => deleteRow(row)} aria-label={`${row.description || 'Банкны гүйлгээг'} устгах`} data-testid={`button-delete-bank-transaction-${row.id}`}><Trash2 className="size-4" /></Button></>}</div></td>
         </tr>;
       })}</tbody></table></div>}

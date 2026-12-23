@@ -194,7 +194,7 @@ export async function linkBankPurchases(
     const diffLineResult = await buildSupplierDifferenceLine(tx, purchases, bankCents, totalCents);
     if (!diffLineResult.ok) return diffLineResult.error;
     const materialTypes = new Set(purchases.map((purchase) => purchase.materialType));
-    if (materialTypes.size !== 1) return "purchase_mixed_material_types";
+    const isMixed = materialTypes.size > 1;
     for (const purchase of purchases) {
       if (await activePurchasePaymentGroup(tx, purchase.id)) return "purchase_conflict";
       const [priorCash] = await tx.select({ id: cashTransactionsTable.id }).from(cashTransactionsTable)
@@ -206,7 +206,6 @@ export async function linkBankPurchases(
     for (const purchase of purchases) {
       const canonical = await inventoryPurchaseAccount(tx, purchase.materialType);
       if (purchase.accountId !== canonical.id) return "purchase_conflict";
-      if (completePending && canonical.id !== bank.accountId) return "purchase_conflict";
       const [account] = await tx.select().from(chartOfAccountsTable).where(and(
         eq(chartOfAccountsTable.id, purchase.accountId),
         eq(chartOfAccountsTable.isActive, true),
@@ -222,15 +221,22 @@ export async function linkBankPurchases(
     if (!settlement) throw new Error("Inventory or bank account is missing or inactive");
 
     const amount = cents(Number(bank.amount)) / 100;
-    const materialType = purchases[0].materialType;
-    const cashAccount = await inventoryPurchaseAccount(tx, materialType);
-    const category = inventoryMaterialLabel(materialType);
-    const description = `${category}ын бүлэг худалдан авалт (${purchases.length})`;
+    const primaryMaterialType = isMixed ? "food" : purchases[0].materialType;
+    const pendingBankAccount = completePending && isMixed && bank.accountId
+      ? (await tx.select().from(chartOfAccountsTable).where(eq(chartOfAccountsTable.id, bank.accountId)))[0]
+      : undefined;
+    const cashAccount = pendingBankAccount ?? await inventoryPurchaseAccount(tx, primaryMaterialType);
+    const category = isMixed ? "Бараа материал, хангамж" : inventoryMaterialLabel(primaryMaterialType);
+    const description = isMixed
+      ? `Бараа материал, хангамжийн бүлэг худалдан авалт (${purchases.length})`
+      : `${category}ын бүлэг худалдан авалт (${purchases.length})`;
 
     let cashId: number;
     if (completePending && pendingCash && bank.journalEntryId) {
       await voidJournalEntry(tx, { journalEntryId: bank.journalEntryId, voidedBy: userId });
       await tx.update(cashTransactionsTable).set({
+        category,
+        accountId: cashAccount.id,
         sourceType: "inventory_purchase_group",
         sourceKey: `bank-purchase-group:${id}`,
         description,
@@ -289,7 +295,7 @@ export async function linkBankPurchases(
         .set({ journalEntryId: posting.journalEntryId })
         .where(eq(cashTransactionsTable.id, cashId));
       await tx.update(bankTransactionsTable)
-        .set({ journalEntryId: posting.journalEntryId })
+        .set({ accountId: cashAccount.id, journalEntryId: posting.journalEntryId })
         .where(eq(bankTransactionsTable.id, id));
     }
     await linkSettlementJournal(tx, cashId, posting.journalEntryId);
