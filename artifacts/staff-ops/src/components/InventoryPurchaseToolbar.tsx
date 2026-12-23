@@ -3,8 +3,22 @@ import { CalendarDays, ChevronRight, RotateCcw, Search, SlidersHorizontal } from
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
-export type PurchaseFilters = { search: string; bank: 'all' | 'linked' | 'unlinked'; payment: 'all' | 'paid' | 'unpaid'; receipt: 'all' | 'with' | 'without' };
-export const defaultPurchaseFilters: PurchaseFilters = { search: '', bank: 'all', payment: 'all', receipt: 'all' };
+export type PurchaseFilters = {
+  search: string;
+  bank: 'all' | 'linked' | 'unlinked';
+  payment: 'all' | 'paid' | 'unpaid';
+  receipt: 'all' | 'with' | 'without';
+  minAmount: string;
+  maxAmount: string;
+};
+export const defaultPurchaseFilters: PurchaseFilters = {
+  search: '',
+  bank: 'all',
+  payment: 'all',
+  receipt: 'all',
+  minAmount: '',
+  maxAmount: '',
+};
 
 export type IssueFilters = { search: string; status: 'all' | 'confirmed' | 'pending'; purpose: string };
 export const defaultIssueFilters: IssueFilters = { search: '', status: 'all', purpose: 'all' };
@@ -38,7 +52,9 @@ export function InventoryPurchaseToolbar({ month, monthLabel, onMonthChange, onS
   materialSelector: React.ReactNode; pendingLauncher: React.ReactNode;
 }) {
   const [showFilters, setShowFilters] = useState(false);
-  const active = (['bank', 'payment', 'receipt'] as const).filter((k) => filters[k] !== 'all').length;
+  const active = (['bank', 'payment', 'receipt'] as const).filter((k) => filters[k] !== 'all').length
+    + (filters.minAmount.trim() !== '' ? 1 : 0)
+    + (filters.maxAmount.trim() !== '' ? 1 : 0);
   const set = <K extends keyof PurchaseFilters>(k: K, v: PurchaseFilters[K]) => onFiltersChange({ ...filters, [k]: v });
   return <div className="mb-3 shrink-0 space-y-2" data-testid="inventory-purchase-toolbar">
     <div className="flex flex-wrap items-center gap-2">
@@ -48,10 +64,12 @@ export function InventoryPurchaseToolbar({ month, monthLabel, onMonthChange, onS
       <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} aria-controls="inventory-purchase-filter-panel" className={cn('inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-bold', showFilters || active ? 'border-primary/40 bg-primary/5 text-primary' : 'border-border bg-card text-foreground hover:bg-secondary')} data-testid="button-inventory-purchase-filters"><SlidersHorizontal className="size-4" />Шүүлтүүр{active > 0 && <span className="rounded-full bg-primary px-1.5 font-mono text-[11px] text-primary-foreground" data-testid="value-inventory-purchase-filter-count">{active}</span>}</button>
       {pendingLauncher}
     </div>
-    {showFilters && <div id="inventory-purchase-filter-panel" className="grid gap-3 rounded-xl border border-border bg-card p-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end" data-testid="inventory-purchase-filter-panel">
+    {showFilters && <div id="inventory-purchase-filter-panel" className="grid gap-3 rounded-xl border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_1fr_auto] sm:items-end" data-testid="inventory-purchase-filter-panel">
       <label className="space-y-1 text-[11px] font-bold text-muted-foreground">Банкны холбоос<select value={filters.bank} onChange={(e) => set('bank', e.target.value as PurchaseFilters['bank'])} className={selectCls} data-testid="filter-purchase-bank-link"><option value="all">Бүгд</option><option value="linked">Холбогдсон</option><option value="unlinked">Холбогдоогүй</option></select></label>
       <label className="space-y-1 text-[11px] font-bold text-muted-foreground">Төлбөр<select value={filters.payment} onChange={(e) => set('payment', e.target.value as PurchaseFilters['payment'])} className={selectCls} data-testid="filter-purchase-payment"><option value="all">Бүгд</option><option value="paid">Төлсөн</option><option value="unpaid">Төлөөгүй</option></select></label>
       <label className="space-y-1 text-[11px] font-bold text-muted-foreground">Баримт<select value={filters.receipt} onChange={(e) => set('receipt', e.target.value as PurchaseFilters['receipt'])} className={selectCls} data-testid="filter-purchase-receipt"><option value="all">Бүгд</option><option value="with">Баримттай</option><option value="without">Баримтгүй</option></select></label>
+      <label className="space-y-1 text-[11px] font-bold text-muted-foreground">Доод дүн (₮)<input type="number" min="0" step="any" inputMode="decimal" value={filters.minAmount} onChange={(e) => set('minAmount', e.target.value)} placeholder="Жишээ: 100000" className={cn(selectCls, 'font-mono')} data-testid="filter-purchase-min-amount" /></label>
+      <label className="space-y-1 text-[11px] font-bold text-muted-foreground">Дээд дүн (₮)<input type="number" min="0" step="any" inputMode="decimal" value={filters.maxAmount} onChange={(e) => set('maxAmount', e.target.value)} placeholder="Жишээ: 5000000" className={cn(selectCls, 'font-mono')} data-testid="filter-purchase-max-amount" /></label>
       <button type="button" onClick={() => onFiltersChange({ ...defaultPurchaseFilters, search: filters.search })} disabled={!active} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold text-muted-foreground hover:bg-secondary disabled:opacity-40" data-testid="button-reset-inventory-purchase-filters"><RotateCcw className="size-3.5" />Цэвэрлэх</button>
     </div>}
   </div>;

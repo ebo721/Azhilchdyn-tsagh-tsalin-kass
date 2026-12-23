@@ -18,4 +18,6 @@ export interface InventoryPurchaseItemInput {
   quantity: number;
   /** @minimum 0 */
   unitPrice: number;
+  /** @minimum 0 */
+  totalAmount?: number;
 }

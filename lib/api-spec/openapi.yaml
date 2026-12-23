@@ -5871,6 +5871,7 @@ components:
           enum: [ширхэг, кг, грамм, литр, мл, метр, багц, хайрцаг]
         quantity: { type: number, exclusiveMinimum: 0 }
         unitPrice: { type: number, minimum: 0 }
+        totalAmount: { type: number, minimum: 0 }
     InventoryPurchaseInput:
       type: object
       required: [materialType, supplierName, hasReceipt, date, items]

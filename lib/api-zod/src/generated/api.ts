@@ -3674,6 +3674,8 @@ export const linkBankTransactionPurchaseBodyTwoItemsItemQuantityExclusiveMin = 0
 
 export const linkBankTransactionPurchaseBodyTwoItemsItemUnitPriceMin = 0;
 
+export const linkBankTransactionPurchaseBodyTwoItemsItemTotalAmountMin = 0;
+
 
 
 
@@ -3694,7 +3696,8 @@ export const LinkBankTransactionPurchaseBody = zod.union([zod.object({
   "category": zod.string().min(1),
   "unit": zod.enum(['ширхэг', 'кг', 'грамм', 'литр', 'мл', 'метр', 'багц', 'хайрцаг']),
   "quantity": zod.number().gt(linkBankTransactionPurchaseBodyTwoItemsItemQuantityExclusiveMin),
-  "unitPrice": zod.number().min(linkBankTransactionPurchaseBodyTwoItemsItemUnitPriceMin)
+  "unitPrice": zod.number().min(linkBankTransactionPurchaseBodyTwoItemsItemUnitPriceMin),
+  "totalAmount": zod.number().min(linkBankTransactionPurchaseBodyTwoItemsItemTotalAmountMin).optional()
 })).min(1)
 })])
 
@@ -5003,6 +5006,8 @@ export const registerPendingInventoryPurchaseBodyOneItemsItemQuantityExclusiveMi
 
 export const registerPendingInventoryPurchaseBodyOneItemsItemUnitPriceMin = 0;
 
+export const registerPendingInventoryPurchaseBodyOneItemsItemTotalAmountMin = 0;
+
 
 
 
@@ -5021,7 +5026,8 @@ export const RegisterPendingInventoryPurchaseBody = zod.union([zod.object({
   "category": zod.string().min(1),
   "unit": zod.enum(['ширхэг', 'кг', 'грамм', 'литр', 'мл', 'метр', 'багц', 'хайрцаг']),
   "quantity": zod.number().gt(registerPendingInventoryPurchaseBodyOneItemsItemQuantityExclusiveMin),
-  "unitPrice": zod.number().min(registerPendingInventoryPurchaseBodyOneItemsItemUnitPriceMin)
+  "unitPrice": zod.number().min(registerPendingInventoryPurchaseBodyOneItemsItemUnitPriceMin),
+  "totalAmount": zod.number().min(registerPendingInventoryPurchaseBodyOneItemsItemTotalAmountMin).optional()
 })).min(1)
 }),zod.object({
   "inventoryPurchaseId": zod.number().int().min(1),
@@ -5160,6 +5166,8 @@ export const createInventoryPurchaseBodyItemsItemQuantityExclusiveMin = 0;
 
 export const createInventoryPurchaseBodyItemsItemUnitPriceMin = 0;
 
+export const createInventoryPurchaseBodyItemsItemTotalAmountMin = 0;
+
 
 
 
@@ -5177,7 +5185,8 @@ export const CreateInventoryPurchaseBody = zod.object({
   "category": zod.string().min(1),
   "unit": zod.enum(['ширхэг', 'кг', 'грамм', 'литр', 'мл', 'метр', 'багц', 'хайрцаг']),
   "quantity": zod.number().gt(createInventoryPurchaseBodyItemsItemQuantityExclusiveMin),
-  "unitPrice": zod.number().min(createInventoryPurchaseBodyItemsItemUnitPriceMin)
+  "unitPrice": zod.number().min(createInventoryPurchaseBodyItemsItemUnitPriceMin),
+  "totalAmount": zod.number().min(createInventoryPurchaseBodyItemsItemTotalAmountMin).optional()
 })).min(1)
 })
 
@@ -5269,6 +5278,8 @@ export const updateInventoryPurchaseBodyItemsItemQuantityExclusiveMin = 0;
 
 export const updateInventoryPurchaseBodyItemsItemUnitPriceMin = 0;
 
+export const updateInventoryPurchaseBodyItemsItemTotalAmountMin = 0;
+
 
 
 
@@ -5286,7 +5297,8 @@ export const UpdateInventoryPurchaseBody = zod.object({
   "category": zod.string().min(1),
   "unit": zod.enum(['ширхэг', 'кг', 'грамм', 'литр', 'мл', 'метр', 'багц', 'хайрцаг']),
   "quantity": zod.number().gt(updateInventoryPurchaseBodyItemsItemQuantityExclusiveMin),
-  "unitPrice": zod.number().min(updateInventoryPurchaseBodyItemsItemUnitPriceMin)
+  "unitPrice": zod.number().min(updateInventoryPurchaseBodyItemsItemUnitPriceMin),
+  "totalAmount": zod.number().min(updateInventoryPurchaseBodyItemsItemTotalAmountMin).optional()
 })).min(1)
 })
 

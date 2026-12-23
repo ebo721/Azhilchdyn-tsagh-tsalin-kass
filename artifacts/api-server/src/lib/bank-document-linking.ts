@@ -18,14 +18,14 @@ import { activeFixedAssetPayable } from "./fixed-asset-payables.js";
 import { linkSettlementJournal } from "./settlement-journal-link.js";
 import { inventoryReceivableSettlements } from "./inventory-receivable-settlement.js";
 import { inventoryPurchaseCashCondition } from "./inventory-purchase-bank-links.js";
-import { resolvePurchaseDiscountAndTotal } from "./inventory-fifo-helpers.js";
+import { resolvePurchaseDiscountAndTotal, resolvePurchaseItemTotal } from "./inventory-fifo-helpers.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type PurchaseInput = { inventoryPurchaseId: number; allowDifference?: boolean } | {
   materialType: "food" | "supply"; supplierName: string; hasReceipt: boolean; date: string;
   discountAmount?: number;
   responsibleUserId?: number | null; responsibleEmployeeId?: number | null;
-  items: Array<{ inventoryItemId?: number; name: string; category: string; unit: string; quantity: number; unitPrice: number }>;
+  items: Array<{ inventoryItemId?: number; name: string; category: string; unit: string; quantity: number; unitPrice: number; totalAmount?: number }>;
 };
 type ExpenseInput = { operatingExpenseId: number } | { description: string; accountId: number; date: string; amount: number };
 type FixedAssetDetails = { name: string; unitPrice: number; quantity: number; date: string;
@@ -502,7 +502,7 @@ export async function linkBankPurchase(
       if (purchase.accountId !== account.id || (completePending && account.id !== bank.accountId)) return "purchase_conflict";
     } else {
       const supplier = input.supplierName.normalize("NFKC").trim().replace(/\s+/g, " ");
-      const items = input.items.map((item) => ({ ...item, name: item.name.trim(), category: item.category.trim(), totalAmount: money(item.quantity * item.unitPrice) }));
+      const items = input.items.map((item) => ({ ...item, name: item.name.trim(), category: item.category.trim(), totalAmount: resolvePurchaseItemTotal(item.quantity, item.unitPrice, item.totalAmount) }));
       const subtotal = money(items.reduce((sum, item) => sum + item.totalAmount, 0));
       const priced = resolvePurchaseDiscountAndTotal(subtotal, input.discountAmount);
       if (!supplier || items.some((item) => !item.name || !item.category) || !priced.ok) return "invalid_input";
