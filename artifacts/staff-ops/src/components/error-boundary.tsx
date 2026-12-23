@@ -4,6 +4,7 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from 'react';
+import { tryRecoverChunkError } from '@/lib/lazy-route';
 
 export interface ErrorFallbackProps {
   error: Error;
@@ -75,6 +76,9 @@ export class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
+    if (tryRecoverChunkError(error)) {
+      return;
+    }
     console.error(
       'ErrorBoundary caught an error:',
       toError(error),

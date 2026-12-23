@@ -1,9 +1,11 @@
-import { type ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Activity, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { lazyNamed } from '@/lib/lazy-route';
 import { cn } from '@/lib/utils';
-import { CashDayCloseControls } from '@/pages/Cash';
+
+const CashDayCloseControls = lazyNamed(() => import('@/pages/Cash'), 'CashDayCloseControls');
 
 export function LoadingBlock({ className = '' }: { className?: string }) {
   return <div className={cn('animate-pulse rounded-lg bg-foreground/8', className)} data-testid="loading-skeleton" />;
@@ -64,7 +66,7 @@ export function PageHeading({ eyebrow, title, detail, action }: { eyebrow?: stri
         <h1 className="font-sans text-3xl font-bold tracking-[-.04em] text-foreground sm:text-[2.25rem]" data-testid="heading-page">{title}</h1>
         {detail && <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{detail}</p>}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">{title === 'Касс' && <CashDayCloseControls />}{action}</div>
+      <div className="flex flex-wrap items-center justify-end gap-2">{title === 'Касс' && <Suspense fallback={null}><CashDayCloseControls /></Suspense>}{action}</div>
     </div>
   );
 }
