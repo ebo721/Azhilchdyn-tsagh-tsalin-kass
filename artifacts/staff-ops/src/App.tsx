@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { accessibleMenuPaths, menuForPage, visibleMenuPaths } from '@workspace/api-zod/staff-menu-policy';
 import { getGetAuthSessionQueryKey } from '@workspace/api-client-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -8,34 +8,57 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { LoadingBlock } from '@/components/ui-primitives';
 import { AppShell } from '@/components/AppShell';
 import { Dashboard } from '@/pages/Dashboard';
-import { Employees } from '@/pages/Employees';
-import { AttendancePage } from '@/pages/Attendance';
-import { AttendanceDevices } from '@/pages/AttendanceDevices';
 import { AttendanceDevice } from '@/pages/AttendanceDevice';
-import { HourBalance } from '@/pages/HourBalance';
-import { Payroll } from '@/pages/Payroll';
-import { Cash, BankTransactions } from '@/pages/Cash';
-import { Inventory } from '@/pages/Inventory';
-import { FixedAssets } from '@/pages/FixedAssets';
-import { Meals } from '@/pages/Meals';
-import { MealSchedule } from '@/pages/MealSchedule';
-import { MealCounts } from '@/pages/MealCounts';
-import { OperatingExpenses } from '@/pages/OperatingExpenses';
-import { Journal, JournalNew } from '@/pages/Journal';
-import { Balance } from '@/pages/Balance';
-import { ArAp } from '@/pages/ArAp';
-import { PublicHolidays } from '@/pages/PublicHolidays';
-import { PayrollSettings } from '@/pages/PayrollSettings';
-import { DeletionRequests } from '@/pages/DeletionRequests';
-import { UserSettings } from '@/pages/settings/UserSettings';
-import { ChartOfAccountsSettings } from '@/pages/settings/ChartOfAccountsSettings';
-import { UnclearTransactionsSettings } from '@/pages/settings/UnclearTransactionsSettings';
 import { HrLogin } from '@/pages/HrLogin';
 import NotFound from '@/pages/not-found';
+import { lazyNamed } from '@/lib/lazy-route';
 import { useGetAuthSession, useLogoutHrManager } from '@workspace/api-client-react';
 import { canEditMenu, canOpenMenuPage, menuLandingHref } from '@workspace/api-zod/staff-menu-policy';
-import { BankTransactionJournalReview } from '@/pages/BankTransactionJournalReview';
 import { Route, Switch, useLocation, useSearch, Router as WouterRouter } from 'wouter';
+
+const Employees = lazyNamed(() => import('@/pages/Employees'), 'Employees');
+const AttendancePage = lazyNamed(() => import('@/pages/Attendance'), 'AttendancePage');
+const AttendanceDevices = lazyNamed(() => import('@/pages/AttendanceDevices'), 'AttendanceDevices');
+const HourBalance = lazyNamed(() => import('@/pages/HourBalance'), 'HourBalance');
+const Payroll = lazyNamed(() => import('@/pages/Payroll'), 'Payroll');
+const Cash = lazyNamed(() => import('@/pages/Cash'), 'Cash');
+const BankTransactions = lazyNamed(() => import('@/pages/Cash'), 'BankTransactions');
+const BankTransactionJournalReview = lazyNamed(() => import('@/pages/BankTransactionJournalReview'), 'BankTransactionJournalReview');
+const Inventory = lazyNamed(() => import('@/pages/Inventory'), 'Inventory');
+const FixedAssets = lazyNamed(() => import('@/pages/FixedAssets'), 'FixedAssets');
+const Meals = lazyNamed(() => import('@/pages/Meals'), 'Meals');
+const MealSchedule = lazyNamed(() => import('@/pages/MealSchedule'), 'MealSchedule');
+const MealCounts = lazyNamed(() => import('@/pages/MealCounts'), 'MealCounts');
+const OperatingExpenses = lazyNamed(() => import('@/pages/OperatingExpenses'), 'OperatingExpenses');
+const Journal = lazyNamed(() => import('@/pages/Journal'), 'Journal');
+const JournalNew = lazyNamed(() => import('@/pages/Journal'), 'JournalNew');
+const Balance = lazyNamed(() => import('@/pages/Balance'), 'Balance');
+const ArAp = lazyNamed(() => import('@/pages/ArAp'), 'ArAp');
+const PublicHolidays = lazyNamed(() => import('@/pages/PublicHolidays'), 'PublicHolidays');
+const PayrollSettings = lazyNamed(() => import('@/pages/PayrollSettings'), 'PayrollSettings');
+const DeletionRequests = lazyNamed(() => import('@/pages/DeletionRequests'), 'DeletionRequests');
+const UserSettings = lazyNamed(() => import('@/pages/settings/UserSettings'), 'UserSettings');
+const ChartOfAccountsSettings = lazyNamed(() => import('@/pages/settings/ChartOfAccountsSettings'), 'ChartOfAccountsSettings');
+const UnclearTransactionsSettings = lazyNamed(() => import('@/pages/settings/UnclearTransactionsSettings'), 'UnclearTransactionsSettings');
+
+function UsersRoute() {
+  return (
+    <UserSettings
+      UnclearTransactionsSettings={UnclearTransactionsSettings}
+      ChartOfAccountsSettings={ChartOfAccountsSettings}
+    />
+  );
+}
+
+function PageLoadingFallback() {
+  return (
+    <div className="space-y-4 py-2" role="status" aria-label="Хуудас ачаалж байна" data-testid="route-loading-fallback">
+      <LoadingBlock className="h-10 w-64" />
+      <LoadingBlock className="h-32 w-full" />
+      <LoadingBlock className="h-48 w-full" />
+    </div>
+  );
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -97,39 +120,61 @@ function Router() {
   </AppShell>;
   if (currentMenu && !pageAllowed) return <LoadingBlock className="h-32" />;
   if (location === '/ar-ap') {
-    return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}><ArAp canCreate={canCreateArAp} /></AppShell></ErrorBoundary>;
+    return (
+      <ErrorBoundary resetKey={location}>
+        <AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <ArAp canCreate={canCreateArAp} />
+          </Suspense>
+        </AppShell>
+      </ErrorBoundary>
+    );
   }
   if (location === '/journal/new' && canCreateJournal) {
     const account = new URLSearchParams(search).get('account');
     const initialAccountCode = account === '1200' || account === '2000' ? account : undefined;
-    return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}><JournalNew initialAccountCode={initialAccountCode} onClose={() => navigate('/journal')} /></AppShell></ErrorBoundary>;
+    return (
+      <ErrorBoundary resetKey={location}>
+        <AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <JournalNew initialAccountCode={initialAccountCode} onClose={() => navigate('/journal')} />
+          </Suspense>
+        </AppShell>
+      </ErrorBoundary>
+    );
   }
-  return <ErrorBoundary resetKey={location}><AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}>
-    <Switch>
-      <Route path="/" component={Dashboard} />
-      <Route path="/employees" component={Employees} />
-      <Route path="/attendance" component={AttendancePage} />
-      <Route path="/attendance/devices" component={AttendanceDevices} />
-      <Route path="/hour-balance" component={HourBalance} />
-      <Route path="/payroll" component={Payroll} />
-      <Route path="/cash" component={Cash} />
-      <Route path="/bank-transactions" component={BankTransactions} />
-      <Route path="/bank-transactions/journal-review" component={BankTransactionJournalReview} />
-      <Route path="/inventory" component={Inventory} />
-      <Route path="/fixed-assets" component={FixedAssets} />
-      <Route path="/operating-expenses" component={OperatingExpenses} />
-      <Route path="/journal" component={Journal} />
-      <Route path="/balance" component={Balance} />
-      <Route path="/meals" component={Meals} />
-      <Route path="/meal-schedule" component={MealSchedule} />
-      <Route path="/meal-counts" component={MealCounts} />
-      <Route path="/payroll-settings" component={PayrollSettings} />
-      <Route path="/public-holidays" component={PublicHolidays} />
-      <Route path="/deletion-requests" component={DeletionRequests} />
-      <Route path="/users" component={() => <UserSettings UnclearTransactionsSettings={UnclearTransactionsSettings} ChartOfAccountsSettings={ChartOfAccountsSettings} />} />
-      <Route component={NotFound} />
-    </Switch>
-  </AppShell></ErrorBoundary>;
+  return (
+    <ErrorBoundary resetKey={location}>
+      <AppShell role={role} menuPaths={menuPaths} navigationScope={session.data?.id} onLogout={signOut}>
+        <Suspense fallback={<PageLoadingFallback />}>
+          <Switch>
+            <Route path="/" component={Dashboard} />
+            <Route path="/employees" component={Employees} />
+            <Route path="/attendance" component={AttendancePage} />
+            <Route path="/attendance/devices" component={AttendanceDevices} />
+            <Route path="/hour-balance" component={HourBalance} />
+            <Route path="/payroll" component={Payroll} />
+            <Route path="/cash" component={Cash} />
+            <Route path="/bank-transactions" component={BankTransactions} />
+            <Route path="/bank-transactions/journal-review" component={BankTransactionJournalReview} />
+            <Route path="/inventory" component={Inventory} />
+            <Route path="/fixed-assets" component={FixedAssets} />
+            <Route path="/operating-expenses" component={OperatingExpenses} />
+            <Route path="/journal" component={Journal} />
+            <Route path="/balance" component={Balance} />
+            <Route path="/meals" component={Meals} />
+            <Route path="/meal-schedule" component={MealSchedule} />
+            <Route path="/meal-counts" component={MealCounts} />
+            <Route path="/payroll-settings" component={PayrollSettings} />
+            <Route path="/public-holidays" component={PublicHolidays} />
+            <Route path="/deletion-requests" component={DeletionRequests} />
+            <Route path="/users" component={UsersRoute} />
+            <Route component={NotFound} />
+          </Switch>
+        </Suspense>
+      </AppShell>
+    </ErrorBoundary>
+  );
 }
 
 function App() {
