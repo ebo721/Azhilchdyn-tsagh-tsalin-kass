@@ -22,6 +22,18 @@ import { inventoryReceivableSettlements, inventoryPurchasePaymentView } from "./
 export class InventoryBankPaymentConflictError extends Error {}
 export class OperatingExpenseBankPaymentConflictError extends Error {}
 
+export function resolvePurchaseItemTotal(quantity: number, unitPrice: number, rawTotalAmount?: number) {
+  const computed = money(quantity * unitPrice);
+  if (rawTotalAmount === undefined || !Number.isFinite(rawTotalAmount) || rawTotalAmount < 0) {
+    return computed;
+  }
+  const supplied = money(rawTotalAmount);
+  // Preserve the user's exact line total when unitPrice was rounded from totalAmount / quantity
+  // (e.g. 14 * 10714.29 = 150000.06 vs user-entered 150000.00).
+  const roundingTolerance = Math.max(0.5, money(quantity * 0.01));
+  return Math.abs(supplied - computed) <= roundingTolerance ? supplied : computed;
+}
+
 export function resolvePurchaseDiscountAndTotal(subtotal: number, rawDiscount?: number) {
   const normalizedSubtotal = money(subtotal);
   const discountAmount = money(rawDiscount ?? 0);

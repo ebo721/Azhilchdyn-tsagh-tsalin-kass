@@ -1,4 +1,5 @@
 export const money = (value = 0) => `${new Intl.NumberFormat('mn-MN', { maximumFractionDigits: 0 }).format(value)} ₮`;
+export const exactMoney = (value = 0) => `${new Intl.NumberFormat('mn-MN', { maximumFractionDigits: 2 }).format(value)} ₮`;
 
 export const dateLabel = (value: string) => {
   const calendarDate = /^\d{4}-(\d{2})-(\d{2})$/.exec(value);

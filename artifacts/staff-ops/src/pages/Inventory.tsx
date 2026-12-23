@@ -210,7 +210,7 @@ import { AttendancePage } from '@/pages/Attendance';
 import { Payroll } from '@/pages/Payroll';
 import { Cash, CashLegacy, CashDayCloseControls, AccountLabel, BankTransactions, bankDateTimeLabel } from '@/pages/Cash';
 import { FixedAssets } from '@/pages/FixedAssets';
-import { money, dateLabel, today, currentMonth, shiftMonth } from '@/lib/app-shared';
+import { money, exactMoney, dateLabel, today, currentMonth, shiftMonth } from '@/lib/app-shared';
 import { useQueueDeletion } from '@/hooks/useQueueDeletion';
 const mongolianMonthLabel = (value: string) => { const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value); return match ? `${match[1]} он ${Number(match[2])} сар` : value; };
 
@@ -387,20 +387,30 @@ export function Inventory() {
   const supplierForm = useForm<{ name: string }>({ defaultValues: { name: '' } });
   const watchedItems = form.watch('items');
   const watchedDiscount = form.watch('discountAmount');
-  const itemsSubtotal = watchedItems.reduce((total, item) => total + Math.round((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0) * 100), 0) / 100;
+  const itemsSubtotal = watchedItems.reduce((total, item) => {
+    const parsedTotal = item.totalAmount !== '' ? Number(item.totalAmount) : Number.NaN;
+    const lineAmount = Number.isFinite(parsedTotal) && parsedTotal >= 0
+      ? parsedTotal
+      : (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0);
+    return total + Math.round(lineAmount * 100);
+  }, 0) / 100;
   const rawDiscount = Number(watchedDiscount) || 0;
   const discountValue = Number.isFinite(rawDiscount) ? Math.round(rawDiscount * 100) / 100 : 0;
   const grandTotal = Math.max(0, Math.round((itemsSubtotal - Math.max(0, discountValue)) * 100) / 100);
   const discountInvalid = discountValue < 0 || discountValue > itemsSubtotal || (itemsSubtotal > 0 && grandTotal <= 0);
   const purchaseSearch = purchaseFilters.search.trim().toLocaleLowerCase('mn-MN');
+  const minPurchaseAmount = purchaseFilters.minAmount.trim() !== '' ? Number(purchaseFilters.minAmount) : Number.NaN;
+  const maxPurchaseAmount = purchaseFilters.maxAmount.trim() !== '' ? Number(purchaseFilters.maxAmount) : Number.NaN;
   const filteredPurchases = useMemo(() => (purchasesQuery.data ?? []).filter((purchase) => {
     if (purchase.materialType !== materialTypeTab || !purchase.date.startsWith(purchaseMonth)) return false;
     if (purchaseFilters.bank !== 'all' && (purchaseFilters.bank === 'linked') !== Boolean(purchase.bankConnection)) return false;
     if (purchaseFilters.payment !== 'all' && (purchaseFilters.payment === 'paid') !== purchase.paid) return false;
     if (purchaseFilters.receipt !== 'all' && (purchaseFilters.receipt === 'with') !== purchase.hasReceipt) return false;
+    if (Number.isFinite(minPurchaseAmount) && purchase.totalAmount < minPurchaseAmount) return false;
+    if (Number.isFinite(maxPurchaseAmount) && purchase.totalAmount > maxPurchaseAmount) return false;
     if (!purchaseSearch) return true;
     return [purchase.supplierName, purchase.documentNumber, ...purchase.items.map((item) => item.name)].join(' ').toLocaleLowerCase('mn-MN').includes(purchaseSearch);
-  }), [purchasesQuery.data, materialTypeTab, purchaseMonth, purchaseFilters.bank, purchaseFilters.payment, purchaseFilters.receipt, purchaseSearch]);
+  }), [purchasesQuery.data, materialTypeTab, purchaseMonth, purchaseFilters.bank, purchaseFilters.payment, purchaseFilters.receipt, minPurchaseAmount, maxPurchaseAmount, purchaseSearch]);
   const filteredPurchaseTotal = filteredPurchases.reduce((total, purchase) => total + purchase.totalAmount, 0);
   const filteredPurchaseAccounts = [...new Map(filteredPurchases
     .filter((purchase) => purchase.accountCode && purchase.accountName)
@@ -471,14 +481,18 @@ export function Inventory() {
       hasReceipt: values.hasReceipt,
       date: values.date,
       discountAmount: Math.max(0, Math.round((Number(values.discountAmount) || 0) * 100) / 100),
-      items: values.items.map((item) => ({
-        inventoryItemId: item.inventoryItemId,
-        name: item.name,
-        category: item.category,
-        unit: item.unit,
-        quantity: Number(item.quantity),
-        unitPrice: Number(item.unitPrice),
-      })),
+      items: values.items.map((item) => {
+        const parsedTotal = item.totalAmount !== '' ? Number(item.totalAmount) : Number.NaN;
+        return {
+          inventoryItemId: item.inventoryItemId,
+          name: item.name,
+          category: item.category,
+          unit: item.unit,
+          quantity: Number(item.quantity),
+          unitPrice: Number(item.unitPrice),
+          ...(Number.isFinite(parsedTotal) && parsedTotal >= 0 ? { totalAmount: Math.round(parsedTotal * 100) / 100 } : {}),
+        };
+      }),
     };
     const options = {
       onSuccess: () => {
@@ -694,7 +708,7 @@ export function Inventory() {
       <InventoryPurchaseList rows={paginatedPurchases} totalCount={filteredPurchases.length} totalAmount={filteredPurchaseTotal} accounts={filteredPurchaseAccounts}
         isLoading={purchasesQuery.isLoading} isError={purchasesQuery.isError} onRetry={() => purchasesQuery.refetch()}
         page={safePurchasePage} pageCount={purchasePageCount} pageSize={inventoryPurchasesPerPage} onPage={setPurchasePage}
-        hasFilters={Boolean(purchaseSearch) || purchaseFilters.bank !== 'all' || purchaseFilters.payment !== 'all' || purchaseFilters.receipt !== 'all'}
+        hasFilters={Boolean(purchaseSearch) || purchaseFilters.bank !== 'all' || purchaseFilters.payment !== 'all' || purchaseFilters.receipt !== 'all' || purchaseFilters.minAmount.trim() !== '' || purchaseFilters.maxAmount.trim() !== ''}
         onOpen={setSelectedPurchase} onEdit={editPurchase} onReclassify={openReclassify} onDelete={deletePurchase} onPayment={togglePurchasePayment}
         paymentBusy={cancelPurchasePayment.isPending || cancelPurchaseGroup.isPending} deleteBusy={remove.isPending} readOnly={!canEditPurchases} canPay={canPayPurchases} />
       <PendingInventoryPurchasesDrawer open={pendingDrawerOpen} onOpenChange={setPendingDrawerOpen} month={purchaseMonth} materialType={materialTypeTab} monthLabel={`${mongolianMonthLabel(purchaseMonth)} · ${inventoryMaterialTypes.find((t) => t.value === materialTypeTab)?.label}`} canRegister={canEditPurchases} onRegister={openPendingPurchase} />
@@ -757,13 +771,13 @@ export function Inventory() {
       onClose={() => setPaymentPurchase(null)}
       onCancel={() => togglePurchasePayment(purchasesQuery.data?.find(row => row.id === paymentPurchase.id) ?? paymentPurchase, false)}
     />}
-    {selectedPurchase && <Modal title={selectedPurchase.supplierName} detail={`${dateLabel(selectedPurchase.date)} · ${selectedPurchase.hasReceipt ? 'Баримттай' : 'Баримтгүй'} · ${money(selectedPurchase.totalAmount)}`} onClose={() => setSelectedPurchase(null)}>
+    {selectedPurchase && <Modal title={selectedPurchase.supplierName} detail={`${dateLabel(selectedPurchase.date)} · ${selectedPurchase.hasReceipt ? 'Баримттай' : 'Баримтгүй'} · ${exactMoney(selectedPurchase.totalAmount)}`} onClose={() => setSelectedPurchase(null)} wide>
       <PurchaseBankConnection purchase={purchasesQuery.data?.find(row => row.id === selectedPurchase.id) ?? selectedPurchase} detail />
       <p className="mb-4 font-mono text-sm font-bold" data-testid="text-inventory-selected-purchase-document">Баримтын дугаар: {selectedPurchase.documentNumber}</p>
       <div className="mb-4 rounded-xl border border-border bg-secondary/35 px-4 py-3"><AccountLabel code={selectedPurchase.accountCode} name={selectedPurchase.accountName} /></div>
       <p className="mb-4 text-sm" data-testid="text-purchase-detail-custodian"><span className="text-xs font-semibold text-muted-foreground">Хариуцагч: </span><span className="font-semibold">{selectedPurchase.responsibleName ?? '—'}</span></p>
-      {(selectedPurchase.discountAmount ?? 0) > 0 && <p className="mb-4 text-sm" data-testid="text-purchase-detail-discount"><span className="text-xs font-semibold text-muted-foreground">Хөнгөлөлт / хямдрал: </span><strong className="font-mono text-emerald-700">-{money(selectedPurchase.discountAmount ?? 0)}</strong></p>}
-      <div className="max-h-[62vh] overflow-y-auto"><div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left"><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-3 py-2">Барааны нэр</th><th className="px-3 py-2">Ангилал</th><th className="px-3 py-2">Нэгж</th><th className="px-3 py-2 text-right">Тоо</th><th className="px-3 py-2 text-right">Нэгж үнэ</th><th className="px-3 py-2 text-right">Нийт дүн</th></tr></thead><tbody className="divide-y divide-border">{selectedPurchase.items.map((item) => <tr key={item.id}><td className="px-3 py-3 text-sm font-semibold">{item.name}</td><td className="px-3 py-3 text-sm text-muted-foreground">{item.category}</td><td className="px-3 py-3 text-sm text-muted-foreground">{item.unit}</td><td className="px-3 py-3 text-right font-mono text-sm">{item.quantity}</td><td className="px-3 py-3 text-right font-mono text-sm">{money(item.unitPrice)}</td><td className="px-3 py-3 text-right font-mono text-sm font-bold">{money(item.totalAmount)}</td></tr>)}</tbody></table></div></div>
+      {(selectedPurchase.discountAmount ?? 0) > 0 && <p className="mb-4 text-sm" data-testid="text-purchase-detail-discount"><span className="text-xs font-semibold text-muted-foreground">Хөнгөлөлт / хямдрал: </span><strong className="font-mono text-emerald-700">-{exactMoney(selectedPurchase.discountAmount ?? 0)}</strong></p>}
+      <div className="max-h-[62vh] overflow-y-auto"><div className="overflow-x-auto"><table className="w-full text-left"><thead className="bg-secondary/50 text-[10px] uppercase tracking-wider text-muted-foreground"><tr><th className="px-3 py-2">Барааны нэр</th><th className="px-3 py-2">Ангилал</th><th className="px-3 py-2">Нэгж</th><th className="px-3 py-2 text-right">Тоо</th><th className="px-3 py-2 text-right">Нэгж үнэ</th><th className="px-3 py-2 text-right">Нийт дүн</th></tr></thead><tbody className="divide-y divide-border">{selectedPurchase.items.map((item) => <tr key={item.id}><td className="px-3 py-3 text-sm font-semibold">{item.name}</td><td className="px-3 py-3 text-sm text-muted-foreground">{item.category}</td><td className="px-3 py-3 text-sm text-muted-foreground">{item.unit}</td><td className="px-3 py-3 text-right font-mono text-sm">{item.quantity}</td><td className="px-3 py-3 text-right font-mono text-sm">{exactMoney(item.unitPrice)}</td><td className="px-3 py-3 text-right font-mono text-sm font-bold">{exactMoney(item.totalAmount)}</td></tr>)}</tbody></table></div></div>
     </Modal>}
     {inventoryTab === 'issues' && <>
       <InventoryIssueToolbar month={issueMonth} monthLabel={mongolianMonthLabel(issueMonth)} onMonthChange={setIssueMonth} onShiftMonth={(delta) => setIssueMonth((value) => shiftMonth(value, delta))} filters={issueFilters} onFiltersChange={setIssueFilters} purposes={issuePurposes}
@@ -963,8 +977,8 @@ export function Inventory() {
             {discountInvalid && <p role="alert" className="text-xs font-semibold text-destructive" data-testid="text-inventory-discount-error">Хөнгөлөлтийн дүн 0-ээс бага эсвэл барааны нийлбэртэй тэнцүү/их байж болохгүй.</p>}
           </div>
           <div className="space-y-0.5 text-right">
-            {discountValue > 0 && <div className="flex items-center justify-end gap-3 text-xs text-muted-foreground"><span>Барааны дүн: <span className="font-mono">{money(itemsSubtotal)}</span></span><span className="font-semibold text-emerald-700">Хөнгөлөлт: <span className="font-mono">-{money(discountValue)}</span></span></div>}
-            <div className="flex items-baseline justify-end gap-2"><span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Нийт дүн</span><strong className="font-mono text-lg text-primary" data-testid="value-inventory-grand-total">{money(grandTotal)}</strong></div>
+            {discountValue > 0 && <div className="flex items-center justify-end gap-3 text-xs text-muted-foreground"><span>Барааны дүн: <span className="font-mono">{exactMoney(itemsSubtotal)}</span></span><span className="font-semibold text-emerald-700">Хөнгөлөлт: <span className="font-mono">-{exactMoney(discountValue)}</span></span></div>}
+            <div className="flex items-baseline justify-end gap-2"><span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Нийт дүн</span><strong className="font-mono text-lg text-primary" data-testid="value-inventory-grand-total">{exactMoney(grandTotal)}</strong></div>
           </div>
         </div>
         {registerPending.isError && <p role="alert" className="text-xs text-destructive" data-testid="pending-purchase-error">{(registerPending.error as { data?: { error?: string } })?.data?.error ?? 'Бүртгэж чадсангүй. Оруулсан мэдээлэл хэвээр байна, дахин оролдоно уу.'}</p>}

@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { EmptyState, ErrorBlock, LoadingBlock } from '@/components/ui-primitives';
 import { PurchaseBankConnection } from '@/components/PurchaseBankConnection';
 import { AccountLabel } from '@/pages/Cash';
-import { dateLabel, money } from '@/lib/app-shared';
+import { dateLabel, money, exactMoney } from '@/lib/app-shared';
 import { cn } from '@/lib/utils';
 import { PackageOpen } from 'lucide-react';
 
@@ -80,7 +80,7 @@ export function InventoryPurchaseList({ rows, totalCount, totalAmount, accounts,
               <td className="px-4 py-2"><button type="button" className="text-left text-sm font-semibold hover:underline focus-visible:underline focus-visible:outline-none" onClick={(e) => { e.stopPropagation(); a.onOpen(p); }}>{p.supplierName}</button><p className="whitespace-nowrap font-mono text-[11px] text-muted-foreground"><span data-testid={`text-inventory-purchase-document-${p.id}`}>{p.documentNumber}</span> · {p.items.length} бараа</p></td>
               <td className="whitespace-nowrap px-3 py-2 text-sm">{dateLabel(p.date)}</td>
               <td className="px-3 py-2 text-sm" data-testid={`text-purchase-custodian-${p.id}`}>{p.responsibleName ?? '—'}</td>
-              <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-sm font-bold text-primary">{money(p.totalAmount)}</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-sm font-bold text-primary">{exactMoney(p.totalAmount)}</td>
               <td className="px-3 py-2"><div className="flex flex-wrap gap-1"><PaidBadge p={p} /><ReceiptBadge p={p} /></div>{p.paid && p.paymentDate && <p className="mt-0.5 text-[10px] text-muted-foreground">{dateLabel(p.paymentDate)} · {money(p.paymentAmount ?? 0)}</p>}</td>
               <td className="px-3 py-2 [&>div]:mt-0"><PurchaseBankConnection purchase={p} /></td>
               <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><div className="flex items-center justify-end gap-1"><PaymentButton p={p} a={a} /><RowMenu p={p} a={a} /></div></td>

@@ -33,7 +33,7 @@ import {
   purchaseBankSourceKey,
 } from "../lib/inventory-purchase-bank-links.js";
 import { linkBankPurchase, linkBankPurchases } from "../lib/bank-document-linking.js";
-import { resolvePurchaseDiscountAndTotal } from "../lib/inventory-fifo-helpers.js";
+import { resolvePurchaseDiscountAndTotal, resolvePurchaseItemTotal } from "../lib/inventory-fifo-helpers.js";
 import { linkSettlementJournal } from "../lib/settlement-journal-link.js";
 import {
   inventoryReceivableSettlements, inventoryPurchasePaymentView, settleInventoryReceivable,
@@ -962,7 +962,7 @@ router.post("/inventory/purchases", async (req, res, next) => {
       ...item,
       name: item.name.trim(),
       category: item.category.trim(),
-      totalAmount: money(item.quantity * item.unitPrice),
+      totalAmount: resolvePurchaseItemTotal(item.quantity, item.unitPrice, item.totalAmount),
     }));
     if (normalizedItems.some((item) => !item.name || !item.category)) {
       res.status(400).json({ error: "Барааны нэр болон ангилал хоосон байж болохгүй" });
@@ -1092,7 +1092,7 @@ router.put("/inventory/purchases/:id", async (req, res, next) => {
       ...item,
       name: item.name.trim(),
       category: item.category.trim(),
-      totalAmount: money(item.quantity * item.unitPrice),
+      totalAmount: resolvePurchaseItemTotal(item.quantity, item.unitPrice, item.totalAmount),
     }));
     if (normalizedItems.some((item) => !item.name || !item.category)) {
       res.status(400).json({ error: "Барааны нэр болон ангилал хоосон байж болохгүй" });
