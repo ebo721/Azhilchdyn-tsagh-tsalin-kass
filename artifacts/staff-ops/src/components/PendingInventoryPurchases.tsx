@@ -12,6 +12,8 @@ import {
 import { ErrorBlock, LoadingBlock } from '@/components/ui-primitives';
 import { dateLabel, mongolianMonthLabel, shiftMonth } from '@/lib/app-shared';
 import { cn } from '@/lib/utils';
+import { BankPendingPurchaseButton } from '@/components/BankPendingPurchaseButton';
+import { useCanEditMenu } from '@/hooks/useCanEditMenu';
 
 type Scope = { month: string; materialType?: 'food' | 'supply' };
 const amount = (n: number) => `${new Intl.NumberFormat('mn-MN', { maximumFractionDigits: 2 }).format(n)} ₮`;
@@ -43,13 +45,17 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
   const qc = useQueryClient();
   const [activeMonth, setActiveMonth] = useState(month);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const canPost = useCanEditMenu('/bank-transactions');
   const switchMaterialType = useUpdatePendingInventoryPurchaseMaterialType();
   const revertPending = useRevertPendingInventoryPurchase();
   useEffect(() => {
     if (open) setActiveMonth(month);
   }, [open, month]);
   const { query, rows, otherMonthsCount } = usePendingRows({ month: activeMonth, materialType });
-  const total = rows.reduce((t, r) => t + r.amount, 0);
+  const groups = [
+    { key: 'posted', title: 'Касс, журналд бичсэн', rows: rows.filter((row) => row.posted !== false) },
+    { key: 'unposted', title: 'Касс, журналд бичээгүй', rows: rows.filter((row) => row.posted === false) },
+  ].filter((group) => group.rows.length > 0);
   const activeMonthLabel = `${mongolianMonthLabel(activeMonth)} · Бараа материал ба хангамж`;
   const handleSwitchType = (row: PendingInventoryPurchase) => {
     const nextType: 'food' | 'supply' = row.materialType === 'supply' ? 'food' : 'supply';
@@ -90,7 +96,7 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
         <header className="flex items-start justify-between gap-4 border-b border-border px-5 pb-4 pt-[calc(env(safe-area-inset-top)+1rem)] sm:px-6">
           <div>
             <Dialog.Title className="text-lg font-bold tracking-tight">Бүртгэл хүлээгдэж буй ({rows.length})</Dialog.Title>
-            <Dialog.Description className="mt-1 text-xs text-muted-foreground">Банкаар төлөгдсөн, касс ба журнал бичигдсэн. Бараа, тоо хэмжээ, харилцагч бүртгэгдээгүй тул үлдэгдэлд ороогүй. {activeMonthLabel}.</Dialog.Description>
+            <Dialog.Description className="mt-1 text-xs text-muted-foreground">Банкаар төлөгдсөн боловч бараа, тоо хэмжээ, харилцагч бүртгэгдээгүй тул үлдэгдэлд ороогүй. {activeMonthLabel}.</Dialog.Description>
           </div>
           <Dialog.Close className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label="Хаах" data-testid="button-close-pending-purchases"><X className="size-4" /></Dialog.Close>
         </header>
@@ -105,23 +111,30 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
           </div>
           {otherMonthsCount > 0 && <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900" data-testid="value-pending-purchases-other-months">Бусад сард: {otherMonthsCount}</span>}
         </div>
-        {rows.length > 0 && <div className="flex items-center justify-between border-b border-border bg-secondary/40 px-5 py-2 text-xs sm:px-6"><span className="font-semibold text-muted-foreground">Нийт банкны дүн</span><strong className="font-mono" data-testid="value-pending-purchases-total">{amount(total)}</strong></div>}
+        {rows.length > 0 && <div className="flex items-center justify-between border-b border-border bg-secondary/40 px-5 py-2 text-xs sm:px-6"><span className="font-semibold text-muted-foreground">Нийт банкны дүн</span><strong className="font-mono" data-testid="value-pending-purchases-total">{amount(rows.reduce((t, r) => t + r.amount, 0))}</strong></div>}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {query.isLoading ? <div className="space-y-2 p-5"><LoadingBlock className="h-16" /><LoadingBlock className="h-16" /><LoadingBlock className="h-16" /></div>
             : query.isError ? <div className="p-5"><ErrorBlock onRetry={() => query.refetch()} /></div>
             : rows.length === 0 ? <div className="grid place-items-center px-6 py-16 text-center" data-testid="pending-purchases-empty"><Clock3 className="size-8 text-muted-foreground/60" /><p className="mt-3 text-sm font-bold">Бүртгэл хүлээгдэж буй худалдан авалт алга</p><p className="mt-1 max-w-xs text-xs text-muted-foreground">Сонгосон сард банкаар төлөгдөөд бараа нь бүртгэгдээгүй гүйлгээ байхгүй.</p></div>
-            : <ul className="divide-y divide-border">{rows.map((row) => {
+            : groups.map((group) => <section key={group.key} data-testid={`pending-purchases-${group.key}`}>
+              <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary/40 px-5 py-2 text-xs sm:px-6">
+                <h3 className="font-semibold text-muted-foreground">{group.title} ({group.rows.length})</h3>
+                <strong className="font-mono" data-testid={`value-pending-purchases-total-${group.key}`}>{amount(group.rows.reduce((t, r) => t + r.amount, 0))}</strong>
+              </div>
+              <ul className="divide-y divide-border">{group.rows.map((row) => {
+              const unposted = row.posted === false;
+              const canOpen = canRegister && !unposted;
               const body = <>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-bold', row.materialType === 'supply' ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-violet-200 bg-violet-50 text-violet-900')}>{materialTypeLabel(row.materialType)}</span><span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">Бараа бүртгээгүй</span><span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Банкаар төлсөн · #{row.id}</span><span className="text-xs text-muted-foreground">{dateLabel(row.date)}</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-bold', row.materialType === 'supply' ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-violet-200 bg-violet-50 text-violet-900')}>{materialTypeLabel(row.materialType)}</span><span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">Бараа бүртгээгүй</span><span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Банкаар төлсөн · #{row.id}</span>{unposted && <span className="rounded-full border border-destructive/30 px-2 py-0.5 text-[10px] font-bold text-destructive">Журналд бичээгүй</span>}<span className="text-xs text-muted-foreground">{dateLabel(row.date)}</span></div>
                   <p className="mt-1.5 break-words text-sm font-semibold">{row.description || 'Утгагүй'}</p>
                   <p className="mt-0.5 break-words text-[11px] text-muted-foreground">{row.accountCode} {row.accountName} · Данс: {row.bankAccount || '—'}</p>
                 </div>
                 <strong className="shrink-0 font-mono text-sm">{amount(row.amount)}</strong>
-                {canRegister && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
+                {canOpen && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
               </>;
               return <li key={row.id} data-testid={`pending-purchase-${row.id}`} className="flex items-stretch">
-                {canRegister
+                {canOpen
                   ? <>
                     <button type="button" onClick={() => onRegister(row)} className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-5 pr-2 text-left transition-colors hover:bg-secondary/50 focus-visible:bg-secondary/50 focus-visible:outline-none sm:pl-6" aria-label={`${row.description || 'Гүйлгээ'} бүртгэх`} data-testid={`register-pending-purchase-${row.id}`}>{body}</button>
                     <div className="flex shrink-0 items-center gap-1.5 pr-4 sm:pr-5">
@@ -149,9 +162,13 @@ export function PendingInventoryPurchasesDrawer({ open, onOpenChange, canRegiste
                       </button>
                     </div>
                   </>
-                  : <div className="flex w-full items-start gap-3 px-5 py-3 sm:px-6">{body}</div>}
+                  : <div className="w-full px-5 py-3 sm:px-6">
+                    <div className="flex items-start gap-3">{body}</div>
+                    {unposted && canPost && <div className="mt-2"><BankPendingPurchaseButton id={row.id} accountId={row.accountId} label="Касс, журналд бичих" /></div>}
+                  </div>}
               </li>;
-            })}</ul>}
+            })}</ul>
+            </section>)}
         </div>
       </Dialog.Content>
     </Dialog.Portal>

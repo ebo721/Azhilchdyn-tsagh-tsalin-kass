@@ -5824,7 +5824,7 @@ components:
         linkable: { type: boolean }
     PendingInventoryPurchase:
       type: object
-      required: [id, date, amount, description, bankAccount, accountCode, accountName, materialType]
+      required: [id, date, amount, description, bankAccount, accountId, accountCode, accountName, materialType, posted]
       properties:
         id: { type: integer }
         date: { type: string }
@@ -5834,6 +5834,10 @@ components:
         accountCode: { type: string }
         accountName: { type: string }
         materialType: { type: string, enum: [food, supply] }
+        accountId: { type: integer }
+        posted:
+          type: boolean
+          description: False while the bank expense has no cash or journal entry yet.
     PendingFixedAsset:
       type: object
       required: [id, date, amount, description, bankAccount, accountCode, accountName]

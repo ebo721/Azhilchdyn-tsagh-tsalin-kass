@@ -2989,6 +2989,9 @@ export interface PendingInventoryPurchase {
   accountCode: string;
   accountName: string;
   materialType: PendingInventoryPurchaseMaterialType;
+  accountId: number;
+  /** False while the bank expense has no cash or journal entry yet. */
+  posted: boolean;
 }
 
 export interface PendingFixedAsset {

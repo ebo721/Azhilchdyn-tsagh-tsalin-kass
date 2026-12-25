@@ -31,10 +31,10 @@ export async function mockInventoryUx(page: Page) {
     }],
   }));
   const pending = [
-    { id: 98700, date: "2098-06-15", amount: 100, description: "Бүртгэх хүнсний төлбөр", bankAccount: "Тест", accountCode: "1500", accountName: "Хүнс", materialType: "food" },
-    { id: 98701, date: "2098-06-16", amount: 200, description: "Хоёр дахь төлбөр", bankAccount: "Тест", accountCode: "1500", accountName: "Хүнс", materialType: "food" },
-    { id: 98702, date: "2098-05-15", amount: 300, description: "Өмнөх сарын төлбөр", bankAccount: "Тест", accountCode: "1500", accountName: "Хүнс", materialType: "food" },
-    { id: 98703, date: "2098-06-15", amount: 400, description: "Хангамжийн төлбөр", bankAccount: "Тест", accountCode: "1510", accountName: "Хангамж", materialType: "supply" },
+    { id: 98700, date: "2098-06-15", amount: 100, description: "Бүртгэх хүнсний төлбөр", bankAccount: "Тест", accountId: 1, accountCode: "1500", accountName: "Хүнс", materialType: "food", posted: true },
+    { id: 98701, date: "2098-06-16", amount: 200, description: "Хоёр дахь төлбөр", bankAccount: "Тест", accountId: 1, accountCode: "1500", accountName: "Хүнс", materialType: "food", posted: true },
+    { id: 98702, date: "2098-05-15", amount: 300, description: "Өмнөх сарын төлбөр", bankAccount: "Тест", accountId: 1, accountCode: "1500", accountName: "Хүнс", materialType: "food", posted: true },
+    { id: 98703, date: "2098-06-15", amount: 400, description: "Хангамжийн төлбөр", bankAccount: "Тест", accountId: 1, accountCode: "1510", accountName: "Хангамж", materialType: "supply", posted: true },
   ];
   await page.route("**/api/**", route => {
     const path = new URL(route.request().url()).pathname;

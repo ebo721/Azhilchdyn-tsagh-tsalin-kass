@@ -24,7 +24,7 @@ import {
 import {
   adoptPendingInventoryPayment, pendingInventoryPaymentCondition, listPendingInventoryPurchases,
   pendingPurchaseSuggestions, reclassifyPendingInventoryPurchase, revertPendingInventoryPurchase,
-  syncPaidInventoryPurchaseAccounting,
+  syncPaidInventoryPurchaseAccounting, unpostedInventoryPaymentCondition,
 } from "../lib/pending-inventory-purchases.js";
 import {
   inventoryPurchaseBankLinks,
@@ -1305,7 +1305,7 @@ router.get("/inventory/purchases/:id/payment-bank-suggestions", async (req, res,
       inArray(bankTransactionsTable.accountId, db.select({ id: chartOfAccountsTable.id })
         .from(chartOfAccountsTable).where(inArray(chartOfAccountsTable.code, [...inventoryPurchaseAccountCodes]))),
       or(
-        and(isNull(bankTransactionsTable.cashTransactionId), isNull(bankTransactionsTable.transferredAt), isNull(bankTransactionsTable.journalEntryId)),
+        unpostedInventoryPaymentCondition,
         pendingInventoryPaymentCondition,
       ),
       isNull(bankTransactionsTable.unclearAt),
