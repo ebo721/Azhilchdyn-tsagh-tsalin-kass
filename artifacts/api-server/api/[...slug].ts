@@ -21,6 +21,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const isColdStart = !coldStartLogged;
   if (isColdStart) coldStartLogged = true;
   const reqStart = Date.now();
+  // Approximates runtime boot + module load, which happens before the handler.
+  const processUptimeMs = Math.round(process.uptime() * 1000);
   const bootstrapStart = Date.now();
   await ensureReady();
   const bootstrapMs = Date.now() - bootstrapStart;
@@ -31,6 +33,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         bootstrapMs,
         firstQueryMs: getFirstConnectMs(),
         totalMs: Date.now() - reqStart,
+        processUptimeMs,
       }));
     });
   }
