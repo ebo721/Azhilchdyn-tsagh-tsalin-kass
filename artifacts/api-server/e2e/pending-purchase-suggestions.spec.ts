@@ -6,7 +6,7 @@ for (const width of [402, 1440]) {
     let linked = false;
     let fail = true;
     let requests = 0;
-    const pending = { id: 99101, date: "2098-06-15", amount: 83.45, description: "Санал шалгах худалдан авалт", bankAccount: "Тест", accountCode: "1500", accountName: "Хүнс", materialType: "food" };
+    const pending = { id: 99101, date: "2098-06-15", amount: 83.45, description: "Санал шалгах худалдан авалт", bankAccount: "Тест", accountId: 1, accountCode: "1500", accountName: "Хүнс", materialType: "food", posted: true };
     await page.route("**/api/**", async route => {
       const path = new URL(route.request().url()).pathname;
       if (path === `/api/inventory/pending-purchases/${pending.id}/register`) {

@@ -4911,7 +4911,9 @@ export const ListPendingInventoryPurchasesResponseItem = zod.object({
   "bankAccount": zod.string(),
   "accountCode": zod.string(),
   "accountName": zod.string(),
-  "materialType": zod.enum(['food', 'supply'])
+  "materialType": zod.enum(['food', 'supply']),
+  "accountId": zod.number().int(),
+  "posted": zod.boolean().describe('False while the bank expense has no cash or journal entry yet.')
 })
 export const ListPendingInventoryPurchasesResponse = zod.array(ListPendingInventoryPurchasesResponseItem)
 
@@ -4950,7 +4952,9 @@ export const UpdatePendingInventoryPurchaseMaterialTypeResponse = zod.object({
   "bankAccount": zod.string(),
   "accountCode": zod.string(),
   "accountName": zod.string(),
-  "materialType": zod.enum(['food', 'supply'])
+  "materialType": zod.enum(['food', 'supply']),
+  "accountId": zod.number().int(),
+  "posted": zod.boolean().describe('False while the bank expense has no cash or journal entry yet.')
 })
 
 

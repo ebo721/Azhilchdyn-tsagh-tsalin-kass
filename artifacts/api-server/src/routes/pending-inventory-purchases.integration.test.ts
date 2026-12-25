@@ -470,9 +470,9 @@ describe("bank purchases awaiting item details", () => {
     const [oldJournal] = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.id, posted.journalEntryId));
     assert.equal(oldJournal.status, "void");
 
-    // Pending list no longer contains it, and a second revert returns 409
+    // It returns to the list as not yet posted, and a second revert returns 409
     const listed = await (await call("/inventory/pending-purchases")).json();
-    assert.ok(!listed.some((item: { id: number }) => item.id === row.id));
+    assert.equal(listed.find((item: { id: number }) => item.id === row.id)?.posted, false);
     assert.equal((await call(`/inventory/pending-purchases/${row.id}/revert`, "POST", undefined, "warehouse")).status, 409);
   });
 

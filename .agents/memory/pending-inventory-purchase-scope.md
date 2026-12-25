@@ -26,3 +26,9 @@ Purchase lists must show bank-link labels, filtering, and transaction facts in p
 **Why:** The user approved labels and filtering, then required: “банктай холбогдсон бол шууд төлбөр төлсөн болдог байх төлбөр төлсөн болгоход заавал гүйлгээтэй холбоно.”
 
 **How to apply:** Require bank selection in both the payment UI and API; cover individual, grouped, and completed pending purchases. Preserve historical bankless payments rather than rewriting financial history. Do not treat cancelled or historical links as current connections.
+
+The pending panel also lists 1500/1510 bank expenses that have no cash or journal entry yet, marked separately. Registration stays blocked until the user explicitly posts them.
+
+**Why:** The payment window offered these rows while the pending panel hid them; the user chose to add them to the panel.
+
+**How to apply:** Keep the panel and the payment suggestions on the same eligibility condition, and never post accounting implicitly just because a row is listed.

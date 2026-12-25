@@ -1,11 +1,12 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { bankTransactionsTable, cashClosuresTable, cashTransactionsTable, chartOfAccountsTable, db, inventoryPurchasesTable, journalEntriesTable } from "@workspace/db";
 import { lockCashDate } from "./cash-date-lock.js";
 import { postBankCashJournal } from "./bank-cash-lifecycle.js";
-import { inventoryMaterialLabel, inventoryPurchaseAccount, money, type Tx } from "./route-shared.js";
+import { inventoryMaterialLabel, inventoryPurchaseAccount, inventoryPurchaseAccountCodes, money, type Tx } from "./route-shared.js";
 import { JournalValidationError, postJournalEntry, reassignJournalSource, voidJournalEntry } from "./journal-posting.js";
 import { linkSettlementJournal } from "./settlement-journal-link.js";
 import { inventoryPurchaseCashCondition } from "./inventory-purchase-bank-links.js";
+import { notInternalTransfer } from "./bank-internal-transfer.js";
 
 export const pendingPurchaseKey = (id: number) => `pending-purchase:${id}`;
 
@@ -24,6 +25,13 @@ export const pendingInventoryPaymentCondition = sql`EXISTS (
     AND j.status = 'posted' AND j.source_type = 'bank_transaction'
     AND j.source_id = ${bankTransactionsTable.id}
 )`;
+
+/** An inventory/supply bank expense that has no cash or journal entry yet. */
+export const unpostedInventoryPaymentCondition = and(
+  isNull(bankTransactionsTable.cashTransactionId),
+  isNull(bankTransactionsTable.transferredAt),
+  isNull(bankTransactionsTable.journalEntryId),
+);
 
 /** Reuse the pending cash and journal; the caller holds purchase, bank and date locks. */
 export async function adoptPendingInventoryPayment(
@@ -59,7 +67,7 @@ export async function adoptPendingInventoryPayment(
 }
 
 export async function pendingPurchaseSuggestions(id: number) {
-  const pending = (await listPendingInventoryPurchases()).find(row => row.id === id);
+  const pending = (await listPendingInventoryPurchases()).find(row => row.id === id && row.posted);
   if (!pending) return null;
   const result = await db.execute(sql`
     SELECT p.id, p.document_name, p.date::text AS date, p.material_type, p.total_amount
@@ -86,9 +94,9 @@ export async function pendingPurchaseSuggestions(id: number) {
   });
 }
 
-/** No invented supplier or stock line: the existing bank/cash pair is the pending document. */
+/** No invented supplier or stock line: the bank row (with its cash pair once posted) is the pending document. */
 export async function listPendingInventoryPurchases() {
-  const rows = await db.select({ bank: bankTransactionsTable, account: chartOfAccountsTable })
+  const posted = await db.select({ bank: bankTransactionsTable, account: chartOfAccountsTable })
     .from(bankTransactionsTable)
     .innerJoin(cashTransactionsTable, and(
       eq(bankTransactionsTable.cashTransactionId, cashTransactionsTable.id),
@@ -96,14 +104,26 @@ export async function listPendingInventoryPurchases() {
       eq(cashTransactionsTable.sourceType, "bank_transaction"),
       sql`${cashTransactionsTable.sourceKey} = 'pending-purchase:' || ${bankTransactionsTable.id}::text`,
     ))
+    .innerJoin(chartOfAccountsTable, eq(chartOfAccountsTable.id, bankTransactionsTable.accountId));
+  const unposted = await db.select({ bank: bankTransactionsTable, account: chartOfAccountsTable })
+    .from(bankTransactionsTable)
     .innerJoin(chartOfAccountsTable, eq(chartOfAccountsTable.id, bankTransactionsTable.accountId))
-    .orderBy(desc(bankTransactionsTable.transactionAt), desc(bankTransactionsTable.id));
-  return rows.map(({ bank, account }) => ({
-    id: bank.id, date: bank.transactionAt.toISOString().slice(0, 10),
-    amount: Number(bank.amount), description: bank.description, bankAccount: bank.account,
-    accountCode: account.code, accountName: account.name,
-    materialType: account.code === "1510" ? "supply" : "food",
-  }));
+    .where(and(
+      notInternalTransfer,
+      eq(bankTransactionsTable.type, "expense"),
+      inArray(chartOfAccountsTable.code, [...inventoryPurchaseAccountCodes]),
+      unpostedInventoryPaymentCondition,
+      isNull(bankTransactionsTable.unclearAt),
+    ));
+  return [...posted.map(row => ({ ...row, posted: true })), ...unposted.map(row => ({ ...row, posted: false }))]
+    .sort((a, b) => b.bank.transactionAt.getTime() - a.bank.transactionAt.getTime() || b.bank.id - a.bank.id)
+    .map(({ bank, account, posted }) => ({
+      id: bank.id, date: bank.transactionAt.toISOString().slice(0, 10),
+      amount: Number(bank.amount), description: bank.description, bankAccount: bank.account,
+      accountId: account.id, accountCode: account.code, accountName: account.name,
+      materialType: account.code === "1510" ? "supply" : "food",
+      posted,
+    }));
 }
 
 export async function postPendingInventoryPurchase(
@@ -133,8 +153,8 @@ export async function postPendingInventoryPurchase(
 export type ReclassifyPendingResult =
   | {
     id: number; date: string; amount: number; description: string;
-    bankAccount: string; accountCode: string; accountName: string;
-    materialType: "food" | "supply";
+    bankAccount: string; accountId: number; accountCode: string; accountName: string;
+    materialType: "food" | "supply"; posted: boolean;
   }
   | "missing"
   | "not_pending"
@@ -242,9 +262,11 @@ export async function reclassifyPendingInventoryPurchase(
       amount: Number(bank.amount),
       description: bank.description,
       bankAccount: bank.account,
+      accountId: targetAccount.id,
       accountCode: targetAccount.code,
       accountName: targetAccount.name,
       materialType: targetAccount.code === "1510" ? "supply" : "food",
+      posted: true,
     };
   });
 }
